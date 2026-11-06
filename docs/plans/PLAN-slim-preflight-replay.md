@@ -202,7 +202,7 @@ start.
 |-------|--------|--------|
 | 1. `sf_instance` awaits placement (shakenfist/shakenfist) | Complete | shakenfist/shakenfist `93a524e664` (#4746) |
 | 2. Slim topologies await placement (shakenfist/actions) | Complete | `b3e68c42e84d` (#221) |
-| 3. Push audit | Not started | |
+| 3. [Push audit](PLAN-slim-preflight-replay-phase-03-push-audit.md) | In progress | |
 
 ### Phase 1: `sf_instance` awaits placement
 
@@ -240,6 +240,13 @@ audited by that repository's own `PUSH-AUDIT.md` as part of its pull
 request; cite that run here rather than re-running it. Findings land
 as their own pull request; where there are none, say so in one
 sentence.
+
+Planned in
+[PLAN-slim-preflight-replay-phase-03-push-audit.md](PLAN-slim-preflight-replay-phase-03-push-audit.md),
+which pins `AUDIT_RANGE=b3e68c42e84d^1..b3e68c42e84d`, carries
+Definition of done item 5's reading, and files the three Future work
+issues. It also carried the close-out of phases 1 and 2, in its first
+commit, which is why their `Merged` cells are filled above.
 
 ## Agent guidance
 
