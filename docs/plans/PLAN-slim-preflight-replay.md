@@ -198,11 +198,11 @@ start.
 
 ## Execution
 
-| Phase | Status | Merged |
-|-------|--------|--------|
-| 1. `sf_instance` awaits placement (shakenfist/shakenfist) | Complete | shakenfist/shakenfist `93a524e664` (#4746) |
-| 2. Slim topologies await placement (shakenfist/actions) | Complete | `b3e68c42e84d` (#221) |
-| 3. [Push audit](PLAN-slim-preflight-replay-phase-03-push-audit.md) | In progress | |
+| Phase | Plan | Status | Merged |
+|-------|------|--------|--------|
+| 1. `sf_instance` awaits placement (shakenfist/shakenfist) | - | Complete | shakenfist/shakenfist `93a524e664` (#4746) |
+| 2. Slim topologies await placement (shakenfist/actions) | - | Complete | `b3e68c42e84d` (#221) |
+| 3. Push audit | [PLAN-slim-preflight-replay-phase-03-push-audit.md](PLAN-slim-preflight-replay-phase-03-push-audit.md) | In progress | |
 
 ### Phase 1: `sf_instance` awaits placement
 
