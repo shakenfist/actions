@@ -369,6 +369,163 @@ a run id for a specific refusal, fetch that one run by hand.
     the master plan. Checked by reading all three, not by grep alone.
 12. `pre-commit run --all-files` passes in this worktree.
 
+## Step 3a results: wave 1
+
+Run on 2026-11-06 in this worktree, with
+`AUDIT_RANGE=b3e68c42e84d^1..b3e68c42e84d` exported and `git fetch
+origin` first. The range reports 7 files changed, 484 insertions, 9
+deletions, which is the figure every wave 2 report was required to
+echo back.
+
+| Command | Verdict |
+|---------|---------|
+| `pre-commit run --all-files` | Passed, all 11 hooks |
+| `python3 -m unittest discover -s tests -t . --verbose` | Passed |
+| `tools/gitleaks-scan.sh --gitleaks <cached>` | 680 commits scanned, no leaks; positive control reported both planted credentials |
+| `tools/ansible-syntax-check.sh` over both slim playbooks | Passed |
+| The 13 grep-level checks | No hits except "docs touched": `docs/ansible.md`, this plan's master file, `docs/plans/index.md` |
+
+`gitleaks` is not on this host's `PATH`, which would have made the
+secret scan a "not run" record. A binary exists in pre-commit's cache
+at `~/.cache/pre-commit/repol1jajefa/golangenv-system/bin/gitleaks`
+and the script takes `--gitleaks PATH`, so the scan ran for real.
+
+No TODO or FIXME, no new suppression, no removed interface key, no new
+`runs-on`, no `secrets: inherit`, no over-long Python line, and no
+touched file over 800 lines.
+
+### Checklist verdicts
+
+The shared block's five items, for this plan's one landing in this
+repository:
+
+1. **Landing form.** Met. `git cat-file -p b3e68c42e84d` shows two
+   parents, and `git rev-list --first-parent origin/main` contains it,
+   so the diff against its first parent is the whole of what landed.
+2. **Unattended work reports its own failure.** **Not met, and it is
+   finding 3.** The only signal that a slim build has silently lost
+   the capacity replay is a `debug` line beginning `WARNING:` inside a
+   long, green `Build infrastructure` step. Nothing consumes it:
+   `tools/ci_log_checks.sh`'s forbidden-string list reads cluster
+   logs, not the build step, and no step greps the playbook output. A
+   regression therefore presents as ordinary #3718 SSH-timeout flake.
+   Taken as fix work, as a `::warning` annotation.
+3. **No secret or private hostname entered a more public
+   repository.** Met. The secret scan is clean with its control
+   firing, and 2d traced every `log.append()` the new success-path
+   `debug` can print: the net new content is an instance uuid and a
+   state string, both of which these playbooks already print
+   unconditionally in "Log instance details".
+4. **Nothing removed or renamed has a consumer left.** Met, checked
+   twice. Wave 1's greps found no removed key, and 2d confirmed
+   independently that both playbook hunks change only comment lines,
+   that `topology_nodes` and every node dict are byte-identical, and
+   that the include's `add_host` surface sets exactly the keys it set
+   before. Two new names enter the run's namespace,
+   `sf_instance_has_await_placement` and `sf_instance_doc`; neither
+   appears elsewhere in `ansible/`.
+5. **A broken change fails closed where the repository publishes
+   something.** Not applicable: the range publishes no image, release
+   or package. It changes playbooks consumed at `@main`, which is why
+   item 2 matters here instead.
+
+## Step 3b and 3d results: wave 2 and triage
+
+Four dimensions ran in parallel, each reading its brief from
+`PUSH-AUDIT.md` and each reporting the range's 484 and 9 correctly, so
+no report was discarded under `D7`. **No critical and no high finding,
+and nothing blocking the work that already merged.** Thirteen findings
+survived verification and one was dropped.
+
+Every finding below was re-verified in the management session before
+being recorded. Four were verified by running something rather than by
+reading, and those runs are named.
+
+| # | Finding | Found by | Verification |
+|---|---------|----------|--------------|
+| 1 | `test_every_topology_node_create_awaits_placement` checks that the detection *exists*, never what it *computes*. | 2a, 2b | **Confirmed by mutation.** Inverting the membership test to `'await_placement' not in ...` leaves all 7 tests green. 2b ran nine mutants: seven killed, including the three the master plan named; six survived, all semantic. |
+| 2 | A probe that could not answer is reported as "the collection has no `await_placement` option". | 2a, 2d | **Confirmed by running it.** `ansible-doc -t module -j foo.bar.baz` exits 0 with `{}` on stdout and the diagnostic on stderr, so "collection missing", "collection failed to load" and "option genuinely absent" are one answer, and `failed_when: false` has already discarded the rc and stderr. |
+| 3 | The degraded mode is invisible to anything but a human reading a green log. | 2c, 2d | Confirmed: nothing greps for the text, and `::warning` is already the repository's idiom in four `tools/` scripts. Checklist item 2 above. |
+| 4 | `rc` 0 with stdout that starts with `{` but is not JSON aborts the play, in a probe whose purpose is to fail soft. | 2d | **Confirmed by reproducing the fatal**: `from_json` raises inside the `set_fact`, which has no `failed_when`. |
+| 5 | `docs/ansible.md:222` says the wait replays the abort "within seconds" where `:175` says replays are at least a minute apart. | 2c | Confirmed by reading both. The abort is *seen* in seconds; the replay is not. |
+| 6 | The success-path `debug` is skipped on failure, and its `placed\|placement` filter drops the refusal and replay lines, so a node that was replayed shows no sign of it. | 2a | Confirmed. `capacity_waited` is never printed either. |
+| 7 | That filter is a content allow-list over prose another repository owns: a future `log.append()` containing "placed" or "placement" starts publishing here with no review on this side. | 2d | Confirmed. No such line exists today. |
+| 8 | Docs and plan call it a "warning"; it is a `debug` whose message begins `WARNING:`, so it never reaches the play recap or a callback. | 2c | Confirmed by reading the task. |
+| 9 | The master plan's Execution table had three columns where `plan-file-conventions` v2 uses `Phase \| Plan \| Status \| Merged`. | 2c | Confirmed against the shared block and four private-ci master plans. **Fixed in this phase's pull request**, by the operator's decision, because the table was already being edited here. |
+
+### Declined, with reasons
+
+- **The 300 second `await_timeout` has no stated margin** (2a). The
+  number is deliberate and documented in three places; deriving it
+  from the same variable as the 600 would couple two budgets that
+  mean different things. placeable-claims phase 7 owns budget sizing.
+- **The 300/600 split is untested** (2b). True, and the master plan's
+  step 2b did not ask for it. It is a one-line ternary over a literal,
+  and finding 1's fix is the test work worth doing.
+- **The test's module match is a substring, so `sf_instances` would
+  pass** (2b). A renamed module is not a plausible edit, and
+  finding 1's fix renders the expression rather than grepping it.
+- **Comment proportion in the include header and the test docstring**
+  (2a). The comments are why-focused and carry issue references,
+  which is what the shared block asks for. Candidate-level only.
+
+### Dropped after verification
+
+2a reported that the detection's fail-safety depends on ansible-core
+2.19's lenient handling of undefined values, and that an older core
+would raise inside the `set_fact` and fail the build rather than
+degrade. It said explicitly that it could not test an older core. It
+is **not true**: ansible-core 2.18.20 in a throwaway venv evaluates
+the shipped expression to `False` for a wrong top-level key, a missing
+`doc`, a missing `options`, `options: null` and `{}`. `default({},
+true)` catches the chained undefined on the old core too. Recorded
+because a finding that does not survive verification is a result.
+
+### Triage outcome
+
+Settled with the operator on 2026-11-06. Findings 1 to 8 are taken as
+fix work, in **one follow-up pull request after this one merges**
+(`D4`). Finding 3's fix is a `::warning` annotation from the
+`Build infrastructure` step, **not** a hard failure: #4746 is landed
+and released, but shakenfist branches cut before it still exist and
+`D5` of the master plan exists precisely so those branches still
+build. Finding 9 is fixed in this pull request. The four declined
+items above are declined in writing, here, as the shared block
+requires.
+
+Findings 1 and 2 are the pair worth reading together: the detection
+can be semantically wrong, and can misreport its own failure as
+someone else's, with nothing testing either half. That is `D5`'s
+guarantee resting on an expression no test evaluates.
+
+## Step 3c results: the reading
+
+Not yet taken. Gated until 2026-11-07 09:16Z (Sat 20:16 AEDT), when
+the seven-day window closes. `D2` says how to read it and `D8` how to
+run it.
+
+## Execution notes
+
+- **2026-11-06 (AEDT).** Steps 3a and 3b ran as planned. Step 3d ran
+  before 3c, out of the table's order: the wave 2 findings do not
+  depend on the reading, and the triage gate needs the operator, so
+  it was put to him while he was at the keyboard rather than held
+  overnight for a measurement that cannot change a finding. The
+  criterion's verdict, which 3d also owns, is deferred to 3f with the
+  reading it judges.
+- **2026-11-06 (AEDT).** The record is therefore written in two
+  commits rather than 3f's one: the waves and the triage now, the
+  reading and the close-out after the window closes at 2026-11-07
+  09:16Z. 3f's subject stays with the second.
+- **2026-11-06 (AEDT).** Finding 9 is fixed in this phase's pull
+  request rather than the follow-up, by the operator's decision at
+  the 3d gate, because the master plan's Execution table was already
+  being edited here.
+- **Wave 1's gitleaks binary.** `tools/gitleaks-scan.sh` was run with
+  `--gitleaks ~/.cache/pre-commit/repol1jajefa/golangenv-system/bin/gitleaks`,
+  because `gitleaks` is not on this host's `PATH`. The scan is a real
+  clean scan, not a "not run" record.
+
 ## Back brief
 
 Before executing any step, back brief the operator on your
