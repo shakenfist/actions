@@ -323,16 +323,16 @@ Project-specific checks, per repository:
 ### Future work
 
 - client-python `create_instance()`'s blocking wait returns once the
-  state is not `initial` or `creating` (`apiclient.py:803`). The list
+  state is not `initial` or `creating` (`apiclient.py:818`). The list
   predates the `preflight` state, so every blocking caller gets an
   instance back before the scheduler has judged it. Adding
   `preflight` would fix the class of problem for every caller, but
-  changes the duration of every blocking create in the fleet. File it
-  as a client-python issue rather than folding it into this plan.
+  changes the duration of every blocking create in the fleet. Filed as
+  shakenfist/client-python#447 rather than folded into this plan.
 - `sf_instance`'s `_check_instance()` never reads the existing
   record's `state`. `state: present` against a name whose only record
   is in state `error` with a matching spec adopts the dead instance
-  and exits `changed: false`. File it as a shakenfist issue; the
+  and exits `changed: false`. Filed as shakenfist/shakenfist#4814; the
   module's `_await_record_gone()` docstring already notes the awaited
   variant of this.
 - shakenfist/shakenfist#4568 asks preflight to record its stage and
@@ -344,8 +344,8 @@ Project-specific checks, per repository:
   stestr worker, so that worker's remaining tests drop out of the
   totals; `python -m testtools.run` on a single test then exits 0.
   tox still fails, so nothing is hidden in CI. Found while
-  mutation-testing step 1b; it predates this plan. File it as a
-  shakenfist issue.
+  mutation-testing step 1b; it predates this plan. Filed as
+  shakenfist/shakenfist#4815.
 - `ci-topology-slim-primary-released.yml`, `ci-topology-localhost-released.yml`
   and `ci-topology-localhost-upgrade.yml` still pass no
   `capacity_wait`. No workflow runs them.

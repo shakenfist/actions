@@ -521,6 +521,24 @@ run it.
   request rather than the follow-up, by the operator's decision at
   the 3d gate, because the master plan's Execution table was already
   being edited here.
+- **2026-11-07 (AEDT).** Step 3e filed
+  shakenfist/client-python#447, shakenfist/shakenfist#4814 and
+  shakenfist/shakenfist#4815; no existing issue covered any of them.
+  Filing them found the first Future work entry's line reference
+  stale: client-python's blocking wait is at `apiclient.py:818` on
+  `develop`, not `:803`, so that entry is corrected to `:818`. The
+  master plan's Situation and its step 1a brief still say `:803`,
+  which is where the line was when phase 1 read it; only the
+  forward-looking entry is moved. `_check_instance()` is at
+  `sf_instance.py:883`, called at `:1256`, and the two outcome
+  exceptions at `test_ansible_sf_instance.py:516` and `:520`; all were
+  read from `origin/develop` and quoted in their issues.
+- **2026-11-07 (AEDT).** #4814's "why it has not been fixed" was
+  corrected after filing. It said the capacity-wait path leaves
+  errored records for its own cleanup, which is backwards:
+  `_CapacityWait.refused()` waits for the refused record to be gone
+  with `_await_record_gone()` and fails the task if the name is still
+  held when the budget runs out (`sf_instance.py:775-787`).
 - **Wave 1's gitleaks binary.** `tools/gitleaks-scan.sh` was run with
   `--gitleaks ~/.cache/pre-commit/repol1jajefa/golangenv-system/bin/gitleaks`,
   because `gitleaks` is not on this host's `PATH`. The scan is a real
