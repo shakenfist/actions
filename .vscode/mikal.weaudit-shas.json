@@ -173,10 +173,6 @@
       "sha": "228f25293c7a681034f6a2e160c77dd939883e2f",
       "date": "2026-11-20"
     },
-    "ansible/tasks/create-topology-node.yml": {
-      "sha": "7f98e9d3c622c7e3c81cc61aa846a62fa4353f80",
-      "date": "2026-11-20"
-    },
     "ansible/tasks/install-ci-log-shipper.yml": {
       "sha": "8d6b42185c313782fa8e7a66b8151c5b76e9a0cb",
       "date": "2026-09-30"
@@ -233,10 +229,6 @@
       "sha": "e31c7e775207f75b8fc192644a7c4aeea3759d37",
       "date": "2026-11-20"
     },
-    "build-smoke-cluster/action.yml": {
-      "sha": "0b01329f18138e4f9dd332ceea9692e561f69cf5",
-      "date": "2026-10-21"
-    },
     "check-dist/action.yml": {
       "sha": "1a7cf043d1989e439e2b7550cc78994791fe73da",
       "date": "2026-10-21"
@@ -251,10 +243,6 @@
     },
     "docs/actions.md": {
       "sha": "76ac1d9caaf58eff4b28509cba223fbaf7651560",
-      "date": "2026-11-20"
-    },
-    "docs/ansible.md": {
-      "sha": "5193c3063289dccba3d7a2aa2f5acf29650f5114",
       "date": "2026-11-20"
     },
     "docs/ci.md": {
@@ -356,10 +344,6 @@
     "tests/test_cache_action_archives.py": {
       "sha": "2a33a8d5986f4ed7a1b0e161519da6ed9aef9b8c",
       "date": "2026-11-19"
-    },
-    "tests/test_capacity_wait.py": {
-      "sha": "030beab23863a28b816ba90ad5d744851475c9cb",
-      "date": "2026-11-20"
     },
     "tests/test_check_dist.py": {
       "sha": "09abfef885f3a4c2294af817400692033dd6be19",
