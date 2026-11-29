@@ -119,12 +119,22 @@
   set_fact:
     sf_capacity_waited: "{{ sf_capacity_waited | int + topology_node.capacity_waited.seconds | default(0) | int }}"
 
-# The module's log is printed only when it fails, so this is the one place
-# a build log shows that a node was awaited to placement.
+# Ansible prints the module's log only when the task fails, so this is the
+# one place a successful build shows how each node was awaited -- including a
+# refusal that was replayed, which is the case most worth seeing.
+#
+# It prints the whole log rather than selecting lines from it. The wording is
+# shakenfist/shakenfist's to change, so matching on it here is an allow-list
+# over prose this repository does not own: a "placed|placement" filter both
+# dropped the refusal and replay lines it was meant to surface, and would
+# have started publishing any future log line that happened to use one of
+# those words. capacity_waited goes with it, because how long a node waited
+# is the other half of the story and was printed nowhere.
 - name: Log how {{ node.hostname }} was awaited
   debug:
-    msg: "{{ topology_node.log | default([]) | select('search', 'placed|placement') | list }}"
-  when: sf_instance_has_await_placement | bool
+    msg:
+      log: "{{ topology_node.log | default([]) }}"
+      capacity_waited: "{{ topology_node.capacity_waited | default({}) }}"
 
 - name: Add {{ node.hostname }} to ansible
   add_host:
