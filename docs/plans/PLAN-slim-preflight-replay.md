@@ -202,7 +202,7 @@ start.
 |-------|------|--------|--------|
 | 1. `sf_instance` awaits placement (shakenfist/shakenfist) | - | Complete | shakenfist/shakenfist `93a524e664` (#4746) |
 | 2. Slim topologies await placement (shakenfist/actions) | - | Complete | `b3e68c42e84d` (#221) |
-| 3. Push audit | [PLAN-slim-preflight-replay-phase-03-push-audit.md](PLAN-slim-preflight-replay-phase-03-push-audit.md) | Complete | |
+| 3. Push audit | [PLAN-slim-preflight-replay-phase-03-push-audit.md](PLAN-slim-preflight-replay-phase-03-push-audit.md) | Complete | `9671dce9cb62` (#273) |
 
 ### Phase 1: `sf_instance` awaits placement
 
@@ -246,7 +246,32 @@ Planned in
 which pins `AUDIT_RANGE=b3e68c42e84d^1..b3e68c42e84d`, carries
 Definition of done item 5's reading, and files the three Future work
 issues. It also carried the close-out of phases 1 and 2, in its first
-commit, which is why their `Merged` cells are filled above.
+commit, which is why their `Merged` cells are filled above. The audit
+itself merged as shakenfist/actions#273.
+
+#### Findings and how each was resolved
+
+Step 3g's work, in one pull request against this repository because
+every finding landed here. The audit's own evidence for each, and the
+four findings declined in writing, are in the phase 3 plan; this is the
+resolution only.
+
+| # | Finding | Resolution |
+|---|---------|------------|
+| 1 | The detection test checked that the detection *existed*, never what it *computed*: 2b's inverted membership mutant left all seven tests green. | Detection moved into `tools/probe-await-placement.py`, whose semantics are unit tested answer by answer in `tests/test_probe_await_placement.py`, and the include's fact is now *rendered* for each answer rather than grepped. Seven mutants, including that one, are killed. |
+| 2 | A probe that could not answer was reported as "the collection has no `await_placement` option". | The probe answers `yes`, `no` or `unknown`, and only `yes` passes the option. `no` is a claim about the module; `unknown` is a claim about the probe, which is what a missing or unloadable collection now reads as. |
+| 3 | The degraded mode was invisible to anything but a human reading a green log. | The `Build infrastructure` step of `build-smoke-cluster` runs the probe with `--annotate`, raising a `::warning` for either degraded answer. It never fails the step: a collection without the option is expected on a branch cut before shakenfist/shakenfist#4746, which is what `D5` protects. |
+| 4 | `rc` 0 with stdout opening `{` that was not JSON aborted the play, from inside a probe meant to fail soft. | The parse happens in the script, which exits 0 for every answer. `from_json` in a `set_fact`, which has no `failed_when`, is gone. |
+| 5 | `docs/ansible.md` said the wait replays the abort "within seconds" where the same file says replays are at least a minute apart. | Reworded: awaiting placement lets the wait *see* the abort within seconds, and the replay follows at the next replay interval, at least a minute later. |
+| 6 | The success-path `debug` filtered the module's log on `placed\|placement`, dropping the refusal and replay lines it was meant to show, and never printed `capacity_waited`. | It prints the whole log and `capacity_waited`, for every node, unconditionally. |
+| 7 | That filter was a content allow-list over prose shakenfist/shakenfist owns, so a future `log.append()` using either word would start publishing here unreviewed. | Removed with finding 6's fix. Nothing here matches on another repository's wording. |
+| 8 | Docs and plan called it a "warning" when it was a `debug` whose message begins `WARNING:`, so it reached no callback and no play recap. | The docs say what it actually is, and say that the annotation from finding 3 is the part that carries. |
+
+Finding 9 was fixed in the audit's own pull request, as the phase 3
+plan records. Findings 1, 2 and 4 are one change rather than three:
+each was a consequence of deciding a three-valued question inside a
+Jinja expression that could neither fail soft nor be tested, so they
+are fixed at that root rather than patched where they showed.
 
 ## Agent guidance
 
