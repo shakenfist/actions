@@ -320,10 +320,20 @@ checkout without it still builds, but without the replay.
 
 That matters enough to be visible without anyone reading a green log,
 so the `Build infrastructure` step of `build-smoke-cluster` asks the
-same script and raises a GitHub Actions warning annotation for either
-degraded answer. The topology play also reports the answer, but only as
-a `debug` line: a `debug` whose message begins `WARNING:` reaches no
-callback and no play recap, which is why the annotation exists.
+same script and raises a GitHub Actions warning annotation, with a
+different title for each of the two degraded answers. The topology play
+also reports the answer, but only as a `debug` line, which reaches no
+callback and no play recap however it is worded -- which is why the
+annotation exists.
+
+After each create, the play prints the module's whole `log` and its
+`capacity_waited`, because Ansible itself prints the log only when the
+task fails, and a node refused for capacity and then successfully
+replayed is the case most worth seeing. Note that this means the
+module's full log is published to the build log: a line added to
+`sf_instance` which printed a create parameter rather than naming it
+would be published from here. At the time of writing it names them --
+`ssh_key`, `user_data` and `namespace` are logged by key, not value.
 
 To change the budget, set it as an extra var:
 `--extra-vars capacity_wait_budget=N`. Setting it to 0 turns the wait

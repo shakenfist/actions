@@ -45,6 +45,10 @@ import sys
 MODULE = 'shakenfist.shakenfist.sf_instance'
 OPTION = 'await_placement'
 TITLE = 'Preflight capacity aborts will not be replayed'
+# A separate title so the two degraded answers are distinguishable at a glance
+# in a run's annotation list, where "will not be replayed" on a build whose
+# collection failed to install would be read as a branch predating #4746.
+TITLE_UNKNOWN = 'Cannot tell whether preflight capacity aborts will be replayed'
 
 # What a reader of the annotation needs to know: it is not fatal, and what it costs.
 CONSEQUENCE = (
@@ -97,8 +101,16 @@ def verdict(rc, stdout, stderr, module=MODULE):
         return UNKNOWN, ('ansible-doc said nothing about %s, which is what it prints when the collection is '
                          'missing or fails to load: %s' % (module, tail(stderr) or 'no diagnostic'))
 
-    options = (document[module] or {}).get('doc')
-    options = (options or {}).get('options')
+    # Each hop is checked rather than defaulted with "or {}": that idiom
+    # survives None and {} but raises AttributeError on a non-empty non-dict,
+    # which is a traceback out of a probe whose contract is to answer.
+    entry = document[module]
+    if not isinstance(entry, dict):
+        return UNKNOWN, ('the documentation for %s is %s, not an object'
+                         % (module, type(entry).__name__))
+
+    doc = entry.get('doc')
+    options = doc.get('options') if isinstance(doc, dict) else None
     if not isinstance(options, dict):
         return UNKNOWN, 'the documentation for %s has no options mapping' % module
 
@@ -111,8 +123,11 @@ def probe(module=MODULE, run=None):
     """Run ansible-doc and return (answer, reason)."""
     run = run or subprocess.run
     try:
+        # errors='replace' so that output which is not valid UTF-8 becomes an
+        # answer of "unknown" rather than a UnicodeDecodeError from the decode
+        # inside subprocess.run, which no caller here could catch usefully.
         done = run(['ansible-doc', '-t', 'module', '-j', module],
-                   capture_output=True, text=True, check=False)
+                   capture_output=True, text=True, check=False, errors='replace')
     except OSError as e:
         return UNKNOWN, 'could not run ansible-doc: %s' % e
     return verdict(done.returncode, done.stdout, done.stderr, module=module)
@@ -126,17 +141,35 @@ def main(argv=None):
     parser.add_argument('--module', default=MODULE, help='the module to ask about (default: %s)' % MODULE)
     args = parser.parse_args(argv)
 
-    answer, reason = probe(module=args.module)
+    # The CI step runs this bare in a "shell: bash" step, which GitHub runs
+    # with -e, so a traceback here would fail the whole smoke build -- the
+    # opposite of this script's contract, and on a merge that is the fleet
+    # rather than one branch. The guards in verdict() are the real fix; this
+    # is so that no later edit can turn a probe fault into a failed deploy.
+    try:
+        answer, reason = probe(module=args.module)
+    except Exception as e:
+        answer, reason = UNKNOWN, 'the probe failed: %s: %s' % (type(e).__name__, e)
 
     if not args.annotate:
         print(answer)
         print(reason, file=sys.stderr)
         return 0
 
-    if answer != YES:
-        detail = ('The installed collection does not document %s (%s): %s'
-                  % (OPTION, answer, reason))
-        print('::warning title=%s::%s' % (TITLE, annotate('%s %s' % (detail, CONSEQUENCE))))
+    if answer == NO:
+        title = TITLE
+        detail = 'The installed collection does not document %s: %s' % (OPTION, reason)
+    elif answer == UNKNOWN:
+        title = TITLE_UNKNOWN
+        # Not "the collection does not document it": that is the conflation
+        # push audit finding 2 was filed about, and this is the report a human
+        # actually reads.
+        detail = ('The probe could not tell whether the installed collection documents %s, so it '
+                  'is omitted: %s' % (OPTION, reason))
+    else:
+        return 0
+
+    print('::warning title=%s::%s' % (title, annotate('%s %s' % (detail, CONSEQUENCE))))
     return 0
 
 

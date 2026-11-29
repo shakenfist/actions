@@ -175,27 +175,40 @@ class CapacityWaitTest(unittest.TestCase):
         asks = [t for t in tasks if PROBE in str(builtin(t, 'command'))]
         self.assertEqual(1, len(asks), 'the include does not run %s, so it cannot tell whether passing '
                                        'await_placement is safe' % PROBE)
+        answers = [builtin(t, 'set_fact') for t in tasks
+                   if 'sf_instance_placement_answer' in (builtin(t, 'set_fact') or {})]
+        self.assertEqual(1, len(answers), 'nothing records the probe\'s answer in one place')
+        answered = str(answers[0]['sf_instance_placement_answer'])
+        self.assertIn(asks[0]['register'], answered, 'the answer is not read from the probe task\'s output')
+
         records = [builtin(t, 'set_fact') for t in tasks
                    if 'sf_instance_has_await_placement' in (builtin(t, 'set_fact') or {})]
         self.assertEqual(1, len(records), 'nothing sets sf_instance_has_await_placement from the probe\'s answer')
         recorded = str(records[0]['sf_instance_has_await_placement'])
-        self.assertIn(asks[0]['register'], recorded, 'the fact is not computed from the probe task\'s output')
+        self.assertIn('sf_instance_placement_answer', recorded,
+                      'the boolean is not derived from the recorded answer, so the two can drift apart')
 
         # Rendered, not grepped. The old test asserted only that the
         # expression mentioned await_placement, which an inverted membership
         # test also does: 2b's mutation run inverted it and all seven tests
         # stayed green. What the detection *computes* is the whole point of
-        # it, so each answer the probe can give is rendered through the real
-        # expression here, and "unknown" must read as false -- a probe that
+        # it, so both hops are rendered here for every answer the probe can
+        # give -- and "unknown" must read as false, because a probe which
         # could not answer is not a collection without the option.
         environment = jinja2.Environment()
-        for answer, expected in (('yes', True), ('no', False), ('unknown', False),
-                                 ('', False), ('YES\n', True), ('yes-ish', False)):
-            with self.subTest(answer=answer):
-                rendered = environment.from_string(recorded.strip()).render(
-                    sf_instance_probe={'stdout': answer}).strip()
-                self.assertEqual(str(expected), rendered,
-                                 'the detection reads a probe answer of %r as %s' % (answer, rendered))
+        for stdout, answer, expected in (('yes', 'yes', True), ('no', 'no', False),
+                                         ('unknown', 'unknown', False), ('', 'unknown', False),
+                                         ('  \n', 'unknown', False), ('YES\n', 'yes', True),
+                                         ('yes-ish', 'yes-ish', False)):
+            with self.subTest(stdout=stdout):
+                rendered = environment.from_string(answered.strip()).render(
+                    sf_instance_probe={'stdout': stdout}).strip()
+                self.assertEqual(answer, rendered,
+                                 'stdout of %r is recorded as the answer %r' % (stdout, rendered))
+                decided = environment.from_string(recorded.strip()).render(
+                    sf_instance_placement_answer=rendered).strip()
+                self.assertEqual(str(expected), decided,
+                                 'the detection reads a probe answer of %r as %s' % (rendered, decided))
 
         # Rendered with plain Jinja2 and stand-ins for Ansible's omit
         # sentinel and its bool filter, as below.

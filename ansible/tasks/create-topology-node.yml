@@ -56,18 +56,36 @@
 # The parsing lives in the script because a set_fact has no failed_when, so
 # from_json raising on output that opens with "{" and is not JSON aborted
 # the play -- in a probe meant to fail soft.
+# argv rather than a command string, because the command module splits a
+# string on whitespace and a checkout path containing a space would break the
+# invocation.
 - name: Ask the installed collection whether sf_instance has await_placement
-  command: "{{ playbook_dir }}/../tools/probe-await-placement.py"
+  command:
+    argv:
+      - "{{ playbook_dir }}/../tools/probe-await-placement.py"
   connection: local
   register: sf_instance_probe
   changed_when: false
   failed_when: false
   when: sf_instance_has_await_placement is not defined
 
+# Two tasks rather than two keys of one set_fact, so the probe's stdout is
+# handled in exactly one place. Sibling keys of a single set_fact cannot
+# reliably read each other, so expressing it once meant the two had to agree
+# by hand -- and they had already drifted apart in their defaults.
+#
+# Defining sf_instance_has_await_placement as an extra var short-circuits the
+# probe. That is not a documented interface, and the report below tolerates it
+# rather than supporting it.
+- name: Record the probe's answer
+  set_fact:
+    sf_instance_placement_answer: >-
+      {{ sf_instance_probe.stdout | default('', true) | trim | lower | default('unknown', true) }}
+  when: sf_instance_has_await_placement is not defined
+
 - name: Record whether sf_instance has await_placement
   set_fact:
-    sf_instance_placement_answer: "{{ sf_instance_probe.stdout | default('unknown') | trim | lower }}"
-    sf_instance_has_await_placement: "{{ (sf_instance_probe.stdout | default('') | trim | lower) == 'yes' }}"
+    sf_instance_has_await_placement: "{{ sf_instance_placement_answer == 'yes' }}"
   when: sf_instance_has_await_placement is not defined
 
 # The CI annotation for the two degraded answers is raised by the Build
@@ -90,7 +108,7 @@
       will not be replayed (shakenfist/actions#207). This is the probe
       failing rather than an answer about the collection: "
       ~ (sf_instance_probe.stderr | default('no diagnostic') | trim) }}
-  when: sf_instance_probe is not skipped
+  when: sf_instance_probe is defined and sf_instance_probe is not skipped
 
 - name: Create {{ node.hostname }}
   shakenfist.shakenfist.sf_instance:
@@ -130,6 +148,14 @@
 # have started publishing any future log line that happened to use one of
 # those words. capacity_waited goes with it, because how long a node waited
 # is the other half of the story and was printed nowhere.
+#
+# This publishes whatever sf_instance puts in log, so it was checked against
+# that module: ssh_key, user_data, namespace and every other optional
+# parameter are logged by name only ("Instance dirty: <key> has changed"),
+# and only name, cpu, ram and the disk and video specifications have their
+# values printed. Nothing here echoes a credential today. A log line added
+# there which printed one would publish it from here, which is why
+# docs/ansible.md says the whole log is published.
 - name: Log how {{ node.hostname }} was awaited
   debug:
     msg:
