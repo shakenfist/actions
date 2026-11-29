@@ -28,8 +28,9 @@
 # preflight capacity abort (shakenfist/actions#207). await_placement is
 # passed only when the installed collection has it (shakenfist/shakenfist#4746),
 # so a shakenfist checkout without it still builds; a node awaited only to
-# placement gets a 300 second await_timeout. See "Waiting for capacity" in
-# docs/ansible.md.
+# placement gets a 300 second await_timeout. tools/probe-await-placement.py
+# asks, and the option is omitted unless the answer is a definite yes. See
+# "Waiting for capacity" in docs/ansible.md.
 #
 # The calling play provides identifier, instance_suffix, base_image,
 # base_image_user, sshkey, ssh_private_key, meshnetwork,
@@ -46,33 +47,50 @@
 # Asked by the first include only, and on the controller, whose collection
 # supplies the module code. Ansible rejects an option the module does not
 # know even when it is false, so it must be omitted rather than turned off.
+#
+# The probe answers yes, no or unknown, and only yes passes the option. The
+# third answer is the point: ansible-doc exits 0 printing "{}" for a module
+# it cannot find, so a missing collection, one that failed to load and an
+# option that is genuinely absent all look alike from here, and reporting a
+# broken collection as a deliberate "no" hides a build that lost its replay.
+# The parsing lives in the script because a set_fact has no failed_when, so
+# from_json raising on output that opens with "{" and is not JSON aborted
+# the play -- in a probe meant to fail soft.
 - name: Ask the installed collection whether sf_instance has await_placement
-  command: ansible-doc -t module -j shakenfist.shakenfist.sf_instance
+  command: "{{ playbook_dir }}/../tools/probe-await-placement.py"
   connection: local
-  register: sf_instance_doc
+  register: sf_instance_probe
   changed_when: false
   failed_when: false
   when: sf_instance_has_await_placement is not defined
 
 - name: Record whether sf_instance has await_placement
   set_fact:
-    sf_instance_has_await_placement: >-
-      {{ sf_instance_doc.rc | default(1) == 0
-         and sf_instance_doc.stdout | default('') | trim is match('[{]')
-         and 'await_placement' in ((sf_instance_doc.stdout | from_json)
-                                   ['shakenfist.shakenfist.sf_instance']['doc']['options'] | default({}, true)) }}
+    sf_instance_placement_answer: "{{ sf_instance_probe.stdout | default('unknown') | trim | lower }}"
+    sf_instance_has_await_placement: "{{ (sf_instance_probe.stdout | default('') | trim | lower) == 'yes' }}"
   when: sf_instance_has_await_placement is not defined
 
+# The CI annotation for the two degraded answers is raised by the Build
+# infrastructure step in build-smoke-cluster/action.yml, which asks the same
+# script, because a debug line here reaches nothing but a human reading a
+# green log.
 - name: Report whether a preflight capacity abort will be replayed
   debug:
     msg: >-
       {{ "The installed shakenfist.shakenfist collection's sf_instance has
       await_placement, so every node is awaited at least to placement."
-      if sf_instance_has_await_placement | bool else
-      "WARNING: the installed shakenfist.shakenfist collection's sf_instance
-      has no await_placement option, so a preflight capacity abort on a node
-      that is not awaited to boot will not be replayed (shakenfist/actions#207)." }}
-  when: sf_instance_doc is not skipped
+      if sf_instance_placement_answer == 'yes' else
+      "The installed shakenfist.shakenfist collection's sf_instance has no
+      await_placement option, so a preflight capacity abort on a node that is
+      not awaited to boot will not be replayed (shakenfist/actions#207)."
+      if sf_instance_placement_answer == 'no' else
+      "The probe could not tell whether the installed shakenfist.shakenfist
+      collection's sf_instance has await_placement, so the option is omitted
+      and a preflight capacity abort on a node that is not awaited to boot
+      will not be replayed (shakenfist/actions#207). This is the probe
+      failing rather than an answer about the collection: "
+      ~ (sf_instance_probe.stderr | default('no diagnostic') | trim) }}
+  when: sf_instance_probe is not skipped
 
 - name: Create {{ node.hostname }}
   shakenfist.shakenfist.sf_instance:
