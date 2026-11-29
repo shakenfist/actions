@@ -31,6 +31,7 @@ DOCS = os.path.join(REPO_ROOT, 'docs', 'ansible.md')
 MODULE = 'shakenfist.shakenfist.sf_instance'
 INCLUDE = 'kerbside-create-instance.yml'
 NODE_INCLUDE = 'tasks/create-topology-node.yml'
+PROBE = 'tools/probe-await-placement.py'
 
 # The playbooks that set a budget, and the task files that create on
 # their behalf. Every other playbook is left alone on purpose: the
@@ -161,23 +162,53 @@ class CapacityWaitTest(unittest.TestCase):
         An unawaited create cannot replay a preflight capacity abort, so a slim build refused at
         preflight fails at the SSH banner wait instead (#207). But the collection is built from the
         job's shakenfist checkout, and one without the option rejects it even when it is false, so
-        a literal true would fail every slim build on such a branch. The include asks ansible-doc
-        first and passes the option only when it is there.
+        a literal true would fail every slim build on such a branch. The include asks
+        tools/probe-await-placement.py first and passes the option only on a definite yes.
+
+        This renders both halves of the decision rather than reading them: what the probe's answer
+        is turned into, and what the create does with it.
         """
         found = creates(NODE_INCLUDE)
         self.assertTrue(found, '%s has no sf_instance create; the list here is stale' % NODE_INCLUDE)
 
         tasks = load(NODE_INCLUDE)
-        asks = [t for t in tasks
-                if 'ansible-doc' in str(builtin(t, 'command')) and MODULE in str(builtin(t, 'command'))]
-        self.assertEqual(1, len(asks), 'the include does not ask ansible-doc whether %s has await_placement, '
-                                       'so it cannot tell whether passing the option is safe' % MODULE)
+        asks = [t for t in tasks if PROBE in str(builtin(t, 'command'))]
+        self.assertEqual(1, len(asks), 'the include does not run %s, so it cannot tell whether passing '
+                                       'await_placement is safe' % PROBE)
+        answers = [builtin(t, 'set_fact') for t in tasks
+                   if 'sf_instance_placement_answer' in (builtin(t, 'set_fact') or {})]
+        self.assertEqual(1, len(answers), 'nothing records the probe\'s answer in one place')
+        answered = str(answers[0]['sf_instance_placement_answer'])
+        self.assertIn(asks[0]['register'], answered, 'the answer is not read from the probe task\'s output')
+
         records = [builtin(t, 'set_fact') for t in tasks
                    if 'sf_instance_has_await_placement' in (builtin(t, 'set_fact') or {})]
-        self.assertEqual(1, len(records), 'nothing sets sf_instance_has_await_placement from the ansible-doc answer')
+        self.assertEqual(1, len(records), 'nothing sets sf_instance_has_await_placement from the probe\'s answer')
         recorded = str(records[0]['sf_instance_has_await_placement'])
-        self.assertIn(asks[0]['register'], recorded, 'the fact is not computed from the ansible-doc task\'s output')
-        self.assertIn("'await_placement'", recorded, 'the fact does not look for await_placement in the options')
+        self.assertIn('sf_instance_placement_answer', recorded,
+                      'the boolean is not derived from the recorded answer, so the two can drift apart')
+
+        # Rendered, not grepped. The old test asserted only that the
+        # expression mentioned await_placement, which an inverted membership
+        # test also does: 2b's mutation run inverted it and all seven tests
+        # stayed green. What the detection *computes* is the whole point of
+        # it, so both hops are rendered here for every answer the probe can
+        # give -- and "unknown" must read as false, because a probe which
+        # could not answer is not a collection without the option.
+        environment = jinja2.Environment()
+        for stdout, answer, expected in (('yes', 'yes', True), ('no', 'no', False),
+                                         ('unknown', 'unknown', False), ('', 'unknown', False),
+                                         ('  \n', 'unknown', False), ('YES\n', 'yes', True),
+                                         ('yes-ish', 'yes-ish', False)):
+            with self.subTest(stdout=stdout):
+                rendered = environment.from_string(answered.strip()).render(
+                    sf_instance_probe={'stdout': stdout}).strip()
+                self.assertEqual(answer, rendered,
+                                 'stdout of %r is recorded as the answer %r' % (stdout, rendered))
+                decided = environment.from_string(recorded.strip()).render(
+                    sf_instance_placement_answer=rendered).strip()
+                self.assertEqual(str(expected), decided,
+                                 'the detection reads a probe answer of %r as %s' % (rendered, decided))
 
         # Rendered with plain Jinja2 and stand-ins for Ansible's omit
         # sentinel and its bool filter, as below.

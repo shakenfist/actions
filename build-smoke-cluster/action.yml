@@ -76,6 +76,18 @@ runs:
         # resolvable on this runner before they run.
         tools/install-collection.sh
 
+        # Whether the installed collection can replay a preflight capacity
+        # abort decides whether a slim build refused for capacity recovers or
+        # dies at the SSH banner wait (shakenfist/actions#207). The topology
+        # play reports it too, but only as a debug line in a green log, which
+        # is how a degraded build goes unnoticed. This raises an annotation
+        # instead, and never fails the step: a collection without the option
+        # is expected on a branch cut before shakenfist/shakenfist#4746, and
+        # D5 of the slim preflight replay plan exists so those branches still
+        # build. Asking twice costs one ansible-doc and keeps the step and
+        # the play independent of each other.
+        tools/probe-await-placement.py --annotate
+
         ansible-playbook -i /home/debian/ansible-hosts \
             --extra-vars "identifier=${SHAKENFIST_NAMESPACE} \
             base_image=${{ inputs.base_image }} base_image_user=${{ inputs.base_image_user }}" \

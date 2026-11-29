@@ -304,14 +304,36 @@ The `slim-*` worker nodes are awaited to placement with
 `await_placement`, not to boot. An unawaited create returns before the
 scheduler has run preflight, so the wait cannot see a capacity abort,
 and the build would fail at the SSH banner wait instead
-(shakenfist/actions#207). Awaiting placement lets the wait replay the
-abort within seconds, while the boots still overlap and the readiness
-play waits for them. A node awaited only to placement gets a 300
-second `await_timeout`. `tasks/create-topology-node.yml` passes the
-option only when `ansible-doc` says the installed collection has it
-(shakenfist/shakenfist#4746). Otherwise it logs a warning and leaves
-the option out, so a shakenfist checkout without it still builds, but
-without the replay.
+(shakenfist/actions#207). Awaiting placement lets the wait *see* the
+abort within seconds; the replay itself follows at the next replay
+interval, which is at least a minute later, as above. The boots still
+overlap and the readiness play waits for them. A node awaited only to
+placement gets a 300 second `await_timeout`.
+
+`tasks/create-topology-node.yml` passes the option only when
+`tools/probe-await-placement.py` says the installed collection has it
+(shakenfist/shakenfist#4746). The probe gives one of three answers --
+`yes`, `no`, or `unknown` when it could not find out -- and only `yes`
+passes the option, so a probe that failed is not read as a collection
+without the option. Otherwise the option is left out and a shakenfist
+checkout without it still builds, but without the replay.
+
+That matters enough to be visible without anyone reading a green log,
+so the `Build infrastructure` step of `build-smoke-cluster` asks the
+same script and raises a GitHub Actions warning annotation, with a
+different title for each of the two degraded answers. The topology play
+also reports the answer, but only as a `debug` line, which reaches no
+callback and no play recap however it is worded -- which is why the
+annotation exists.
+
+After each create, the play prints the module's whole `log` and its
+`capacity_waited`, because Ansible itself prints the log only when the
+task fails, and a node refused for capacity and then successfully
+replayed is the case most worth seeing. Note that this means the
+module's full log is published to the build log: a line added to
+`sf_instance` which printed a create parameter rather than naming it
+would be published from here. At the time of writing it names them --
+`ssh_key`, `user_data` and `namespace` are logged by key, not value.
 
 To change the budget, set it as an extra var:
 `--extra-vars capacity_wait_budget=N`. Setting it to 0 turns the wait

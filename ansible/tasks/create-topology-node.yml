@@ -28,8 +28,9 @@
 # preflight capacity abort (shakenfist/actions#207). await_placement is
 # passed only when the installed collection has it (shakenfist/shakenfist#4746),
 # so a shakenfist checkout without it still builds; a node awaited only to
-# placement gets a 300 second await_timeout. See "Waiting for capacity" in
-# docs/ansible.md.
+# placement gets a 300 second await_timeout. tools/probe-await-placement.py
+# asks, and the option is omitted unless the answer is a definite yes. See
+# "Waiting for capacity" in docs/ansible.md.
 #
 # The calling play provides identifier, instance_suffix, base_image,
 # base_image_user, sshkey, ssh_private_key, meshnetwork,
@@ -46,33 +47,68 @@
 # Asked by the first include only, and on the controller, whose collection
 # supplies the module code. Ansible rejects an option the module does not
 # know even when it is false, so it must be omitted rather than turned off.
+#
+# The probe answers yes, no or unknown, and only yes passes the option. The
+# third answer is the point: ansible-doc exits 0 printing "{}" for a module
+# it cannot find, so a missing collection, one that failed to load and an
+# option that is genuinely absent all look alike from here, and reporting a
+# broken collection as a deliberate "no" hides a build that lost its replay.
+# The parsing lives in the script because a set_fact has no failed_when, so
+# from_json raising on output that opens with "{" and is not JSON aborted
+# the play -- in a probe meant to fail soft.
+# argv rather than a command string, because the command module splits a
+# string on whitespace and a checkout path containing a space would break the
+# invocation.
 - name: Ask the installed collection whether sf_instance has await_placement
-  command: ansible-doc -t module -j shakenfist.shakenfist.sf_instance
+  command:
+    argv:
+      - "{{ playbook_dir }}/../tools/probe-await-placement.py"
   connection: local
-  register: sf_instance_doc
+  register: sf_instance_probe
   changed_when: false
   failed_when: false
   when: sf_instance_has_await_placement is not defined
 
-- name: Record whether sf_instance has await_placement
+# Two tasks rather than two keys of one set_fact, so the probe's stdout is
+# handled in exactly one place. Sibling keys of a single set_fact cannot
+# reliably read each other, so expressing it once meant the two had to agree
+# by hand -- and they had already drifted apart in their defaults.
+#
+# Defining sf_instance_has_await_placement as an extra var short-circuits the
+# probe. That is not a documented interface, and the report below tolerates it
+# rather than supporting it.
+- name: Record the probe's answer
   set_fact:
-    sf_instance_has_await_placement: >-
-      {{ sf_instance_doc.rc | default(1) == 0
-         and sf_instance_doc.stdout | default('') | trim is match('[{]')
-         and 'await_placement' in ((sf_instance_doc.stdout | from_json)
-                                   ['shakenfist.shakenfist.sf_instance']['doc']['options'] | default({}, true)) }}
+    sf_instance_placement_answer: >-
+      {{ sf_instance_probe.stdout | default('', true) | trim | lower | default('unknown', true) }}
   when: sf_instance_has_await_placement is not defined
 
+- name: Record whether sf_instance has await_placement
+  set_fact:
+    sf_instance_has_await_placement: "{{ sf_instance_placement_answer == 'yes' }}"
+  when: sf_instance_has_await_placement is not defined
+
+# The CI annotation for the two degraded answers is raised by the Build
+# infrastructure step in build-smoke-cluster/action.yml, which asks the same
+# script, because a debug line here reaches nothing but a human reading a
+# green log.
 - name: Report whether a preflight capacity abort will be replayed
   debug:
     msg: >-
       {{ "The installed shakenfist.shakenfist collection's sf_instance has
       await_placement, so every node is awaited at least to placement."
-      if sf_instance_has_await_placement | bool else
-      "WARNING: the installed shakenfist.shakenfist collection's sf_instance
-      has no await_placement option, so a preflight capacity abort on a node
-      that is not awaited to boot will not be replayed (shakenfist/actions#207)." }}
-  when: sf_instance_doc is not skipped
+      if sf_instance_placement_answer == 'yes' else
+      "The installed shakenfist.shakenfist collection's sf_instance has no
+      await_placement option, so a preflight capacity abort on a node that is
+      not awaited to boot will not be replayed (shakenfist/actions#207)."
+      if sf_instance_placement_answer == 'no' else
+      "The probe could not tell whether the installed shakenfist.shakenfist
+      collection's sf_instance has await_placement, so the option is omitted
+      and a preflight capacity abort on a node that is not awaited to boot
+      will not be replayed (shakenfist/actions#207). This is the probe
+      failing rather than an answer about the collection: "
+      ~ (sf_instance_probe.stderr | default('no diagnostic') | trim) }}
+  when: sf_instance_probe is defined and sf_instance_probe is not skipped
 
 - name: Create {{ node.hostname }}
   shakenfist.shakenfist.sf_instance:
@@ -101,12 +137,30 @@
   set_fact:
     sf_capacity_waited: "{{ sf_capacity_waited | int + topology_node.capacity_waited.seconds | default(0) | int }}"
 
-# The module's log is printed only when it fails, so this is the one place
-# a build log shows that a node was awaited to placement.
+# Ansible prints the module's log only when the task fails, so this is the
+# one place a successful build shows how each node was awaited -- including a
+# refusal that was replayed, which is the case most worth seeing.
+#
+# It prints the whole log rather than selecting lines from it. The wording is
+# shakenfist/shakenfist's to change, so matching on it here is an allow-list
+# over prose this repository does not own: a "placed|placement" filter both
+# dropped the refusal and replay lines it was meant to surface, and would
+# have started publishing any future log line that happened to use one of
+# those words. capacity_waited goes with it, because how long a node waited
+# is the other half of the story and was printed nowhere.
+#
+# This publishes whatever sf_instance puts in log, so it was checked against
+# that module: ssh_key, user_data, namespace and every other optional
+# parameter are logged by name only ("Instance dirty: <key> has changed"),
+# and only name, cpu, ram and the disk and video specifications have their
+# values printed. Nothing here echoes a credential today. A log line added
+# there which printed one would publish it from here, which is why
+# docs/ansible.md says the whole log is published.
 - name: Log how {{ node.hostname }} was awaited
   debug:
-    msg: "{{ topology_node.log | default([]) | select('search', 'placed|placement') | list }}"
-  when: sf_instance_has_await_placement | bool
+    msg:
+      log: "{{ topology_node.log | default([]) }}"
+      capacity_waited: "{{ topology_node.capacity_waited | default({}) }}"
 
 - name: Add {{ node.hostname }} to ansible
   add_host:
