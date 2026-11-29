@@ -198,11 +198,11 @@ start.
 
 ## Execution
 
-| Phase | Status | Merged |
-|-------|--------|--------|
-| 1. `sf_instance` awaits placement (shakenfist/shakenfist) | In progress | |
-| 2. Slim topologies await placement (shakenfist/actions) | In progress | |
-| 3. Push audit | Not started | |
+| Phase | Plan | Status | Merged |
+|-------|------|--------|--------|
+| 1. `sf_instance` awaits placement (shakenfist/shakenfist) | - | Complete | shakenfist/shakenfist `93a524e664` (#4746) |
+| 2. Slim topologies await placement (shakenfist/actions) | - | Complete | `b3e68c42e84d` (#221) |
+| 3. Push audit | [PLAN-slim-preflight-replay-phase-03-push-audit.md](PLAN-slim-preflight-replay-phase-03-push-audit.md) | Complete | |
 
 ### Phase 1: `sf_instance` awaits placement
 
@@ -240,6 +240,13 @@ audited by that repository's own `PUSH-AUDIT.md` as part of its pull
 request; cite that run here rather than re-running it. Findings land
 as their own pull request; where there are none, say so in one
 sentence.
+
+Planned in
+[PLAN-slim-preflight-replay-phase-03-push-audit.md](PLAN-slim-preflight-replay-phase-03-push-audit.md),
+which pins `AUDIT_RANGE=b3e68c42e84d^1..b3e68c42e84d`, carries
+Definition of done item 5's reading, and files the three Future work
+issues. It also carried the close-out of phases 1 and 2, in its first
+commit, which is why their `Merged` cells are filled above.
 
 ## Agent guidance
 
@@ -293,31 +300,57 @@ Project-specific checks, per repository:
 ### Definition of done
 
 1. Phase 1 merged to shakenfist `develop`.
+   Answered: shakenfist/shakenfist `93a524e664` (#4746), per the Execution table.
 2. Phase 2 merged to actions `main`, closing #207, with the first
    shakenfist slim job after it reporting the option detected and
    each hypervisor create logging "was placed".
+   Answered: `b3e68c42e84d` (#221); step 2c's merge_group run
+   41188064901 reported the option detected and "was placed" for
+   every hypervisor in all three slim jobs.
 3. The `Merged` column filled for phases 1 and 2.
+   Answered: filled for both, per the Execution table.
 4. Phase 3's audit recorded, with findings resolved or declined.
+   Answered: the audit is recorded in the phase 3 plan, with its
+   findings fixed, filed or declined in writing: findings 1 to 8
+   taken as follow-up fix work per that plan's `D4`, finding 9 fixed
+   in this pull request, and four declined with reasons.
 5. Seven days after the actions merge, `tools/measure-placement-refusals.py`
    in private-ci (with `--outcomes`) shows no `preflight`
-   `unreplayed` refusal on a slim hypervisor. Record the reading on
-   #207 before closing it, if it is still open, and in this plan.
+   `unreplayed` refusal on a slim hypervisor. The window
+   (2026-10-31 09:16Z to 2026-11-07 09:16Z) is read in two halves,
+   split where sfcbr began keeping an error message across an error
+   transition: the criterion is judged on the later half only,
+   because for the first three days the server erased the message the
+   replay matches on (shakenfist/shakenfist#4776, fixed by #4778).
+   Refusals before the split are recorded with that cause and do not
+   count against the criterion; a later half holding no slim
+   hypervisor preflight refusal at all is recorded as unfalsified
+   rather than met. Phase 3's `D2` holds the reasoning and the
+   evidence an unfalsified close rests on. #207 was closed by #221,
+   so the reading is recorded in this plan only.
+   Answered: the reading was taken over 2026-10-31 09:16Z to
+   2026-11-07 09:16Z, split at 2026-11-03 20:26Z, and the later half
+   holds no slim hypervisor `preflight` refusal at all, so it is
+   recorded as **unfalsified rather than met**. The figures and the
+   evidence are in the phase 3 plan's "Step 3c results: the reading"
+   and its "Criterion verdict".
 
 ### Future work
 
 - client-python `create_instance()`'s blocking wait returns once the
-  state is not `initial` or `creating` (`apiclient.py:803`). The list
+  state is not `initial` or `creating` (`apiclient.py:818`). The list
   predates the `preflight` state, so every blocking caller gets an
   instance back before the scheduler has judged it. Adding
   `preflight` would fix the class of problem for every caller, but
-  changes the duration of every blocking create in the fleet. File it
-  as a client-python issue rather than folding it into this plan.
+  changes the duration of every blocking create in the fleet. Filed as
+  shakenfist/client-python#447 rather than folded into this plan.
 - `sf_instance`'s `_check_instance()` never reads the existing
   record's `state`. `state: present` against a name whose only record
   is in state `error` with a matching spec adopts the dead instance
-  and exits `changed: false`. File it as a shakenfist issue; the
+  and exits `changed: false`. Filed as shakenfist/shakenfist#4814; the
   module's `_await_record_gone()` docstring already notes the awaited
-  variant of this.
+  variant of this. Since fixed: shakenfist/shakenfist PR #4836 (merge
+  commit `111056cf7c7c`) on 2026-11-08.
 - shakenfist/shakenfist#4568 asks preflight to record its stage and
   a transient flag on the instance. When it lands, the module's
   message matching can give way to it.
@@ -327,8 +360,9 @@ Project-specific checks, per repository:
   stestr worker, so that worker's remaining tests drop out of the
   totals; `python -m testtools.run` on a single test then exits 0.
   tox still fails, so nothing is hidden in CI. Found while
-  mutation-testing step 1b; it predates this plan. File it as a
-  shakenfist issue.
+  mutation-testing step 1b; it predates this plan. Filed as
+  shakenfist/shakenfist#4815. Since fixed: shakenfist/shakenfist PR
+  #4845 (merge commit `a3fdcfa693d5`) on 2026-11-09.
 - `ci-topology-slim-primary-released.yml`, `ci-topology-localhost-released.yml`
   and `ci-topology-localhost-upgrade.yml` still pass no
   `capacity_wait`. No workflow runs them.
@@ -350,4 +384,30 @@ aligns with it. Record here, as the phases land: the shakenfist and
 actions pull request numbers, the first shakenfist slim job after the
 actions merge and its result, and the seven-day reading.
 
-- Phase 1 is open as shakenfist/shakenfist#4746.
+- Phase 1 landed as shakenfist/shakenfist#4746, merge commit
+  `93a524e664`, 2026-10-31 08:59Z. Its body records that
+  `PUSH-AUDIT.md` was run in that repository and found nothing
+  blocking.
+- Phase 2 landed as shakenfist/actions#221, merge commit
+  `b3e68c42e84d`, 2026-10-31 09:16Z, closing #207.
+- Step 2c's watch passed. The first slim job after the merge was
+  merge_group run 41188064901: the detection task reported the
+  collection has `await_placement`, and every hypervisor create
+  logged "was placed" in all three slim jobs. That run failed
+  afterwards on #3718's SSH timeouts, on nodes that were placed,
+  which is recorded there.
+- The replay did not work for the first three days of the soak. The
+  first two real preflight capacity aborts on slim hypervisors --
+  `6ff56cb0` at 2026-11-03 03:14Z and `6c0e05c6` at 2026-11-03
+  11:01Z, both `t-xxxxx-4` -- failed their builds with "is in state
+  error: no error message" instead of being replayed. The server
+  erased the message on the `preflight-error` -> `error` transition
+  queued by `enqueue_delete_due_error()`
+  (shakenfist/shakenfist#4776). shakenfist/shakenfist#4778 fixed it,
+  merging to `develop` at 2026-11-03 09:21Z; sfcbr carried it by
+  2026-11-04 22:17Z, when instance `932c08b9`'s error -> error
+  transition kept "Unable to find suitable node". Nothing in this
+  plan's own code changed. Definition of done item 5 reads the
+  seven-day window in two halves because of this.
+- The seven-day reading, and phase 3's audit: recorded in
+  [PLAN-slim-preflight-replay-phase-03-push-audit.md](PLAN-slim-preflight-replay-phase-03-push-audit.md).
