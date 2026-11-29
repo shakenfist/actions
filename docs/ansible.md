@@ -304,14 +304,26 @@ The `slim-*` worker nodes are awaited to placement with
 `await_placement`, not to boot. An unawaited create returns before the
 scheduler has run preflight, so the wait cannot see a capacity abort,
 and the build would fail at the SSH banner wait instead
-(shakenfist/actions#207). Awaiting placement lets the wait replay the
-abort within seconds, while the boots still overlap and the readiness
-play waits for them. A node awaited only to placement gets a 300
-second `await_timeout`. `tasks/create-topology-node.yml` passes the
-option only when `ansible-doc` says the installed collection has it
-(shakenfist/shakenfist#4746). Otherwise it logs a warning and leaves
-the option out, so a shakenfist checkout without it still builds, but
-without the replay.
+(shakenfist/actions#207). Awaiting placement lets the wait *see* the
+abort within seconds; the replay itself follows at the next replay
+interval, which is at least a minute later, as above. The boots still
+overlap and the readiness play waits for them. A node awaited only to
+placement gets a 300 second `await_timeout`.
+
+`tasks/create-topology-node.yml` passes the option only when
+`tools/probe-await-placement.py` says the installed collection has it
+(shakenfist/shakenfist#4746). The probe gives one of three answers --
+`yes`, `no`, or `unknown` when it could not find out -- and only `yes`
+passes the option, so a probe that failed is not read as a collection
+without the option. Otherwise the option is left out and a shakenfist
+checkout without it still builds, but without the replay.
+
+That matters enough to be visible without anyone reading a green log,
+so the `Build infrastructure` step of `build-smoke-cluster` asks the
+same script and raises a GitHub Actions warning annotation for either
+degraded answer. The topology play also reports the answer, but only as
+a `debug` line: a `debug` whose message begins `WARNING:` reaches no
+callback and no play recap, which is why the annotation exists.
 
 To change the budget, set it as an extra var:
 `--extra-vars capacity_wait_budget=N`. Setting it to 0 turns the wait
