@@ -202,7 +202,7 @@ start.
 |-------|------|--------|--------|
 | 1. `sf_instance` awaits placement (shakenfist/shakenfist) | - | Complete | shakenfist/shakenfist `93a524e664` (#4746) |
 | 2. Slim topologies await placement (shakenfist/actions) | - | Complete | `b3e68c42e84d` (#221) |
-| 3. Push audit | [PLAN-slim-preflight-replay-phase-03-push-audit.md](PLAN-slim-preflight-replay-phase-03-push-audit.md) | In progress | |
+| 3. Push audit | [PLAN-slim-preflight-replay-phase-03-push-audit.md](PLAN-slim-preflight-replay-phase-03-push-audit.md) | Complete | |
 
 ### Phase 1: `sf_instance` awaits placement
 
@@ -300,11 +300,20 @@ Project-specific checks, per repository:
 ### Definition of done
 
 1. Phase 1 merged to shakenfist `develop`.
+   Answered: shakenfist/shakenfist `93a524e664` (#4746), per the Execution table.
 2. Phase 2 merged to actions `main`, closing #207, with the first
    shakenfist slim job after it reporting the option detected and
    each hypervisor create logging "was placed".
+   Answered: `b3e68c42e84d` (#221); step 2c's merge_group run
+   41188064901 reported the option detected and "was placed" for
+   every hypervisor in all three slim jobs.
 3. The `Merged` column filled for phases 1 and 2.
+   Answered: filled for both, per the Execution table.
 4. Phase 3's audit recorded, with findings resolved or declined.
+   Answered: the audit is recorded in the phase 3 plan, with its
+   findings fixed, filed or declined in writing: findings 1 to 8
+   taken as follow-up fix work per that plan's `D4`, finding 9 fixed
+   in this pull request, and four declined with reasons.
 5. Seven days after the actions merge, `tools/measure-placement-refusals.py`
    in private-ci (with `--outcomes`) shows no `preflight`
    `unreplayed` refusal on a slim hypervisor. The window
@@ -319,6 +328,12 @@ Project-specific checks, per repository:
    rather than met. Phase 3's `D2` holds the reasoning and the
    evidence an unfalsified close rests on. #207 was closed by #221,
    so the reading is recorded in this plan only.
+   Answered: the reading was taken over 2026-10-31 09:16Z to
+   2026-11-07 09:16Z, split at 2026-11-03 20:26Z, and the later half
+   holds no slim hypervisor `preflight` refusal at all, so it is
+   recorded as **unfalsified rather than met**. The figures and the
+   evidence are in the phase 3 plan's "Step 3c results: the reading"
+   and its "Criterion verdict".
 
 ### Future work
 
@@ -334,7 +349,8 @@ Project-specific checks, per repository:
   is in state `error` with a matching spec adopts the dead instance
   and exits `changed: false`. Filed as shakenfist/shakenfist#4814; the
   module's `_await_record_gone()` docstring already notes the awaited
-  variant of this.
+  variant of this. Since fixed: shakenfist/shakenfist PR #4836 (merge
+  commit `111056cf7c7c`) on 2026-11-08.
 - shakenfist/shakenfist#4568 asks preflight to record its stage and
   a transient flag on the instance. When it lands, the module's
   message matching can give way to it.
@@ -345,7 +361,8 @@ Project-specific checks, per repository:
   totals; `python -m testtools.run` on a single test then exits 0.
   tox still fails, so nothing is hidden in CI. Found while
   mutation-testing step 1b; it predates this plan. Filed as
-  shakenfist/shakenfist#4815.
+  shakenfist/shakenfist#4815. Since fixed: shakenfist/shakenfist PR
+  #4845 (merge commit `a3fdcfa693d5`) on 2026-11-09.
 - `ci-topology-slim-primary-released.yml`, `ci-topology-localhost-released.yml`
   and `ci-topology-localhost-upgrade.yml` still pass no
   `capacity_wait`. No workflow runs them.

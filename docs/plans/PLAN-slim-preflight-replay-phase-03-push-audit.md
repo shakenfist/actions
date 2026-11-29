@@ -336,6 +336,9 @@ a run id for a specific refusal, fetch that one run by hand.
    and `git rev-list --first-parent origin/main | grep -q
    b3e68c42e84d` both succeed, and the check is recorded with its
    output. (Checklist item 1 for this plan's one landing.)
+   Answered: both checks were re-run on 2026-11-29 and both still
+   pass (`b3e68c42e84d` has two parents and is on `origin/main`'s
+   first-parent chain).
 2. Wave 1's five commands each have a recorded verdict. `pre-commit`
    and the unit tests are clean. `tools/gitleaks-scan.sh` is clean
    with its positive control firing, or recorded as not run with the
@@ -356,18 +359,39 @@ a run id for a specific refusal, fetch that one run by hand.
    two quoted sfcbr log lines. The criterion's verdict is one of met,
    unfalsified or failed, with the evidence D2 requires for that
    verdict.
+   Answered by "Step 3c results: the reading" above; the verdict is
+   `unfalsified`.
 8. Three issues exist -- one on shakenfist/client-python, two on
    shakenfist/shakenfist -- and their numbers appear in the master
    plan's Future work entries. `gh issue view <n>` returns each.
 9. Master plan: phases 1 and 2 `Complete` with their `Merged` cells
    filled; phase 3 `Complete` with no `Merged` cell; Definition of
    done items 1 to 5 each answered in place.
+   Answered: phases 1 and 2 are `Complete` with `Merged` filled
+   (already true); phase 3 is `Complete` with no `Merged` cell, set
+   by this step; the master plan's Definition of done items 1 to 5
+   are answered in place.
 10. `docs/plans/index.md`'s row for this plan reads `Complete`.
+    Answered: the row reads `Complete`, set by this step.
 11. No fact about `await_placement` or the 300-second
     `await_timeout` is stated differently in
     `ansible/tasks/create-topology-node.yml`, `docs/ansible.md` and
     the master plan. Checked by reading all three, not by grep alone.
+    Answered: verified on 2026-11-29 by reading all three sources.
+    `ansible/tasks/create-topology-node.yml` on `main` (the
+    include's header comment and `await_timeout: "{{ 600 if
+    node.await | default(false) else 300 }}"`), `docs/ansible.md` on
+    `main` (the bullet at about :172 and the "Waiting for capacity"
+    paragraph at about :303, which states the 300 second
+    `await_timeout` for a placement-only node) and this plan family
+    agree: 300 seconds placement-only, 600 awaited, the same #207
+    rationale. `docs/ansible.md` has moved about 119 lines on `main`
+    since this branch's merge-base, so the check was made against
+    `main`, which is the text that ships; this branch adds only a
+    plan file.
 12. `pre-commit run --all-files` passes in this worktree.
+    Answered: run on 2026-11-29 after the record was written; all 11
+    hooks passed.
 
 ## Step 3a results: wave 1
 
@@ -500,9 +524,161 @@ guarantee resting on an expression no test evaluates.
 
 ## Step 3c results: the reading
 
-Not yet taken. Gated until 2026-11-07 09:16Z (Sat 20:16 AEDT), when
-the seven-day window closes. `D2` says how to read it and `D8` how to
-run it.
+### The commands
+
+Run on 2026-11-29 from the private-ci checkout
+(`/srv/kasm_profiles/mikal/vscode/src/shakenfist/private-ci`), both
+exiting 0:
+
+```
+python3 tools/measure-placement-refusals.py --start '2026-10-31T09:16+00:00' --end '2026-11-07T09:16+00:00' --outcomes --no-github
+```
+
+and the same with `--list --quiet` added, for the per-refusal rows.
+Its counts matched the first run; `--list-all` was not needed.
+`--no-github` is `D8`'s; the GitHub section of the output reads "Not
+read (--no-github)".
+
+### Why the date is 2026-11-29
+
+The gate opened at 2026-11-07 09:16Z and the reading was taken 22
+days later. It is still the same reading: the window is fixed and
+closed, and Loki still held it (see the retention proof below), so
+the figures are what they would have been on the 7th.
+
+### Retention proof
+
+One-hour queries starting 00:00Z on each of 2026-10-31 through
+2026-11-06 all returned sfcbr lines, each beginning at that day's
+00:00Z (for example a `shakenfist.eventlog` line at
+2026-10-31T00:00:00.003Z). In the window the tool itself saw 9374
+`schedule inputs` attempts, 5358 instances and 1365 refused attempts.
+So the zeros below are measurements, not an aged-out window.
+
+### Cross-check
+
+No warnings. The tool counted 644 runner-create refusals against
+Prometheus
+`sum(increase(conductor_runner_create_refused_total[604800s]))` =
+640, a ratio of 0.99, inside the 10% band.
+
+### The split, pinned from sfcbr's log
+
+Between 2026-11-03T11:01Z and 2026-11-04T22:18Z there were 296
+`set attribute` transitions with `attribute: state` and value
+`error`: 81 carrying no `message` and 215 carrying one. The split is
+clean: no message-carrying transition precedes the last bare one, and
+no bare one follows the first with a message.
+
+- Last with no `message`: instance
+  `cab95cd1-4591-48eb-8c8a-9e506b75a6a4` at 2026-11-03T20:21:51.426Z.
+- First with a `message`: instance
+  `8de9057c-c36f-4b68-9165-15efbc4005b8` at 2026-11-03T20:31:32.885Z,
+  message `scheduling failed`.
+
+```
+{"ts": "2026-11-03T20:21:51.426Z", ... "message": "set attribute", ..., "extra": {"value": "error", "update_time": 1793737311.4167435, "attribute": "state"}, "instance": "cab95cd1-4591-48eb-8c8a-9e506b75a6a4", "program": "sf-queues"}
+```
+
+```
+{"ts": "2026-11-03T20:31:32.885Z", ... "message": "set attribute", ..., "extra": {"value": "error", "update_time": 1793737892.8819225, "message": "scheduling failed", "attribute": "state"}, "instance": "8de9057c-c36f-4b68-9165-15efbc4005b8", "program": "sf-queues"}
+```
+
+(The `...` elisions are in the source lines as captured.)
+
+The #4778 deploy therefore falls in the 9m41s gap between those two.
+2026-11-03 20:26Z is used as the half boundary; any point in the gap
+gives the same counts, because no refusal falls inside it. Both of
+`D2`'s known bounds hold: `6c0e05c6`'s error at
+2026-11-03T11:01:12.929Z carried no message, so it was a loss, and
+`932c08b9` is later than the first keep.
+
+### The `in-job-preflight` rows
+
+Whole window, 600s budget: 1 rescued (1 wait, median and max time to
+rescue 1m15s), 2 unreplayed, no exhausted, 3 in all. Per half:
+
+| Half | Rescued | Exhausted | Unreplayed |
+|------|---------|-----------|------------|
+| First, 2026-10-31T09:16Z to 2026-11-03 20:26Z (pre-#4778) | 1 | 0 | 2 |
+| Second, 2026-11-03 20:26Z to 2026-11-07T09:16Z (post-#4778) | 0 | 0 | 0 |
+
+All three fall in the first half; the second half's table holds no
+`in-job-preflight` row at all. The three, itemised:
+
+| Timestamp | Namespace | Name | Instance uuid | Outcome | Failing stage |
+|-----------|-----------|------|---------------|---------|---------------|
+| 2026-11-01T07:32:08.879Z | sfcbr-45hSwoTPWsL95IlE | control-2 | 09f037c7-bc21-472a-beca-9fd3cf4aea3d | rescued after 1m15s | sufficient_idle_memory |
+| 2026-11-03T03:14:33.506Z | sfcbr-WjraHVrwD1aZJ7ZV | t-ZJ7ZV-4 | 6ff56cb0-cfaf-4a25-958a-dde5eb2e05b3 | unreplayed | sufficient_idle_disk (busy / load shedding) |
+| 2026-11-03T11:01:12.472Z | sfcbr-yu7nVbijXBwxGm7n | t-xGm7n-4 | 6c0e05c6-4c6d-4ca2-97f3-4b80c4070226 | unreplayed | sufficient_idle_memory (fragmentation, imputed) |
+
+`control-2` is a runner-shape instance at 6/12288/400. It is not a
+slim `t-xxxxx-N` node, and it does not come through
+`create-topology-node.yml`. The other two are 4/8192/160; the tool
+describes them as "named t-xxxxx-4, other shape".
+
+### Slim `t-xxxxx-N` refusals
+
+310 in the window. First half: 2 `in-job-preflight` unreplayed, 63
+`in-job` rescued, 45 `in-job` exhausted. Second half: 0
+`in-job-preflight` of any outcome, 115 `in-job` rescued, 78 `in-job`
+exhausted and 7 exhausted (censored). By node suffix: -1 19, -2 26,
+-3 63, -4 84 plus the 2 preflight, -5 116. The 283 `t-xxxxx-primary`
+refusals are not of the `t-xxxxx-N` form and are excluded.
+
+### Other whole-window figures
+
+Runner-create-preflight: 2 refusals, one of them
+`932c08b9-0a3f-4c12-9213-e150a0e429f6` at 2026-11-04T22:17:36.055Z
+(its name equals its namespace, so it is not a slim node). In-job
+totals: 704 refusals, of which 409 rescued, 285 exhausted, 7
+exhausted (censored) and 3 unreplayed; the 3 unreplayed include the
+one "unknown budget" in-job row, which is not a preflight row.
+
+### Criterion verdict
+
+Taken by the management session on 2026-11-29, which is where `D2`
+and the execution notes left it.
+
+**The verdict is unfalsified, not met.** `D2` judges the criterion on
+the post-split half alone, and that half holds no `in-job-preflight`
+refusal on a slim hypervisor in any outcome: 0 rescued, 0 exhausted,
+0 unreplayed. `D2` says a later half holding none at all is recorded
+as unfalsified rather than met, so that is the verdict. The two
+unreplayed slim preflight refusals both sit in the pre-split half
+(2026-11-03T03:14:33.506Z and 2026-11-03T11:01:12.472Z, against a
+split at 20:21:51 to 20:31:32Z), so per `D2` they do not count
+against the criterion: the module's message matching had nothing to
+match, because the server was erasing the error message across the
+error transition (#4776, fixed by #4778).
+
+The close rests on the evidence `D2` enumerates, with one correction:
+
+1. The module's 13 unit tests, each mutation-checked (#4746's body).
+2. The `ansible_module_ci/004.yml` scenario, which exercises the
+   placement wait against a real cluster.
+3. Step 2c's merge_group run 41188064901: the collection has
+   `await_placement`, and every hypervisor logged "was placed" in all
+   three slim jobs.
+4. The `control-2` rescue, **corrected.** `D2` dates it 2026-11-04
+   and calls it post-fix; both are wrong. The rescue is
+   2026-11-01T07:32:08.879Z, in the *pre*-split half. Verified two
+   ways on 2026-11-29: instance `09f037c7-bc21-472a-beca-9fd3cf4aea3d`
+   appears in sfcbr's log only on 2026-11-01 (db record created
+   07:32:02.926Z, hard deleted 08:36:04.106Z), and a
+   `{job="shakenfist"} |= "control-2"` query over 2026-11-03T20:00Z to
+   2026-11-07T09:16Z returns zero lines, so no later `control-2`
+   rescue exists. The rescue still shows the replay path working on
+   sfcbr for a create that awaits, but it is not post-fix evidence,
+   so item 4 stands with a narrower claim than `D2` made for it.
+
+Items 1 to 3 stand as written. `D2`'s own text is left as it was when
+the decision was taken, as with the `apiclient.py:803` correction in
+the execution notes; the correction is recorded here and there.
+
+What would falsify the criterion later: private-ci runs this tool as
+a matter of course, and a `preflight` `unreplayed` refusal on a
+`t-xxxxx-N` name in a later sweep reopens the question.
 
 ## Execution notes
 
@@ -539,6 +715,23 @@ run it.
   `_CapacityWait.refused()` waits for the refused record to be gone
   with `_await_record_gone()` and fails the task if the name is still
   held when the budget runs out (`sf_instance.py:775-787`).
+- **2026-11-29.** Step 3c ran, 22 days after its 2026-11-07 09:16Z
+  gate opened. Loki still held the window, so the reading is the one
+  the plan asked for. The criterion's verdict, deferred from 3d, was
+  taken with it.
+- **2026-11-29.** `D2`'s fourth evidence item is corrected: the
+  `control-2` rescue is 2026-11-01, in the pre-split half, not
+  2026-11-04 and not post-fix. The instance appears in sfcbr's log
+  only on 2026-11-01, and a `control-2` query over the post-split
+  window returns no lines.
+- **2026-11-29.** Two of the three Future work issues filed by 3e
+  have since been fixed: shakenfist/shakenfist#4814 closed
+  2026-11-08T02:39:06Z by PR #4836 (merge commit `111056cf7c7c`,
+  "Replace an instance found in a dead state") and #4815 closed
+  2026-11-09T00:54:56Z by PR #4845 (merge commit `a3fdcfa693d5`,
+  "Stop ansible outcome stubs killing the worker").
+  shakenfist/client-python#447 is still open. Definition of done
+  item 8 is unaffected: all three issues still resolve.
 - **Wave 1's gitleaks binary.** `tools/gitleaks-scan.sh` was run with
   `--gitleaks ~/.cache/pre-commit/repol1jajefa/golangenv-system/bin/gitleaks`,
   because `gitleaks` is not on this host's `PATH`. The scan is a real
@@ -561,3 +754,35 @@ Two gates:
 Record here as the phase runs: wave 1's verdicts in one line each,
 the four dimensions' finding counts, the reading and the criterion's
 verdict, the three issue numbers, and this phase's own pull request.
+
+### Record
+
+**Wave 1**, 2026-11-06, one line each: `pre-commit run --all-files`
+passed all 11 hooks; the unit tests passed; `tools/gitleaks-scan.sh`
+scanned 680 commits with no leaks and a positive control that fired;
+`tools/ansible-syntax-check.sh` passed over both slim playbooks; the
+13 grep-level checks reported only "docs touched". The range is
+`b3e68c42e84d^1..b3e68c42e84d`, 7 files, 484 insertions, 9 deletions.
+
+**Wave 2**, four dimensions in parallel, every report echoing the
+range's 484 and 9 so none was discarded under `D7`. No critical and
+no high finding. Thirteen findings survived verification and one was
+dropped: nine taken (1 to 8 as follow-up fix work under `D4`, 9 fixed
+in this pull request) and four declined in writing. Counting a finding
+under each dimension that reported it, since three were reported by
+two: 2a six, 2b three, 2c four, 2d four.
+
+**The reading**, 2026-11-29, over 2026-10-31 09:16Z to 2026-11-07
+09:16Z, split at 2026-11-03 20:26Z from sfcbr's own log. The
+post-split half holds no `in-job-preflight` refusal on a slim
+hypervisor in any outcome; the pre-split half holds one rescued and
+two unreplayed, all three recorded with their cause. **The criterion
+is unfalsified, not met**, and `D2`'s fourth evidence item is
+corrected to a 2026-11-01 pre-split rescue. See "Step 3c results" and
+"Criterion verdict".
+
+**The three issues**: shakenfist/client-python#447 (open),
+shakenfist/shakenfist#4814 (fixed by #4836) and
+shakenfist/shakenfist#4815 (fixed by #4845).
+
+**This phase's pull request**: not yet opened.
