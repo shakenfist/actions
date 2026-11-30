@@ -205,15 +205,7 @@
       "author": "mikal"
     },
     {
-      "path": "tools/proxmox-deploy.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tools/proxmox-publish-node.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/report-proxmox-substrate-failure.sh",
       "author": "mikal"
     },
     {
@@ -230,10 +222,6 @@
     },
     {
       "path": ".gitleaks.toml",
-      "author": "mikal"
-    },
-    {
-      "path": ".github/workflows/export-repo-config.yml",
       "author": "mikal"
     },
     {
@@ -477,10 +465,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci-apply-deploy-profile.py",
-      "author": "mikal"
-    },
-    {
       "path": "tools/ci-deploy-cluster.sh",
       "author": "mikal"
     },
@@ -537,15 +521,7 @@
       "author": "mikal"
     },
     {
-      "path": "tests/test_ci_apply_deploy_profile.py",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_start_test_target.py",
-      "author": "mikal"
-    },
-    {
-      "path": "tests/test_workflow_references.py",
       "author": "mikal"
     },
     {
@@ -673,27 +649,11 @@
       "author": "mikal"
     },
     {
-      "path": ".github/workflows/canary.yml",
-      "author": "mikal"
-    },
-    {
-      "path": ".github/workflows/proxmox-substrate.yml",
-      "author": "mikal"
-    },
-    {
       "path": "renovate.json",
       "author": "mikal"
     },
     {
       "path": ".github/workflows/smoke-cluster.yml",
-      "author": "mikal"
-    },
-    {
-      "path": ".github/workflows",
-      "author": "mikal"
-    },
-    {
-      "path": ".github",
       "author": "mikal"
     }
   ],
