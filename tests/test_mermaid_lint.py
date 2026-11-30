@@ -86,12 +86,42 @@ class MermaidLintScriptTest(unittest.TestCase):
     BACKTICK = '# P\n\n```mermaid\nflowchart TB\n  a --> b\n```\n'
     TILDE = '# P\n\n~~~mermaid\nflowchart TB\n  a --> b\n~~~\n'
 
-    def _run(self, files, args=(), docker_rc=0, untracked=None):
+    # Stub scans, for the protocol between the scan and the reader.
+    # The records are NUL delimited, and the shapes below are the
+    # three ways that protocol can lie: a kind the reader does not
+    # know, a scan cut short, and a scan whose printf emitted no NUL
+    # at all. All three produce a selection of nothing, which is
+    # indistinguishable from a tree with no diagrams in it unless the
+    # reader refuses to infer one from the other -- so each is run
+    # against a repository that *does* contain a diagram, and a run
+    # that reports success has lost it.
+    #
+    # Stubbing awk rather than editing the script keeps the reader
+    # itself under test, and it is the technique the docker stub
+    # already uses one step further down. /bin/sh is dash on the
+    # fleet, whose printf emits \0 as a NUL; the cases below would
+    # fail loudly rather than vacuously on a shell where it does not,
+    # because the first of them asserts a NUL-delimited record was
+    # parsed.
+    AWK_UNKNOWN_KIND = ('#!/bin/sh\n'
+                        'printf "wat:3:docs/x.md\\0"\n'
+                        'printf "sentinel:0:\\0"\n')
+    AWK_NO_SENTINEL = ('#!/bin/sh\n'
+                       'printf "backtick:3:docs/x.md\\0"\n')
+    AWK_NO_NUL = ('#!/bin/sh\n'
+                  'printf "backtick:3:docs/x.md"\n')
+
+    def _run(self, files, args=(), docker_rc=0, untracked=None,
+             removed=(), subdir=None, awk_stub=None):
         """Lint a throwaway repository built from {path: content}.
 
         `untracked` is written after the add, for the cases that turn
         on the difference between a file being present and being in
-        the index.
+        the index. `removed` is unlinked after it, for the opposite
+        case: an entry the index still carries and the working tree
+        no longer has. `subdir` runs the script from there rather
+        than from the repository root, and `awk_stub` replaces the
+        scan.
         """
         env = dict(os.environ)
         # A stray global excludesFile or template would change what
@@ -119,9 +149,14 @@ class MermaidLintScriptTest(unittest.TestCase):
                 with open(target, 'wb') as f:
                     f.write(content.encode('utf-8'))
 
-            return self._invoke(repo, args, docker_rc, env)
+            for name in removed:
+                os.unlink(os.path.join(repo, name))
 
-    def _invoke(self, repo, args, docker_rc, env=None):
+            return self._invoke(repo, args, docker_rc, env,
+                                subdir=subdir, awk_stub=awk_stub)
+
+    def _invoke(self, repo, args, docker_rc, env=None, subdir=None,
+                awk_stub=None):
         """Run the script in `repo` with a stub docker on PATH."""
         env = dict(env if env is not None else os.environ)
         script = os.path.join(REPO_ROOT, 'tools', 'mermaid-lint.sh')
@@ -130,13 +165,20 @@ class MermaidLintScriptTest(unittest.TestCase):
             with open(stub, 'w') as f:
                 f.write(self.STUB)
             os.chmod(stub, 0o755)
+            if awk_stub is not None:
+                awk = os.path.join(stub_dir, 'awk')
+                with open(awk, 'w') as f:
+                    f.write(awk_stub)
+                os.chmod(awk, 0o755)
             env['PATH'] = stub_dir + os.pathsep + env['PATH']
             env['MERMAID_LINT_TEST_ARGV'] = os.path.join(stub_dir, 'argv')
             env['MERMAID_LINT_TEST_FILES'] = os.path.join(
                 stub_dir, 'files')
             env['MERMAID_LINT_TEST_DOCKER_RC'] = str(docker_rc)
             result = subprocess.run(
-                [script, *args], cwd=repo, env=env,
+                [script, *args],
+                cwd=repo if subdir is None else os.path.join(repo, subdir),
+                env=env,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 universal_newlines=True)
             result.docker_ran = os.path.exists(
@@ -898,6 +940,7 @@ class MermaidLintScriptTest(unittest.TestCase):
         })
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn('excludes nothing tracked', result.stderr)
+        self.assertIn('remove the line', result.stderr)
         self.assertIn('docs/componets', result.stderr)
         self.assertFalse(result.docker_ran)
 
@@ -988,6 +1031,7 @@ class MermaidLintScriptTest(unittest.TestCase):
         })
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn('excludes nothing tracked', result.stderr)
+        self.assertIn('remove the line', result.stderr)
         self.assertFalse(result.docker_ran)
 
     def test_a_glob_is_refused(self):
@@ -1005,6 +1049,7 @@ class MermaidLintScriptTest(unittest.TestCase):
         })
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn('excludes nothing tracked', result.stderr)
+        self.assertIn('remove the line', result.stderr)
 
     def test_a_hash_inside_a_path_is_not_a_comment(self):
         """git allows '#' in a path, so a comment is a whole line.
@@ -1038,6 +1083,7 @@ class MermaidLintScriptTest(unittest.TestCase):
         })
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn('excludes no tracked markdown', result.stderr)
+        self.assertIn('remove the line', result.stderr)
         self.assertIn('docs/img', result.stderr)
         self.assertFalse(result.docker_ran)
 
@@ -1054,6 +1100,10 @@ class MermaidLintScriptTest(unittest.TestCase):
         })
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn('not a usable path', result.stderr)
+        # The fix, not just the fault: these fail the pull request of
+        # whoever next touched a markdown file, who did not write the
+        # line and has to be told what to do about it.
+        self.assertIn('remove the line', result.stderr)
         self.assertFalse(result.docker_ran)
 
     def test_an_untracked_exclude_file_fails_the_run(self):
@@ -1118,6 +1168,186 @@ class MermaidLintScriptTest(unittest.TestCase):
         })
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.rendered, ['docs/imported-notes.md'])
+
+    def test_an_unrecognised_scan_record_is_not_dropped(self):
+        """A kind the reader does not know is loud, not silent.
+
+        The dispatch had no default branch, so a record that was
+        malformed, truncated, or carried a kind from a later version
+        of the scan matched nothing and was discarded: the selection
+        stayed empty, the run printed "nothing to lint" and exited 0,
+        over a repository that does contain a diagram. That is the
+        fail-open shape every other decision in this script checks
+        for explicitly.
+        """
+        result = self._run({'docs/x.md': self.BACKTICK},
+                           awk_stub=self.AWK_UNKNOWN_KIND)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('unparsable scan record', result.stderr)
+        self.assertIn('wat:3:docs/x.md', result.stderr)
+        self.assertNotIn('nothing to lint', result.stdout)
+        self.assertFalse(result.docker_ran)
+
+    def test_a_truncated_scan_is_not_an_empty_tree(self):
+        """A scan that stopped early must not read as a clean run.
+
+        read -d '' discards a record carrying no terminator without
+        entering the loop, so a scan cut off anywhere -- awk killed,
+        the workdir full -- selects nothing and looks exactly like a
+        tree with no diagrams in it. The scan's end-of-output marker
+        is what separates the two; this removes it and leaves the
+        rest of the scan intact.
+        """
+        result = self._run({'docs/x.md': self.BACKTICK},
+                           awk_stub=self.AWK_NO_SENTINEL)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('did not complete', result.stderr)
+        self.assertNotIn('nothing to lint', result.stdout)
+        self.assertFalse(result.docker_ran)
+
+    def test_a_scan_that_emitted_no_nul_fails_loudly(self):
+        """The protocol does not quietly collapse on a stranger awk.
+
+        Every awk on the fleet -- gawk 5.2, mawk 1.3.4, busybox 1.37
+        -- emits a zero byte for a numeric 0 under %c, so this is not
+        a live defect. It is pinned anyway, because the consequence
+        if an awk somewhere did not is the whole tree going unlinted
+        behind a green run, and the marker check that makes that loud
+        is cheap enough to keep honest.
+        """
+        result = self._run({'docs/x.md': self.BACKTICK},
+                           awk_stub=self.AWK_NO_NUL)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('did not complete', result.stderr)
+        self.assertNotIn('nothing to lint', result.stdout)
+        self.assertFalse(result.docker_ran)
+
+    def test_a_file_named_twice_is_rendered_once(self):
+        """The dedupe comment has to be true of the argument list too.
+
+        awk opens a repeated operand twice and the scan's own dedupe
+        flag resets at FNR == 1, so naming one file twice put it in
+        the selection twice, started two renders of the same content
+        and reported every refusal in it twice. The named candidates
+        are deduped as they are collected instead.
+        """
+        result = self._run({'docs/x.md': self.BACKTICK},
+                           args=('docs/x.md', 'docs/x.md'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.rendered, ['docs/x.md'])
+        self.assertIn('Linting 1 file(s)', result.stdout)
+
+    def test_two_spellings_of_one_path_dedupe_too(self):
+        """The key is the resolved path, not the argument.
+
+        './docs/x.md' and 'docs/x.md' name one file, and a dedupe
+        keyed on the argument would miss it -- which is the spelling
+        a shell completion or a wrapper is most likely to produce.
+        """
+        result = self._run({'docs/x.md': self.BACKTICK},
+                           args=('docs/x.md', './docs/x.md'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.rendered, ['docs/x.md'])
+
+    def test_a_named_file_resolves_from_a_subdirectory(self):
+        """The case realpath --relative-to and the late cd exist for.
+
+        Everything downstream of the scan -- the /src mount, the
+        paths in files.txt, the names printed -- is relative to the
+        repository root, so a name given relative to the caller's
+        directory has to be rewritten before any of it. Run from
+        docs/, 'x.md' is docs/x.md; a script that passed the
+        argument through would hand the renderer a path matching no
+        file and report ok having rendered nothing.
+        """
+        result = self._run({'docs/x.md': self.BACKTICK},
+                           args=('x.md',), subdir='docs')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.rendered, ['docs/x.md'])
+
+    def test_a_refusal_from_a_subdirectory_names_the_repository_path(self):
+        """And the message names the file from the root, not the cwd."""
+        result = self._run({'docs/x.md': self.TILDE},
+                           args=('x.md',), subdir='docs')
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('docs/x.md', result.stderr)
+
+    def test_a_path_outside_the_repository_is_refused(self):
+        """Not silently linted against the wrong root.
+
+        The /src mount is the repository, so a file above it is not
+        reachable from inside the container: the name would resolve
+        to '../something', the renderer would find nothing there and
+        the run would report ok. It is an error instead.
+        """
+        with tempfile.TemporaryDirectory() as outside:
+            stray = os.path.join(outside, 'stray.md')
+            with open(stray, 'w') as f:
+                f.write(self.BACKTICK)
+            result = self._run({'docs/x.md': self.BACKTICK},
+                               args=(stray,))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('outside the repository', result.stderr)
+        self.assertFalse(result.docker_ran)
+
+    def test_a_candidate_staged_for_deletion_is_skipped(self):
+        """The index still lists it; there is nothing left to render.
+
+        git ls-files reports a path deleted from the working tree but
+        not from the index, and handing that name to the renderer
+        would be a FAIL against a file the commit removes. The rest
+        of the tree is still linted, which is what distinguishes
+        this from the listing failing.
+        """
+        result = self._run({'docs/x.md': self.BACKTICK,
+                            'docs/gone.md': self.BACKTICK},
+                           removed=('docs/gone.md',))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.rendered, ['docs/x.md'])
+
+    def test_a_repository_with_no_markdown_at_all_passes(self):
+        """The branch where the scan does not run.
+
+        With nothing to scan there is no awk invocation, so the
+        end-of-output marker the reader insists on has to be written
+        by hand -- and if it is not, a repository carrying no
+        markdown fails the lane it is supposed to pass silently.
+        This is the one case that separates "no scan was needed"
+        from "the scan did not finish".
+        """
+        result = self._run({'src/main.py': 'x = 1\n'})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('nothing to lint', result.stdout)
+        self.assertFalse(result.docker_ran)
+
+    def test_container_output_cannot_open_a_workflow_command(self):
+        """Diagram content must not reach the log command parser.
+
+        mmdc quotes the offending diagram source in a parse error --
+        the whole block of it when it cannot detect the diagram type
+        -- so those lines carry repository content, which is
+        attacker-influenced on an approved fork pull request. The
+        Actions runner strips leading whitespace before matching a
+        workflow command, so indenting with spaces alone let a line
+        of diagram text beginning '::error::' be executed as a
+        command rather than shown.
+
+        Asserted against the script's text because the sed runs
+        inside the container, which the stub cannot reach: this is
+        the regression that would silently reopen the hole, and it
+        is a revert of one character class. The behaviour itself was
+        checked by hand against the pinned image, with a diagram
+        whose body is '::error::' and '::notice::' lines.
+        """
+        script = os.path.join(REPO_ROOT, 'tools', 'mermaid-lint.sh')
+        with open(script) as f:
+            body = f.read()
+        indents = re.findall(r'\| sed "s/\^/([^/]*)/"', body)
+        self.assertEqual(len(indents), 1, indents)
+        self.assertNotEqual(indents[0].strip(), '',
+                            'the container indent is whitespace only, so a '
+                            'line of diagram text beginning "::" reaches '
+                            'the runner as a workflow command')
 
 
 if __name__ == '__main__':

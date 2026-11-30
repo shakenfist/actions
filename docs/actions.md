@@ -868,6 +868,16 @@ container, and a diagram can also be broken by a mermaid upgrade that
 no diff touches. Nearly all of the real cost is the runner, which is
 why the caller carries a path filter rather than the step doing less.
 
+At that rate the `timeout-minutes: 15` below covers a few hundred
+diagram-bearing markdown files with the container start and the
+checkout inside it. A repository whose documentation tree is larger
+than that should raise the caller's `timeout-minutes` rather than find
+out as a job timeout, which names no file and reads as infrastructure
+flakiness rather than as a lint result. Each render also has its own
+120-second ceiling inside the container, so a wedged chromium fails as
+a `FAIL` against the file that hung instead of consuming the whole
+budget; only the aggregate needs the caller's attention.
+
 `mmdc` reads exactly one fence: three backticks, then `mermaid`, then
 nothing. GitHub renders a wider family, and every fence in the gap --
 a tilde fence, a space before the language, more than three backticks,
@@ -927,6 +937,10 @@ jobs:
     # having a docker daemon.
     runs-on: [self-hosted, vm, debian-13-docker, s]
     timeout-minutes: 15
+    # The action calls no API and the checkout keeps no token, so
+    # reading the repository is the whole of what this job needs.
+    permissions:
+      contents: read
     steps:
       # Mounted into a third-party container, so it keeps no token.
       - uses: actions/checkout@v7

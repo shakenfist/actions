@@ -64,6 +64,16 @@ trap 'rm -rf "${workdir}"' EXIT
 # the invocation a typo reaches, and a linter that exits zero on a
 # path it never read is the failure this script exists to prevent.
 candidates=()
+# Named candidates are deduped as they are collected, because each
+# name reaching the scan becomes an operand for the renderer and awk
+# opens a repeated operand twice: 'mermaid-lint.sh a.md a.md' emits
+# two records for a.md, renders it twice and reports every refusal in
+# it twice. The scan's own per-file dedupe cannot catch this -- its
+# flag resets at FNR == 1, which the second opening of the same file
+# triggers. Two spellings of one path dedupe too, since the key is
+# the repository-relative form resolved below rather than the
+# argument.
+declare -A seen_candidate=()
 if [ "$#" -gt 0 ]; then
     for arg in "$@"; do
         if [ ! -f "${arg}" ]; then
@@ -75,7 +85,10 @@ if [ "$#" -gt 0 ]; then
             echo "mermaid-lint: outside the repository: ${arg}" >&2
             exit 1
         fi
-        candidates+=("${rel}")
+        if [ -z "${seen_candidate[$rel]+set}" ]; then
+            seen_candidate[$rel]=1
+            candidates+=("${rel}")
+        fi
     done
     cd "${repo_root}"
 else
@@ -165,13 +178,15 @@ else
             if ! git ls-files -z -- ":(literal)${line}" \
                     > "${workdir}/exclude-match"; then
                 echo "mermaid-lint: not a usable path: ${line}" \
-                    "(${exclude_file})" >&2
+                    "(${exclude_file}); name a path inside the" \
+                    "repository, or remove the line" >&2
                 exit 1
             fi
             mapfile -d '' -t matched < "${workdir}/exclude-match"
             if [ ${#matched[@]} -eq 0 ]; then
                 echo "mermaid-lint: excludes nothing tracked: ${line}" \
-                    "(${exclude_file})" >&2
+                    "(${exclude_file}); correct the path, or remove" \
+                    "the line" >&2
                 exit 1
             fi
             # Markdown, and not merely something tracked. The list
@@ -187,7 +202,8 @@ else
             done
             if [ -z "${excludes_markdown}" ]; then
                 echo "mermaid-lint: excludes no tracked markdown:" \
-                    "${line} (${exclude_file})" >&2
+                    "${line} (${exclude_file}); correct the path, or" \
+                    "remove the line" >&2
                 exit 1
             fi
             repo_excludes+=(":(exclude,literal)${line}")
@@ -482,7 +498,19 @@ if [ "${#existing[@]}" -ne 0 ]; then
                 printf "%s:%d:%s%c", "backtick", FNR, name, 0
             }
         }
+        # An end-of-output marker, so that the reader can tell a scan
+        # that found no diagram from a scan that was cut short. Both
+        # produce a selection of nothing, and one of them means the
+        # tree went unlinted behind a green run.
+        END {
+            printf "%s:%d:%s%c", "sentinel", 0, "", 0
+        }
     ' "${existing[@]}" < /dev/null > "${workdir}/scan"
+else
+    # No candidate survived the listing, so there is no scan to run --
+    # but the marker is still written, because the reader treats its
+    # absence as a truncated scan rather than as an empty tree.
+    printf 'sentinel:0:\0' > "${workdir}/scan"
 fi
 
 files=()
@@ -492,6 +520,7 @@ tilde_spaced=()
 long_fenced=()
 extra_info=()
 noncanonical=()
+scan_complete=''
 # IFS emptied and -d '' set, so a name keeping a leading or trailing
 # space arrives intact. The default read would strip both.
 while IFS= read -r -d '' record; do
@@ -507,8 +536,41 @@ while IFS= read -r -d '' record; do
         long) long_fenced+=("${scanned_file}:${lineno}") ;;
         extra) extra_info+=("${scanned_file}:${lineno}") ;;
         noncanonical) noncanonical+=("${scanned_file}:${lineno}") ;;
+        # The scan's own end-of-output marker, checked below.
+        sentinel) scan_complete=1 ;;
+        # No silent drop. A record that is malformed, truncated or
+        # carries a kind this reader does not know matches nothing
+        # above, and without this branch it is discarded without a
+        # word: files stays empty, the run prints "nothing to lint"
+        # and exits 0. That is the fail-open shape every other
+        # decision in this script is written to avoid -- the listing,
+        # the awk invocation and the exclude match all check status
+        # explicitly -- and this was the one place the invariant was
+        # not enforced.
+        *)
+            echo "mermaid-lint: unparsable scan record: ${record}" >&2
+            exit 1
+            ;;
     esac
 done < "${workdir}/scan"
+
+# The scan is believed only if it said it finished. Without this, a
+# scan truncated anywhere -- awk killed, the workdir full, or an awk
+# whose printf did not emit the NUL the protocol is built on -- is
+# indistinguishable from a tree with no diagrams in it: read -d ''
+# discards a record carrying no terminator without ever entering the
+# loop above, so the run reports "nothing to lint" and exits 0. The
+# marker makes the scan state that it completed rather than leaving
+# it inferred from an empty result.
+#
+# The NUL itself is not the fragile part it looks like: gawk 5.2,
+# mawk 1.3.4 and busybox 1.37 all emit it for a numeric 0 under %c,
+# and mawk is Debian's alternative to gawk. This guard is for the
+# truncation cases, and it happens to cover an awk that did not.
+if [ -z "${scan_complete}" ]; then
+    echo "mermaid-lint: the diagram scan did not complete" >&2
+    exit 1
+fi
 
 # Name the file, the line and the remedy. A linter that refuses a page
 # without saying where and what to change turns this into a support
@@ -637,19 +699,66 @@ docker run --rm --network none -u "$(id -u):$(id -g)" \
             # the run would report success having rendered only the
             # first file. The pinned image does not, measured rather
             # than assumed; a future node or puppeteer might.
-            if "${mmdc}" -p /puppeteer-config.json \
+            # A per-file ceiling, so that a chromium which wedges
+            # fails as one file rather than consuming the whole
+            # timeout-minutes budget of the calling job. A job
+            # timeout reads as infrastructure flakiness and names no
+            # file; this reads as a FAIL against the file that hung.
+            # 120s against a render that costs about 1.4s amortised:
+            # far enough above a slow first render not to be a false
+            # failure, far enough below the documented 15 minutes
+            # that one file cannot take the tree with it. busybox
+            # timeout, which the pinned image has, exits 143 on the
+            # kill rather than 124 as GNU does; any non-zero is a
+            # FAIL here, so the difference does not matter.
+            #
+            # No apostrophe anywhere in this block: it is inside a
+            # single-quoted string in the outer bash, so one closes
+            # the inner script and bash expands ${mmdc} itself.
+            render_rc=0
+            timeout 120 "${mmdc}" -p /puppeteer-config.json \
                     -i "/src/${f}" -o /work/rendered.md \
-                    </dev/null >/work/log 2>&1; then
+                    </dev/null >/work/log 2>&1 || render_rc=$?
+            if [ "${render_rc}" -eq 0 ]; then
                 echo "ok    ${f}"
             else
                 rc=1
                 echo "FAIL  ${f}"
+                # What mmdc leaves in the log when the ceiling cuts
+                # it off is "Protocol error: Connection closed",
+                # which sends a reader after a puppeteer fault rather
+                # than after a diagram that would not render. So the
+                # ceiling says so itself. 143 is the SIGTERM that
+                # busybox timeout exits with; 124 is what GNU
+                # timeout would use, and both are listed so that a
+                # later image carrying coreutils does not quietly
+                # lose this line.
+                if [ "${render_rc}" -eq 143 ] \
+                        || [ "${render_rc}" -eq 124 ]; then
+                    echo "      | not rendered within 120s;" \
+                        "the diagram may be too large, or the" \
+                        "renderer may have wedged"
+                fi
                 # Trim the puppeteer stack trace through mermaid.js,
                 # which says nothing about the diagram. What is left
                 # is the parse error and its caret, which is what a
                 # person needs.
+                # Prefixed with a literal "| " rather than with
+                # spaces alone. These lines carry repository content
+                # -- mmdc quotes the offending diagram source, and
+                # the whole block of it for a diagram whose type it
+                # cannot detect -- and the Actions runner strips
+                # leading whitespace before matching a workflow
+                # command, so an indented line of diagram text
+                # beginning "::error::" or "::stop-commands::" is
+                # executed as a command rather than shown. A
+                # non-blank first character means nothing out of this
+                # container can reach that parser, whatever mmdc
+                # prints and however its output later changes. Six
+                # spaces plus the bar keeps the eight-column indent,
+                # so the caret under a parse error still lines up.
                 sed "/mermaidcli\/node_modules/,\$d" /work/log \
-                    | sed "s/^/        /"
+                    | sed "s/^/      | /"
             fi
         done < /work/files.txt
         exit "${rc}"
