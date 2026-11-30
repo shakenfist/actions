@@ -136,69 +136,74 @@ jobs:
       headroom_gate: false
       tier: smoke
 
-  # A canary nobody looks at is not a canary. A failed run on main
-  # emails whoever pushed, which is easy to miss when the push was a
-  # merge; this puts it somewhere the whole fleet can see, because a
-  # broken actions@main is everyone's problem rather than the author's.
+  # A canary nobody looks at is not a canary, and a canary that cannot
+  # say the outage is over is worse than one that says nothing: its
+  # report stays standing after the lane recovers, and because an open
+  # report is also the dedupe key below, the next genuine outage lands
+  # as a comment on a title that already looks handled. #247 sat open
+  # for three weeks while seven canaries passed. Hence two jobs, one
+  # per direction. The prose and the mechanism live in
+  # tools/report-canary-outage.sh and tools/report-ci-outage.sh, which
+  # proxmox-substrate.yml's reporter shares; they used to be two copies
+  # of the same gh commands, one of them inline here.
+  #
+  # Both are gated on the ref as well as the outcome. `on:` carries
+  # workflow_dispatch with no branch restriction, so the canary can be
+  # dispatched from a branch -- and then a green run would close a
+  # report about main that is still true, and a red one would file a
+  # report titled "failing on main" about a branch. Neither run says
+  # anything about main. github.ref rather than event_name == 'push',
+  # so a deliberate dispatch on main, to confirm a fix landed, still
+  # retracts.
+  #
+  # Both jobs need their own checkout. Each job gets its own runner and
+  # its own empty workspace, so the smoke job's tree is not here, and a
+  # tools/ script named with no checkout can only fail with "No such
+  # file or directory" -- which is what
+  # tests/test_workflow_references.py's
+  # test_every_job_running_a_tools_script_checks_out_the_repository
+  # exists to catch.
   report-failure:
     name: Report canary failure
     needs: [smoke]
-    if: failure()
+    if: failure() && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, static]
     timeout-minutes: 10
     permissions:
       contents: read
       issues: write
     steps:
-      # One issue per outage, not one per merge. A canary that stays
-      # red for a day should not file a day's worth of issues, so an
-      # existing open report is commented on instead.
-      # gh issue create fails outright if the label does not exist, so
-      # the report would be lost at exactly the moment it is wanted.
-      # --force makes this idempotent.
-      - name: Ensure the canary label exists
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh label create canary \
-              --repo "${GITHUB_REPOSITORY}" \
-              --description "Post-merge canary failure on main" \
-              --color d73a4a --force
+      - uses: actions/checkout@v7
 
+      # One issue per outage, not one per merge. A canary that stays red
+      # for a day should not file a day's worth of issues, so an
+      # existing open report is commented on instead.
       - name: File or update the canary failure issue
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
-        run: |
-          set -e
-          existing=$(gh issue list --repo "${GITHUB_REPOSITORY}" \
-              --label canary --state open --limit 1 --json number \
-              --jq '.[0].number // empty')
+        run: tools/report-canary-outage.sh failed
 
-          # printf rather than a multi-line double-quoted string. A
-          # quoted string here carries this file's indentation into
-          # every continuation line, and four leading spaces make
-          # GitHub-flavoured Markdown render the whole body as a code
-          # block -- the run URL stops being a link, which defeats the
-          # point of filing the issue.
-          body=$(printf '%s\n' \
-              "The post-merge canary failed for ${SHA}." \
-              "" \
-              "Run: ${RUN_URL}" \
-              "" \
-              "actions@main is what every downstream project resolves" \
-              "at runtime, so their CI is likely to be failing too" \
-              "until this is fixed or reverted.")
+  # Books a static runner on every green canary to find, most of the
+  # time, that there is nothing to close. That is the cost of the
+  # signal being honest, and it is a rounding error beside the smoke
+  # cluster the same run has just finished with.
+  report-recovery:
+    name: Retract the canary failure report
+    needs: [smoke]
+    if: success() && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, static]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
 
-          if [ -n "${existing}" ]; then
-              echo "Commenting on existing canary issue #${existing}."
-              gh issue comment "${existing}" --repo "${GITHUB_REPOSITORY}" \
-                  --body "${body}"
-          else
-              echo "Filing a new canary issue."
-              gh issue create --repo "${GITHUB_REPOSITORY}" \
-                  --title "Post-merge canary failing on main" \
-                  --label canary \
-                  --body "${body}"
-          fi
+      - name: Close any open canary failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: tools/report-canary-outage.sh recovered

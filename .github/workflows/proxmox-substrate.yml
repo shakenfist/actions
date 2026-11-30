@@ -23,10 +23,17 @@ on:
       - 'ansible/proxmox-single-node.yml'
       - 'ansible/tasks/proxmox/**'
       - 'ansible/vars/proxmox.yml'
-      # Not 'tools/proxmox-*': report-proxmox-substrate-failure.sh does not
+      # Not 'tools/proxmox-*': report-proxmox-substrate-outage.sh does not
       # start with "proxmox-", so a pull request touching it would
       # otherwise never run the lane that lints and owns it.
       - 'tools/*proxmox*'
+      # The outage reporter's mechanism, shared with canary.yml, which
+      # the glob above cannot reach by name. The lane runs it on both
+      # its own paths, so a pull request changing only it must not skip
+      # the lane; tests/test_workflow_references.py's
+      # ProxmoxSubstrateScopeTest walks the lane and fails when a file
+      # it runs is not matched here.
+      - 'tools/report-ci-outage.sh'
       # Shared files the action runs too: proxmox-single-node.yml imports
       # the first, proxmox-deploy.sh calls the second, and that calls the
       # third. ProxmoxSubstrateScopeTest walks the lane and fails on
@@ -118,8 +125,10 @@ jobs:
   # an author looking at their own run, but a scheduled failure has
   # nobody, and a broken deploy-proxmox-on-shakenfist should surface as
   # an issue against this repository before it trips a consumer's own
-  # Proxmox lane. Modelled on canary.yml's report-failure
-  # job, one issue per outage rather than one per run.
+  # Proxmox lane. Modelled on canary.yml's reporter, one issue per
+  # outage rather than one per run -- and, since #247, retracted when
+  # the lane recovers, because an open report is the dedupe key and a
+  # stale one buries the next outage inside itself.
   report-failure:
     name: Report proxmox-substrate failure
     needs: [substrate]
@@ -131,7 +140,7 @@ jobs:
       issues: write
     steps:
       # This job runs on its own runner, not the substrate job's, so it
-      # starts with an empty workspace: report-proxmox-substrate-failure.sh
+      # starts with an empty workspace: report-proxmox-substrate-outage.sh
       # does not exist here until it is checked out.
       - uses: actions/checkout@v7
 
@@ -140,4 +149,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
-        run: tools/report-proxmox-substrate-failure.sh
+        run: tools/report-proxmox-substrate-outage.sh failed
+
+  # The same condition on the schedule, for the same reason: only the
+  # lane that files a report may retract one. A dispatch or pull request
+  # run going green says nothing about the weekly lane's health, because
+  # it may be testing a branch.
+  report-recovery:
+    name: Retract the proxmox-substrate failure report
+    needs: [substrate]
+    if: success() && github.event_name == 'schedule'
+    runs-on: [self-hosted, static]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Close any open proxmox-substrate failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: tools/report-proxmox-substrate-outage.sh recovered

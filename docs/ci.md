@@ -258,7 +258,39 @@ This does not prevent a bad merge. It bounds how long one goes
 unnoticed, from "until somebody opens a pull request downstream" to
 "about as long as a smoke cluster takes". On failure it files or updates
 a `canary`-labelled issue, because a broken `actions@main` is the whole
-fleet's problem rather than the author's.
+fleet's problem rather than the author's. On success it closes any that
+are open, with a comment naming the run that cleared them.
+
+**The retraction is not a courtesy, it is half the mechanism.** The rule
+is one issue per outage rather than one per run, and the way that is
+implemented is to look for an open issue carrying the label and comment
+on it instead of filing again. So an outage that is never retracted
+becomes the dedupe key for every outage after it: the next failure,
+weeks later and from an unrelated cause, arrives as a comment on a
+title somebody has already read and decided was in hand. #247 was that
+case, open for three weeks while seven canaries passed. A lane that can
+file a report must be able to end one.
+
+Both halves live in `tools/report-ci-outage.sh`, which
+`proxmox-substrate.yml`'s reporter shares; each lane keeps its own prose
+in `tools/report-canary-outage.sh` and
+`tools/report-proxmox-substrate-outage.sh`. A retraction closes every
+open issue carrying the label rather than only the first, matches on the
+label alone, and comments before it closes, so the reason is on the
+issue and reopening is one click. `tests/test_report_ci_outage.py` runs
+both scripts against a fake `gh`.
+
+Two details that are easy to get wrong if either job is ever rewritten.
+**Both directions are gated on `github.ref`**, not just on the outcome:
+`canary.yml` takes `workflow_dispatch` with no branch restriction, so a
+branch run going green would otherwise retract a report about `main`
+that is still true, and a red one would file a report titled "failing on
+main" about a branch. And **a failure to ask the question is not an
+answer**: the issue lookup does not swallow errors, because a bad token
+or a rate limit reporting "no open reports" would leave a stale report
+standing with the run green. A label that does not exist yet is not such
+an error -- `gh issue list` exits 0 with no output, having filtered on a
+label the API does not know.
 
 **The canary is not gated on cluster headroom.** Every probed job --
 the functional one, and since D3 the ansible-modules one --
@@ -360,7 +392,13 @@ all wake the fleet at once. The weekly run is where upstream Proxmox
 drift (a rotated keyring checksum, a moved package) is meant to
 surface, as an issue against this repository labelled
 `proxmox-substrate`, before it trips a downstream pull request that
-changed nothing Proxmox-related -- mirroring `canary.yml`'s one-issue-per-outage pattern. It carries the
+changed nothing Proxmox-related -- sharing `canary.yml`'s
+one-issue-per-outage reporter, retraction included, and gated on the
+schedule in both directions, because a dispatch or pull request run may
+be testing a branch and its going green says nothing about the weekly
+lane. Its path filter names `tools/report-ci-outage.sh` as well as
+`tools/*proxmox*`, because the shared reporter is a file the lane runs
+and the glob cannot reach it by name. It carries the
 same fork guard as `ci.yml`'s VM jobs, for the same reason: the job
 executes the pull request's own ansible and scripts on a runner
 holding `/srv/github/id_ci`.
@@ -483,6 +521,57 @@ a regression as a fresh audit failure rather than as configuration
 drift. Widening the export is the obvious fix, but that workflow is
 consumed by the whole fleet at `@main`, so it is a change to make
 deliberately rather than in passing.
+
+### Exporting repository configuration -- `export-repo-config.yml`
+
+This reusable workflow records a repository's settings and its rulesets
+under `.github/exported-config/` and opens a pull request when either
+changes, so configuration drift arrives as a diff to review rather than
+as a surprise. Callers invoke it with nothing but a `uses:` line, and it
+authenticates with `github.token`.
+
+**It cannot read bypass actors, and for a long time it did not say so.**
+`bypass_actors` -- who may push past a branch ruleset -- is omitted
+entirely from a ruleset's representation for a reader without the
+repository's `Administration` permission at read. `GITHUB_TOKEN` is such
+a reader, and it cannot be made otherwise: `administration` is not one
+of the keys a `permissions:` block accepts. The export's filter mapped
+the field with `[.bypass_actors[]? | ...]`, and jq's `?` turns a missing
+key into `[]`, so every exported ruleset in the fleet recorded that
+nobody could bypass it, however many actors could.
+
+The second-order effect was the damaging one. Because the value never
+varied, the drift check never fired on it: ryll's "Develop branch"
+ruleset was last updated on 2026-10-31, when its bypass actors changed,
+and `ruleset-develop-branch.json` has not moved since 2026-08-21 --
+through a successful export run every day in between. The one ruleset
+change most worth noticing was the one change this workflow could not
+see.
+
+The filter now asks `has("bypass_actors")` and writes `null` when the
+answer is no, so the file distinguishes "this export could not see
+them" from `[]`, "this ruleset has none". The step also emits a
+`::warning::` naming each ruleset it could not read them for.
+
+Two things follow for anyone reading an exported ruleset. `null` is not
+a security statement: the ruleset may allow any number of actors past
+it, and finding out needs an admin credential, which means the GitHub UI
+or `gh api repos/OWNER/REPO/rulesets/ID` as yourself. And a token that
+*can* read them would have to arrive as a secret the caller passes by
+name; this workflow deliberately takes no secrets (see its header), so
+closing the gap properly is a change to the calling contract rather than
+to the filter.
+
+`tests/test_export_repo_config.py` extracts the jq program from the
+workflow and runs it against both shapes of response, so a filter that
+stops asking fails before merge.
+
+**Landing this rewrites every caller's export once.** The first run
+after the change replaces `"bypass_actors": []` with
+`"bypass_actors": null` in every exported ruleset, which is a diff, so
+each caller opens one "Repository configuration changed" pull request
+whose whole content is that substitution. They are expected and safe to
+merge.
 
 ### Dependency lane
 

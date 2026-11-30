@@ -708,12 +708,12 @@ class ToolScriptReferenceTest(unittest.TestCase):
     def test_every_job_running_a_tools_script_checks_out_the_repository(self):
         # Each job in a workflow gets its own runner and its own empty
         # workspace, so a checkout in one job does not help another --
-        # proxmox-substrate.yml's report-failure job ran
-        # tools/report-proxmox-substrate-failure.sh as its only step with
-        # no checkout of its own, and could only ever fail with "No such
-        # file or directory". canary.yml's report-failure job gets away
-        # without one only because it inlines its gh commands instead of
-        # naming a tools/ script.
+        # proxmox-substrate.yml's report-failure job ran its reporter
+        # (now tools/report-proxmox-substrate-outage.sh) as its only step
+        # with no checkout of its own, and could only ever fail with "No
+        # such file or directory". canary.yml's reporter was exempt only
+        # while it inlined its gh commands; since #247 it names a tools/
+        # script and checks out, in both of its jobs.
         #
         # A job that reaches the tree some other way -- through a
         # composite action such as setup-test-environment that checks

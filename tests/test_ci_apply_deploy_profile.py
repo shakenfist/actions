@@ -71,7 +71,7 @@ collections:
     type: dir
 """
 
-OUTPUT_FILES = (profiles.PROFILE_FILE, profiles.EXTRA_VARS_FILE, profiles.SQL_FILE, profiles.TEST_ENV_FILE,
+OUTPUT_FILES = (profiles.EXTRA_VARS_FILE, profiles.SQL_FILE, profiles.TEST_ENV_FILE,
                 profiles.REDEPLOY_UNITS_FILE, profiles.REQUIREMENTS_FILE)
 
 
@@ -202,10 +202,34 @@ class MergeTest(ProfileTestCase):
         self.assertEqual(self.output(profiles.SQL_FILE), 'CREATE DATABASE IF NOT EXISTS kerbside;\n')
         self.assertEqual(self.output(profiles.REDEPLOY_UNITS_FILE), 'sf-*.service\nkerbside-*.service\n')
 
-        rendered = json.loads(self.output(profiles.PROFILE_FILE))
+    def test_the_normalised_profile_is_returned_rather_than_dumped(self):
+        # apply() hands the normalised profile back to its caller. The dump of
+        # it that used to be written beside the inventory had no reader (#211),
+        # so the return value is the only place it now appears.
+        rendered = self.apply(KERBSIDE_PROFILE)
         self.assertEqual(sorted(rendered), sorted(profiles.TOP_LEVEL_KEYS))
         self.assertEqual(rendered['redeploy_check'], {'units': ['sf-*.service', 'kerbside-*.service']})
         self.assertEqual(rendered['test_env']['SF_CI_EXPECT_VDI_CONSOLE_PROXY'], '1')
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'ci-deploy-profile.json')),
+                         'a profile dump was written; nothing reads one, and it carries credentials')
+
+    def test_a_value_that_is_not_plain_data_is_refused_wherever_it_sits(self):
+        # The guard serialises the whole profile, not just the extra vars that
+        # are written out, so a value validate() does not type -- an unquoted
+        # YAML date -- is refused from a group var as well. mariadb_sql,
+        # test_env, redeploy_check and collections are typed to strings
+        # earlier and refused with their own messages; extra vars and group
+        # vars are the two the serialisation is the only guard for. Dropping
+        # the profile dump (#211) must not narrow that to extra vars alone.
+        for where, body in (
+                ('extra vars', 'extra_vars:\n  released: 2026-01-01\n'),
+                ('group vars', 'groups:\n  kerbside:\n    hosts: [sf2]\n'
+                               '    vars:\n      released: 2026-01-01\n')):
+            with self.subTest(where=where):
+                with self.assertRaises(profiles.ProfileError) as caught:
+                    self.apply(body)
+                self.assertIn('not plain data', str(caught.exception))
+                self.assertNothingWritten()
 
     def test_the_requirements_file_lists_the_collections_with_explicit_types(self):
         self.apply(KERBSIDE_PROFILE)
