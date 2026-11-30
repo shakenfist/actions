@@ -41,14 +41,6 @@
       "sha": "3356d24cc9173f00903be688807febacdff3838d",
       "date": "2026-09-25"
     },
-    "ARCHITECTURE.md": {
-      "sha": "7d120bb04463127a266681baf477c63ecac609fb",
-      "date": "2026-11-27"
-    },
-    "README.md": {
-      "sha": "375f10e22f98962f449eb4692a2fcc97d6c06b12",
-      "date": "2026-11-19"
-    },
     "ansible/ci-dependencies.yml": {
       "sha": "4413ac95d6de8f1cc47452279bf48909d758920d",
       "date": "2026-11-20"
@@ -215,10 +207,6 @@
     },
     "deploy-proxmox-on-shakenfist/action.yml": {
       "sha": "569feeb7b22b97639651bd3a9ade52cd0d6bb530",
-      "date": "2026-11-20"
-    },
-    "docs/actions.md": {
-      "sha": "76ac1d9caaf58eff4b28509cba223fbaf7651560",
       "date": "2026-11-20"
     },
     "docs/component-docs.md": {

@@ -525,10 +525,6 @@
       "author": "mikal"
     },
     {
-      "path": "README.md",
-      "author": "mikal"
-    },
-    {
       "path": "tools/start-test-target.py",
       "author": "mikal"
     },
@@ -601,10 +597,6 @@
       "author": "mikal"
     },
     {
-      "path": "docs/actions.md",
-      "author": "mikal"
-    },
-    {
       "path": "tools/proxmox-api-lib.sh",
       "author": "mikal"
     },
@@ -642,10 +634,6 @@
     },
     {
       "path": "tests/test_smoke_cluster_stestr_seed.py",
-      "author": "mikal"
-    },
-    {
-      "path": "ARCHITECTURE.md",
       "author": "mikal"
     },
     {
