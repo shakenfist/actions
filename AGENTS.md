@@ -58,9 +58,11 @@ What you can do:
   landed here.
 
 What catches the rest: `canary.yml` runs a real smoke cluster on every
-push to `main` and files a `canary`-labelled issue when it fails. If you
-land something that breaks the deploy, that is where it surfaces, and it
-is the whole fleet's problem until it is fixed or reverted.
+push to `main` and files a `canary`-labelled issue when it fails,
+closing it again when a later canary passes. If you land something that
+breaks the deploy, that is where it surfaces, and it is the whole
+fleet's problem until it is fixed or reverted. An open `canary` issue
+therefore means main is broken now, not that it once was.
 
 ## Traps
 

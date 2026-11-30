@@ -258,7 +258,27 @@ This does not prevent a bad merge. It bounds how long one goes
 unnoticed, from "until somebody opens a pull request downstream" to
 "about as long as a smoke cluster takes". On failure it files or updates
 a `canary`-labelled issue, because a broken `actions@main` is the whole
-fleet's problem rather than the author's.
+fleet's problem rather than the author's. On success it closes any that
+are open, with a comment naming the run that cleared them.
+
+**The retraction is not a courtesy, it is half the mechanism.** The rule
+is one issue per outage rather than one per run, and the way that is
+implemented is to look for an open issue carrying the label and comment
+on it instead of filing again. So an outage that is never retracted
+becomes the dedupe key for every outage after it: the next failure,
+weeks later and from an unrelated cause, arrives as a comment on a
+title somebody has already read and decided was in hand. #247 was that
+case, open for three weeks while seven canaries passed. A lane that can
+file a report must be able to end one.
+
+Both halves live in `tools/report-ci-outage.sh`, which
+`proxmox-substrate.yml`'s reporter shares; each lane keeps its own prose
+in `tools/report-canary-outage.sh` and
+`tools/report-proxmox-substrate-outage.sh`. A retraction closes every
+open issue carrying the label rather than only the first, matches on the
+label alone, and comments before it closes, so the reason is on the
+issue and reopening is one click. `tests/test_report_ci_outage.py` runs
+both scripts against a fake `gh`.
 
 **The canary is not gated on cluster headroom.** Every probed job --
 the functional one, and since D3 the ansible-modules one --
@@ -360,7 +380,11 @@ all wake the fleet at once. The weekly run is where upstream Proxmox
 drift (a rotated keyring checksum, a moved package) is meant to
 surface, as an issue against this repository labelled
 `proxmox-substrate`, before it trips a downstream pull request that
-changed nothing Proxmox-related -- mirroring `canary.yml`'s one-issue-per-outage pattern. It carries the
+changed nothing Proxmox-related -- sharing `canary.yml`'s
+one-issue-per-outage reporter, retraction included, and gated on the
+schedule in both directions, because a dispatch or pull request run may
+be testing a branch and its going green says nothing about the weekly
+lane. It carries the
 same fork guard as `ci.yml`'s VM jobs, for the same reason: the job
 executes the pull request's own ansible and scripts on a runner
 holding `/srv/github/id_ci`.
