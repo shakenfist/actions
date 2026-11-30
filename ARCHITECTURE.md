@@ -60,6 +60,7 @@ them.
 | `setup-kerbside-environment` | Checks out the Kerbside-side repositories |
 | `deploy-kolla-ansible` | Bootstraps and deploys Kolla-Ansible on a test VM |
 | `deploy-proxmox-on-shakenfist` | Deploys a single-node Proxmox VE hypervisor, with a booted SPICE guest and an API token, in the runner's own namespace |
+| `mermaid-lint` | Renders every mermaid diagram in the caller's tracked markdown and fails on any that does not parse |
 
 **Reusable workflows** are invoked as whole jobs, and bring their own
 runner. The caller grants the token scope: a reusable workflow's

@@ -110,7 +110,23 @@ repos:
         entry: python3 -m unittest discover -s tests -t .
         language: system
         pass_filenames: false
-        files: \.py$
+        # Python, and tools/, because several of these suites do not
+        # read a Python file at all: they execute a shell script out of
+        # tools/ -- tests/test_mermaid_lint.py runs mermaid-lint.sh,
+        # tests/test_pr_review_ref.py runs pr-review-ref.sh -- and
+        # editing only the script is exactly the commit that breaks
+        # them. The directory rather than the named files, so that the
+        # next script a suite reaches for does not need a pattern edit
+        # nobody remembers to make. shakenfist/development's
+        # audit-package-tests hook carries the same clause for the same
+        # reason.
+        #
+        # Still narrower than what the suites read: an action.yml, a
+        # workflow and the playbooks under ansible/ are all asserted
+        # about by tests here and none of them matches. That gap
+        # predates this clause and is not closed by it; the lint job
+        # runs `pre-commit run --all-files`, so CI covers it either way.
+        files: ^(.*\.py|tools/.*)$
 
       # The source size ratchet, copied byte for byte from
       # shakenfist/development's templates/source-size-ratchet/. It
