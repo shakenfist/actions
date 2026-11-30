@@ -89,7 +89,7 @@ jobs:
     steps:
       # Needed so that the relative `uses:` below resolves against this
       # pull request's checkout rather than failing to find the action.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Deploy the Proxmox VE node
         id: deploy
@@ -142,7 +142,7 @@ jobs:
       # This job runs on its own runner, not the substrate job's, so it
       # starts with an empty workspace: report-proxmox-substrate-outage.sh
       # does not exist here until it is checked out.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: File or update the proxmox-substrate failure issue
         env:
@@ -165,7 +165,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Close any open proxmox-substrate failure issue
         env:
