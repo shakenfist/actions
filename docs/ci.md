@@ -53,7 +53,7 @@ tested before it lands.
 | Job | What it covers |
 |-----|----------------|
 | Check paths | Decides whether this pull request touches anything but documentation and review marks. Runs on a static runner; the three jobs below are each an ephemeral VM |
-| Lint | `pre-commit run --all-files`: actionlint over the reusable workflows, shellcheck over `tools/`, flake8 over the Python, plus hygiene hooks |
+| Lint | `pre-commit run --all-files`: actionlint over the reusable workflows, shellcheck over `tools/`, flake8 over the Python, the [source size ratchet](#the-source-size-ratchet), plus hygiene hooks |
 | Unit tests | `python3 -m unittest discover -s tests -t .` |
 | gitleaks | `tools/gitleaks-scan.sh` over all history reachable from `HEAD` |
 | Automated reviewer | The shared Claude Code review, gated on lint, unit tests and gitleaks |
@@ -673,6 +673,46 @@ command substitution, `SC2034` unused variables, `SC2164` unchecked
 `cd`) across seventeen scripts which run on remote CI nodes and cannot
 be exercised locally. Raise the severity in `.pre-commit-config.yaml`
 once those have been worked through.
+
+## The source size ratchet
+
+`tools/source-size-ratchet.py` is copied byte for byte from
+`templates/source-size-ratchet/` in `shakenfist/development`, and runs
+as a pre-commit hook, which means the Lint job runs it on every pull
+request that is not documentation only. It measures every tracked
+source file -- the extensions the script lists, which here is Python
+and shell -- against `tools/source-size-baseline`, which holds one
+`<lines> <path>` line for each file over 1,500 lines.
+
+The point is growth rather than length. A file that is already too
+long never got there in one pull request: it grows a few dozen lines
+at a time, each landing reviewed on its own merits, and a review
+scoped to a diff cannot see what only shows up across fifty of them.
+So a baselined file may stay exactly as long as it is, for ever. It
+may not grow, and no new file may cross the threshold, unless the
+pull request that does it also raises or adds that file's entry by
+hand and says in its description why the file should grow rather than
+split.
+
+Shrinking needs no edit: an entry higher than its file is a note, not
+a failure. `python3 -I tools/source-size-ratchet.py --update` lowers
+entries that have shrunk and drops files that fell under the
+threshold; it never raises one. `--init` is for adoption only -- run
+later it silently accepts whatever has grown since, which is the
+drift the tool exists to stop.
+
+The baseline is excluded from whole-file human review in
+`.vscode/review-scope.toml`, because `--update` rewrites the file
+whole and no review mark on it would survive. Nothing here forces a
+split: the ratchet only stops the numbers getting worse while the
+split waits for a seam worth splitting at. The policy half of this --
+what to ask of a long file, and why splitting at a line number rather
+than a seam is worse than not splitting -- is the `source-file-size`
+block in `PUSH-AUDIT.md`.
+
+Changes belong in the template, not in the copy here: the threshold is
+a constant rather than a flag so that one review of the template is a
+review of every copy in the fleet.
 
 ## What the unit tests cover
 
