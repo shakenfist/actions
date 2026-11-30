@@ -92,8 +92,6 @@ and SQL carry credentials:
   ci-inventory.yaml (the --inventory path)
                                    rewritten with the profile's groups,
                                    only when the profile has groups
-  ci-deploy-profile.json           the validated profile, every key present
-                                   (empty when the profile omitted it)
   ci-deploy-profile-extra-vars.json
                                    the extra vars, '{}' when there are none;
                                    deploy-collection.sh's seventh argument
@@ -138,7 +136,6 @@ RESERVED_GROUPS = ('all', 'ungrouped')
 IDENTIFIER = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 UNIT_GLOB = re.compile(r'^[A-Za-z0-9_.@:*?\[\]-]+$')
 
-PROFILE_FILE = 'ci-deploy-profile.json'
 EXTRA_VARS_FILE = 'ci-deploy-profile-extra-vars.json'
 SQL_FILE = 'ci-deploy-profile.sql'
 TEST_ENV_FILE = 'ci-deploy-profile-test-env.sh'
@@ -380,7 +377,14 @@ def apply(profile_path, facts, inventory_path, workspace=None):
     output_dir = os.path.dirname(os.path.abspath(inventory_path))
     outputs = {}
     try:
-        outputs[os.path.join(output_dir, PROFILE_FILE)] = json.dumps(profile, indent=2) + '\n'
+        # The whole profile is serialised and the result thrown away. Nothing
+        # reads a dump of it -- not the deploy, not the log bundle, not a
+        # sibling repository (#211) -- and a file that did would carry the
+        # extra vars and the SQL, credentials and all, for no reader. The
+        # serialisation stays because it is what catches a value that is not
+        # plain data wherever in the profile it sits, rather than only in the
+        # extra vars that are still written out.
+        json.dumps(profile)
         outputs[os.path.join(output_dir, EXTRA_VARS_FILE)] = json.dumps(profile['extra_vars'], indent=2) + '\n'
     except TypeError:
         raise ProfileError('the profile holds a value that is not plain data, such as an unquoted date; quote it')
