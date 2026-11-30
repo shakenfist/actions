@@ -53,21 +53,9 @@
       "sha": "3356d24cc9173f00903be688807febacdff3838d",
       "date": "2026-09-25"
     },
-    ".pre-commit-config.yaml": {
-      "sha": "68273af4d51c49659413905aae39dea32c6f4626",
-      "date": "2026-11-20"
-    },
-    "AGENTS.md": {
-      "sha": "b9e03c925bc962ceb9d352bffd6f9c90feb5c490",
-      "date": "2026-10-22"
-    },
     "ARCHITECTURE.md": {
       "sha": "7d120bb04463127a266681baf477c63ecac609fb",
       "date": "2026-11-27"
-    },
-    "PUSH-AUDIT.md": {
-      "sha": "ae1b92ebc70e1805939dcad27958680ac7361348",
-      "date": "2026-11-25"
     },
     "README.md": {
       "sha": "375f10e22f98962f449eb4692a2fcc97d6c06b12",
@@ -244,10 +232,6 @@
     "docs/actions.md": {
       "sha": "76ac1d9caaf58eff4b28509cba223fbaf7651560",
       "date": "2026-11-20"
-    },
-    "docs/ci.md": {
-      "sha": "27b3e21bdc85f715919d2737220a6790c7f5a485",
-      "date": "2026-11-27"
     },
     "docs/component-docs.md": {
       "sha": "a0e1bc7d0b9b50747a62e2defad6287065ad8efe",
