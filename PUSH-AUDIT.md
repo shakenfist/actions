@@ -374,11 +374,20 @@ copy lives in shakenfist/development at
   earns its length.
 <!-- shared-block-end -->
 
-In this project: this repository has not adopted the source size
-ratchet, so it has no baseline file and nothing checks the rule on
-commit. The auditor applies it by hand from the wave-1 size listing.
-Where a file over 1,500 lines grows, or one crosses 1,500, the stated
-reason the block asks for goes in the pull request description.
+In this project: this repository carries the ratchet as
+`tools/source-size-ratchet.py`, with its baseline in
+`tools/source-size-baseline`. It runs as a pre-commit hook, so the
+1,500-line half of the rule is checked on every commit and again in
+CI, where the Lint job runs every hook. The auditor therefore does not
+need to apply that half by hand -- but it does still own everything
+the ratchet cannot see: growth of a file over 800 lines, which the
+ratchet does not check at all; whether a raised baseline entry is the
+right decision, which is a judgement the hook cannot make; and whether
+a file got shorter by losing rationale comments, which the hook counts
+as a win. Where a file over 1,500 lines grows, or one crosses 1,500,
+the branch raises or adds its entry and the stated reason the block
+asks for goes in the pull request description. See
+[docs/ci.md](docs/ci.md#the-source-size-ratchet).
 
 <!-- shared-block: plan-references-in-code v1 -->
 Plan references in code (shared block; do not edit -- the
