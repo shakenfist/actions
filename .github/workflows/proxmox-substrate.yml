@@ -23,10 +23,17 @@ on:
       - 'ansible/proxmox-single-node.yml'
       - 'ansible/tasks/proxmox/**'
       - 'ansible/vars/proxmox.yml'
-      # Not 'tools/proxmox-*': report-proxmox-substrate-failure.sh does not
+      # Not 'tools/proxmox-*': report-proxmox-substrate-outage.sh does not
       # start with "proxmox-", so a pull request touching it would
       # otherwise never run the lane that lints and owns it.
       - 'tools/*proxmox*'
+      # The outage reporter's mechanism, shared with canary.yml, which
+      # the glob above cannot reach by name. The lane runs it on both
+      # its own paths, so a pull request changing only it must not skip
+      # the lane; tests/test_workflow_references.py's
+      # ProxmoxSubstrateScopeTest walks the lane and fails when a file
+      # it runs is not matched here.
+      - 'tools/report-ci-outage.sh'
       # Shared files the action runs too: proxmox-single-node.yml imports
       # the first, proxmox-deploy.sh calls the second, and that calls the
       # third. ProxmoxSubstrateScopeTest walks the lane and fails on

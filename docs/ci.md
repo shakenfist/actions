@@ -280,6 +280,18 @@ label alone, and comments before it closes, so the reason is on the
 issue and reopening is one click. `tests/test_report_ci_outage.py` runs
 both scripts against a fake `gh`.
 
+Two details that are easy to get wrong if either job is ever rewritten.
+**Both directions are gated on `github.ref`**, not just on the outcome:
+`canary.yml` takes `workflow_dispatch` with no branch restriction, so a
+branch run going green would otherwise retract a report about `main`
+that is still true, and a red one would file a report titled "failing on
+main" about a branch. And **a failure to ask the question is not an
+answer**: the issue lookup does not swallow errors, because a bad token
+or a rate limit reporting "no open reports" would leave a stale report
+standing with the run green. A label that does not exist yet is not such
+an error -- `gh issue list` exits 0 with no output, having filtered on a
+label the API does not know.
+
 **The canary is not gated on cluster headroom.** Every probed job --
 the functional one, and since D3 the ansible-modules one --
 ends in a cluster headroom verdict, and the verdict can fail a job only
@@ -384,7 +396,9 @@ changed nothing Proxmox-related -- sharing `canary.yml`'s
 one-issue-per-outage reporter, retraction included, and gated on the
 schedule in both directions, because a dispatch or pull request run may
 be testing a branch and its going green says nothing about the weekly
-lane. It carries the
+lane. Its path filter names `tools/report-ci-outage.sh` as well as
+`tools/*proxmox*`, because the shared reporter is a file the lane runs
+and the glob cannot reach it by name. It carries the
 same fork guard as `ci.yml`'s VM jobs, for the same reason: the job
 executes the pull request's own ansible and scripts on a runner
 holding `/srv/github/id_ci`.

@@ -61,6 +61,13 @@ WITHOUT_BYPASS_ACTORS = {k: v for k, v in WITH_BYPASS_ACTORS.items() if k != 'by
 # A ruleset that genuinely allows nobody past it.
 EMPTY_BYPASS_ACTORS = dict(WITH_BYPASS_ACTORS, bypass_actors=[])
 
+# The key present and null, which is the shape the *list* endpoint
+# returns even to an admin reader. The export reads each ruleset
+# individually, so it should not meet this -- but the filter's third
+# branch exists for it, and `[null[] | ...]` would be a jq error rather
+# than an empty list, so the branch is load-bearing.
+NULL_BYPASS_ACTORS = dict(WITH_BYPASS_ACTORS, bypass_actors=None)
+
 
 class ExportRulesetFilterTestCase(unittest.TestCase):
     @classmethod
@@ -85,6 +92,11 @@ class ExportRulesetFilterTestCase(unittest.TestCase):
 
     def setUp(self):
         if not shutil.which('jq'):
+            # A skip would hide this whole file in CI, which is where it
+            # matters, so under CI the absence of jq is a failure. On a
+            # developer host without jq it stays a skip.
+            if os.environ.get('CI'):
+                self.fail('jq is not installed, so the export filter was not checked')
             self.skipTest('jq is not installed')
 
     def jq(self, program, document):
@@ -108,6 +120,10 @@ class ExportRulesetFilterTestCase(unittest.TestCase):
             {'actor_id': 5538020, 'actor_type': 'Integration', 'bypass_mode': 'always'},
             {'actor_id': 11722172, 'actor_type': 'Team', 'bypass_mode': 'always'},
         ])
+
+    def test_a_null_bypass_actors_exports_as_null_rather_than_erroring(self):
+        exported = self.jq(self.filter, NULL_BYPASS_ACTORS)
+        self.assertIsNone(exported['bypass_actors'])
 
     def test_the_two_readable_shapes_do_not_export_the_same_bytes(self):
         # The point of the change: an export made without the permission
@@ -135,6 +151,7 @@ class ExportRulesetFilterTestCase(unittest.TestCase):
         program = self.metadata_filter[0]
         for document, expected in ((WITH_BYPASS_ACTORS, 'true'),
                                    (EMPTY_BYPASS_ACTORS, 'true'),
+                                   (NULL_BYPASS_ACTORS, 'true'),
                                    (WITHOUT_BYPASS_ACTORS, 'false')):
             with self.subTest(expected=expected):
                 result = subprocess.run(['jq', '-r', program], input=json.dumps(document),

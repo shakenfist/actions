@@ -52,6 +52,14 @@ open_reports() {
     # --limit 100 rather than 1: the failure path only ever needs the
     # first, but the retraction has to clear every one, including any
     # left over from before this script existed.
+    #
+    # A label that does not exist yet is not an error here -- gh issue
+    # list exits 0 with no output, because the API filters on a label it
+    # does not know and finds nothing -- so nothing below swallows a
+    # failure to ask the question. It must not: a bad token or a rate
+    # limit answering "no open reports" would leave a stale report
+    # standing and the step green, which is the failure this whole
+    # script exists to stop. errexit takes any real failure.
     gh issue list --repo "${GITHUB_REPOSITORY}" \
         --label "${OUTAGE_LABEL}" --state open --limit 100 --json number \
         --jq '.[].number'
@@ -69,7 +77,10 @@ failed)
         --description "${OUTAGE_LABEL_DESCRIPTION:-${OUTAGE_TITLE}}" \
         --color d73a4a --force
 
-    existing="$(open_reports | head -1)"
+    # sed rather than head: head exits after the first line, and under
+    # pipefail a gh still writing would make the pipeline 141 and
+    # errexit abort the report. sed -n 1p reads to the end.
+    existing="$(open_reports | sed -n 1p)"
     if [ -n "${existing}" ]; then
         echo "Commenting on existing ${OUTAGE_LABEL} issue #${existing}."
         gh issue comment "${existing}" --repo "${GITHUB_REPOSITORY}" \
@@ -83,13 +94,7 @@ failed)
     fi
     ;;
 recovered)
-    # The label may not exist yet, in which case gh issue list errors
-    # rather than returning nothing, and a green lane with no label is
-    # the ordinary case rather than a problem worth failing a run over.
-    if ! reports="$(open_reports 2>/dev/null)"; then
-        echo "No ${OUTAGE_LABEL} label on ${GITHUB_REPOSITORY}; nothing to retract."
-        exit 0
-    fi
+    reports="$(open_reports)"
     if [ -z "${reports}" ]; then
         echo "No open ${OUTAGE_LABEL} issue to retract."
         exit 0

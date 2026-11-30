@@ -147,6 +147,15 @@ jobs:
   # proxmox-substrate.yml's reporter shares; they used to be two copies
   # of the same gh commands, one of them inline here.
   #
+  # Both are gated on the ref as well as the outcome. `on:` carries
+  # workflow_dispatch with no branch restriction, so the canary can be
+  # dispatched from a branch -- and then a green run would close a
+  # report about main that is still true, and a red one would file a
+  # report titled "failing on main" about a branch. Neither run says
+  # anything about main. github.ref rather than event_name == 'push',
+  # so a deliberate dispatch on main, to confirm a fix landed, still
+  # retracts.
+  #
   # Both jobs need their own checkout. Each job gets its own runner and
   # its own empty workspace, so the smoke job's tree is not here, and a
   # tools/ script named with no checkout can only fail with "No such
@@ -157,7 +166,7 @@ jobs:
   report-failure:
     name: Report canary failure
     needs: [smoke]
-    if: failure()
+    if: failure() && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, static]
     timeout-minutes: 10
     permissions:
@@ -183,7 +192,7 @@ jobs:
   report-recovery:
     name: Retract the canary failure report
     needs: [smoke]
-    if: success()
+    if: success() && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, static]
     timeout-minutes: 10
     permissions:

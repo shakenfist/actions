@@ -117,11 +117,16 @@ jobs:
           # meant. tests/test_export_repo_config.py runs this filter against
           # both shapes of response.
           #
-          # The metadata call carries the same question, so the warning below
-          # and the filter cannot disagree: both read one response from one
-          # token. It also still slugs the name with tr rather than in jq,
-          # because the slug is the exported file's name and every repository
-          # in the fleet already has files under it.
+          # The metadata call asks the same question the filter does, so the
+          # warning and the exported value agree for the same reason -- one
+          # token, one permission -- rather than because they share a
+          # response: they are two calls, as the name and the body always
+          # were. The window between them is a ruleset's permissions
+          # changing mid-loop, which would make the warning and the file
+          # disagree and is not worth a third call to close. It also still
+          # slugs the name with tr rather than in jq, because the slug is the
+          # exported file's name and every repository in the fleet already
+          # has files under it.
           for ruleset_id in $(gh api repos/${{ github.repository }}/rulesets --jq '.[].id'); do
             metadata=$(gh api repos/${{ github.repository }}/rulesets/${ruleset_id} \
                 --jq '[.name, (has("bypass_actors") | tostring)] | @tsv')
