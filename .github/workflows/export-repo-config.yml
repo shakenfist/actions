@@ -29,13 +29,20 @@ on:
 #
 # The rulesets export (gh api repos/OWNER/REPO/rulesets) looks like it
 # should need more, because GitHub documents that endpoint as requiring
-# the "Administration" repository permission at read. It does not need
-# a wider block here, for two reasons. GITHUB_TOKEN cannot be granted
-# that scope at all -- "administration" is not one of the keys a
-# permissions: block accepts -- and the export demonstrably works
-# without it: shakenfist's caller has granted exactly these two
-# permissions all along, and its .github/exported-config/ ruleset JSON
-# is populated and current.
+# the "Administration" repository permission at read. It cannot have a
+# wider block: GITHUB_TOKEN cannot be granted that scope at all --
+# "administration" is not one of the keys a permissions: block accepts.
+# The rulesets themselves do come back regardless, which is why this
+# export works at all.
+#
+# One field does not, and the export used to hide that rather than say
+# it. GitHub omits bypass_actors from a ruleset's representation for a
+# reader without admin, so every export this workflow has ever written
+# recorded no bypass actors, whatever the ruleset actually allowed --
+# see "Exporting repository configuration" in docs/ci.md. A token with
+# admin would need to be a secret the caller passes, which this
+# workflow deliberately does not take; until one does, the export says
+# that it could not look instead of claiming there was nothing to see.
 permissions:
   contents: write
   pull-requests: write
@@ -91,10 +98,40 @@ jobs:
           # Remove old ruleset files before exporting (to detect deletions)
           rm -f .github/exported-config/ruleset-*.json
 
-          # Export full details for each ruleset
+          # Export full details for each ruleset.
+          #
+          # bypass_actors is the field this filter has to be careful with. A
+          # reader without the repository's admin permission does not get a
+          # bypass_actors key at all -- not an empty list, no key -- and
+          # GITHUB_TOKEN is such a reader. The filter this step used to carry
+          # mapped it with [.bypass_actors[]? | ...], and jq's ? turns that
+          # missing key into [], so the export recorded "nobody may bypass
+          # this ruleset" for every ruleset in the fleet, including ones with
+          # bypass actors. Worse than a wrong field: because the value never
+          # changed, the drift check below was blind to bypass-actor drift,
+          # which is the change in a branch ruleset that most wants noticing.
+          #
+          # So the filter asks has("bypass_actors") and writes null when the
+          # answer is no. null is "this export could not see them"; [] stays
+          # "this ruleset has none", which is what it always should have
+          # meant. tests/test_export_repo_config.py runs this filter against
+          # both shapes of response.
+          #
+          # The metadata call carries the same question, so the warning below
+          # and the filter cannot disagree: both read one response from one
+          # token. It also still slugs the name with tr rather than in jq,
+          # because the slug is the exported file's name and every repository
+          # in the fleet already has files under it.
           for ruleset_id in $(gh api repos/${{ github.repository }}/rulesets --jq '.[].id'); do
-            ruleset_name=$(gh api repos/${{ github.repository }}/rulesets/${ruleset_id} --jq '.name' | tr ' ' '-' | tr '[:upper:]' '[:lower:]')
+            metadata=$(gh api repos/${{ github.repository }}/rulesets/${ruleset_id} \
+                --jq '[.name, (has("bypass_actors") | tostring)] | @tsv')
+            ruleset_name=$(printf '%s' "${metadata}" | cut -f1 | tr ' ' '-' | tr '[:upper:]' '[:lower:]')
+            bypass_readable=$(printf '%s' "${metadata}" | cut -f2)
             echo "Exporting ruleset: ${ruleset_name} (${ruleset_id})..."
+
+            if [ "${bypass_readable}" != "true" ]; then
+              echo "::warning::Ruleset ${ruleset_name} (${ruleset_id}) exported with bypass_actors null: this token may not read bypass actors, so who may bypass this ruleset is not under version control and drift in it will not be reported. See docs/ci.md."
+            fi
 
             gh api repos/${{ github.repository }}/rulesets/${ruleset_id} --jq '{
               name,
@@ -105,11 +142,11 @@ jobs:
                 type,
                 parameters: (if .parameters then .parameters else null end)
               }],
-              bypass_actors: [.bypass_actors[]? | {
+              bypass_actors: (if has("bypass_actors") and .bypass_actors != null then [.bypass_actors[] | {
                 actor_id,
                 actor_type,
                 bypass_mode
-              }]
+              }] else null end)
             }' > ".github/exported-config/ruleset-${ruleset_name}.json"
           done
 

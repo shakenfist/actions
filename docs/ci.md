@@ -484,6 +484,57 @@ drift. Widening the export is the obvious fix, but that workflow is
 consumed by the whole fleet at `@main`, so it is a change to make
 deliberately rather than in passing.
 
+### Exporting repository configuration -- `export-repo-config.yml`
+
+This reusable workflow records a repository's settings and its rulesets
+under `.github/exported-config/` and opens a pull request when either
+changes, so configuration drift arrives as a diff to review rather than
+as a surprise. Callers invoke it with nothing but a `uses:` line, and it
+authenticates with `github.token`.
+
+**It cannot read bypass actors, and for a long time it did not say so.**
+`bypass_actors` -- who may push past a branch ruleset -- is omitted
+entirely from a ruleset's representation for a reader without the
+repository's `Administration` permission at read. `GITHUB_TOKEN` is such
+a reader, and it cannot be made otherwise: `administration` is not one
+of the keys a `permissions:` block accepts. The export's filter mapped
+the field with `[.bypass_actors[]? | ...]`, and jq's `?` turns a missing
+key into `[]`, so every exported ruleset in the fleet recorded that
+nobody could bypass it, however many actors could.
+
+The second-order effect was the damaging one. Because the value never
+varied, the drift check never fired on it: ryll's "Develop branch"
+ruleset was last updated on 2026-10-31, when its bypass actors changed,
+and `ruleset-develop-branch.json` has not moved since 2026-08-21 --
+through a successful export run every day in between. The one ruleset
+change most worth noticing was the one change this workflow could not
+see.
+
+The filter now asks `has("bypass_actors")` and writes `null` when the
+answer is no, so the file distinguishes "this export could not see
+them" from `[]`, "this ruleset has none". The step also emits a
+`::warning::` naming each ruleset it could not read them for.
+
+Two things follow for anyone reading an exported ruleset. `null` is not
+a security statement: the ruleset may allow any number of actors past
+it, and finding out needs an admin credential, which means the GitHub UI
+or `gh api repos/OWNER/REPO/rulesets/ID` as yourself. And a token that
+*can* read them would have to arrive as a secret the caller passes by
+name; this workflow deliberately takes no secrets (see its header), so
+closing the gap properly is a change to the calling contract rather than
+to the filter.
+
+`tests/test_export_repo_config.py` extracts the jq program from the
+workflow and runs it against both shapes of response, so a filter that
+stops asking fails before merge.
+
+**Landing this rewrites every caller's export once.** The first run
+after the change replaces `"bypass_actors": []` with
+`"bypass_actors": null` in every exported ruleset, which is a diff, so
+each caller opens one "Repository configuration changed" pull request
+whose whole content is that substitution. They are expected and safe to
+merge.
+
 ### Dependency lane
 
 Renovate runs centrally from `shakenfist/development`'s fleet runner over
