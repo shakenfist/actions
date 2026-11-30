@@ -1,0 +1,48 @@
+name: 'Mermaid lint'
+description: >-
+  Render every mermaid diagram in the calling repository's tracked
+  markdown and fail on any that does not parse. Mermaid fails at render
+  time rather than at commit time, so a diagram with a syntax error
+  commits cleanly, passes every linter in the fleet, and then shows an
+  error box on GitHub and nothing at all on the mkdocs sites. This step
+  is the only thing in CI that reads a diagram. It lints the whole tree
+  on every run rather than the changed files, because a diagram can
+  also be broken by a mermaid upgrade that no diff touches. A fence
+  GitHub renders but mmdc cannot read -- a tilde fence, a space before
+  the language, more than three backticks, or anything after the
+  language -- is refused by name and line rather than skipped, because
+  skipping one is how an unlinted diagram ships through the gap this
+  closes. A repository with a tree of somebody else's documentation in
+  it names that tree in tools/mermaid-lint-exclude in its own checkout,
+  one path per line; the script reads it from there, which is why this
+  action takes no inputs. The logic is tools/mermaid-lint.sh, resolved
+  through github.action_path, so it comes from the same ref as this
+  action.yml, and it runs over the caller's checkout rather than this
+  repository's. It needs a docker daemon on the runner and no token:
+  put the step in a job on a docker-capable runner, and check out with
+  persist-credentials: false, because the checkout is mounted into a
+  third-party container. Composite-action steps cannot carry timeouts
+  and a composite action cannot set a job-level environment, so
+  timeout-minutes, runs-on, concurrency, permissions and the trigger's
+  path filter all stay in the caller.
+
+runs:
+  using: "composite"
+  steps:
+    # No inputs, so nothing is interpolated into a command line here;
+    # were one added it would reach the script through env:, as the
+    # other actions in this repository do, because an input carrying a
+    # quote or a shell metacharacter would otherwise run as shell.
+    #
+    # Not run through `bash` explicitly: the script carries its own
+    # shebang and is executable, and running it by name is what every
+    # adopting repository's wrapper does too, so the two paths into it
+    # are the same invocation.
+    #
+    # No `cd`. The script takes its repository root from
+    # `git rev-parse --show-toplevel`, so it lints the caller's
+    # checkout from wherever the job's working directory is, and a
+    # named file argument is resolved against that directory.
+    - name: Lint mermaid diagrams
+      shell: bash
+      run: '"${GITHUB_ACTION_PATH}/../tools/mermaid-lint.sh"'

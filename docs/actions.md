@@ -839,3 +839,120 @@ And in a CI job, straight after the build:
 | `forbid` | No | `''` | Extra `fnmatch` globs, one per line, matched case-sensitively against each member's full path inside the wheel. A `*` matches across `/` |
 
 There are no outputs. A failure is the step's non-zero exit.
+
+## mermaid-lint
+
+Renders every mermaid diagram in the calling repository's tracked
+markdown and fails on any that does not parse. Mermaid fails at render
+time rather than at commit time, so a diagram with a syntax error
+commits cleanly, passes actionlint, shellcheck, flake8 and skillsaw
+alike, and then shows an error box on GitHub and nothing at all on the
+mkdocs sites. This step is the only thing in CI that reads a diagram.
+
+`mmdc` renders through puppeteer, so it needs a browser; running it
+from the upstream container keeps chromium off the runners. The
+container runs with `--network none` and a read-only mount of the
+checkout, so a diagram reaching for a remote font fails loudly rather
+than rendering one way here and another way on a runner with a
+different egress path. The image is pinned to a tag *and* that tag's
+digest, and `tools/mermaid-lint.sh` is the fleet's only copy of that
+pin: Renovate's stock managers do not read a docker reference out of a
+shell script, so bump it deliberately when a mermaid feature is
+missing, taking the new digest from the pull, and re-run the lint over
+the repository afterwards, because a mermaid major version can reject
+a diagram its predecessor accepted.
+
+It lints the whole tracked tree on every run rather than the changed
+files. The run is about 1.4 seconds per file amortised inside a single
+container, and a diagram can also be broken by a mermaid upgrade that
+no diff touches. Nearly all of the real cost is the runner, which is
+why the caller carries a path filter rather than the step doing less.
+
+At that rate the `timeout-minutes: 15` below covers a few hundred
+diagram-bearing markdown files with the container start and the
+checkout inside it. A repository whose documentation tree is larger
+than that should raise the caller's `timeout-minutes` rather than find
+out as a job timeout, which names no file and reads as infrastructure
+flakiness rather than as a lint result. Each render also has its own
+120-second ceiling inside the container, so a wedged chromium fails as
+a `FAIL` against the file that hung instead of consuming the whole
+budget; only the aggregate needs the caller's attention.
+
+`mmdc` reads exactly one fence: three backticks, then `mermaid`, then
+nothing. GitHub renders a wider family, and every fence in the gap --
+a tilde fence, a space before the language, more than three backticks,
+or anything after the language -- is **refused** by file, line and
+remedy rather than skipped. Skipping one is how an unlinted diagram
+ships through the exact gap this closes: the first two used to report
+"nothing to lint" and exit zero, and the last two were worse, because
+the file was selected, found to contain no chart, and reported `ok`
+inside the "Linting N file(s)" count. A fence with more than one fault
+is told the target form outright rather than the first correction. A
+refusal does not end the run: a repository with a refused fence and a
+diagram that does not parse learns about both from one run.
+
+`REVIEWS.md` at the repository root is skipped, because a review
+session or a bot prune rewrites it and changes no diagram. A
+repository with a tree of somebody else's documentation in it -- a
+machine-synced import is the case this exists for -- names that tree
+in `tools/mermaid-lint-exclude` in its own checkout, one path per
+line, whole-line `#` comments and blank lines ignored. Each line
+becomes an `:(exclude,literal)` pathspec, so it is the path it reads
+as and not a glob, and a line that drops no tracked markdown file
+fails the run rather than being believed. The script reads that file
+and the caller's path filter cannot, so a line added there is added to
+both of the caller's `paths` lists as `!path/**`, last, because a
+later pattern wins.
+
+The logic is `tools/mermaid-lint.sh`, resolved through
+`github.action_path`, so it comes from the same ref as the
+`action.yml`, and it runs over the caller's checkout rather than this
+repository's -- it takes its repository root from
+`git rev-parse --show-toplevel`. `tests/test_mermaid_lint.py` runs it
+against throwaway repositories with a stub docker on PATH, which is
+what makes a checker whose failure mode is exiting zero testable in a
+suite with no docker. The criterion that requires repositories to run
+this is `mermaid-lint-ci` in
+[shakenfist/development](https://github.com/shakenfist/development),
+whose `docs/audits/mermaid-lint-ci.md` is the specification.
+
+It needs a docker daemon on the runner and no token.
+
+**Usage:**
+
+In a workflow of its own, which is what the `mermaid-lint` template in
+`shakenfist/development` deploys:
+
+```yaml
+jobs:
+  mermaid-lint:
+    name: Mermaid lint
+    # A fork can edit the caller's path filter and the guard itself,
+    # so this is defence in depth rather than the boundary; the
+    # boundary is GitHub's fork workflow approval.
+    if: |
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    # Not `static`: that pool is mixed and a job there cannot rely on
+    # having a docker daemon.
+    runs-on: [self-hosted, vm, debian-13-docker, s]
+    timeout-minutes: 15
+    # The action calls no API and the checkout keeps no token, so
+    # reading the repository is the whole of what this job needs.
+    permissions:
+      contents: read
+    steps:
+      # Mounted into a third-party container, so it keeps no token.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Lint mermaid diagrams
+        uses: shakenfist/actions/mermaid-lint@main
+```
+
+**Inputs:** none. Everything that varies between repositories is
+either the caller's -- the triggers, the path filter, the runner label,
+the timeout, the concurrency group -- or lives in
+`tools/mermaid-lint-exclude` in the caller's own checkout, which the
+script reads. There are no outputs: a failure is the step's non-zero
+exit.
