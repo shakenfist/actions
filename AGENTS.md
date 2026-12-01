@@ -38,12 +38,23 @@ checkout. An action that resolves its own files through
 `github.action_path` can be exercised at the pull request's version by
 a relative `uses:` here, but only where a workflow does so:
 `deploy-proxmox-on-shakenfist` is (see "Path-filtered lane --
-`proxmox-substrate.yml`" in [docs/ci.md](docs/ci.md)), while
-`review-pr-with-claude`, `pr-review-ref`, `require-ci-success`,
-`check-dist` and `mermaid-lint` are not. The last four are covered
-before merge only by `tests/test_pr_review_ref.py`,
-`tests/test_require_ci_success.py`, `tests/test_check_dist.py` and
-`tests/test_mermaid_lint.py` respectively.
+`proxmox-substrate.yml`" in [docs/ci.md](docs/ci.md)) and so is
+`mermaid-lint` (see "Path-filtered lane -- `mermaid-lint.yml`"),
+while `review-pr-with-claude`, `pr-review-ref`, `require-ci-success`
+and `check-dist` are not. Those four are covered before merge only by
+`tests/test_review_pr_with_claude.py`, `tests/test_pr_review_ref.py`,
+`tests/test_require_ci_success.py` and `tests/test_check_dist.py`
+respectively.
+
+A unit test is not a substitute where the action's work happens in a
+container or on a cluster. `tests/test_mermaid_lint.py` stubs docker,
+so it decides everything up to the `docker run` and nothing after it;
+`mermaid-lint.yml` is what reaches the rest, and it needs a diagram in
+the tree to do so (`tests/fixtures/mermaid/valid.md`) plus a broken
+one to reach the failure path (`tests/fixtures/mermaid/broken.md`,
+excluded from the tree walk and linted by name). If you are changing
+the half of a script that only a real container runs, check whether
+anything actually runs it before trusting a green suite.
 
 What you can do:
 

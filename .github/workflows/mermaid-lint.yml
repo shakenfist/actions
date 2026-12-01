@@ -1,0 +1,119 @@
+# Mermaid lint for this repository, and the only thing in the fleet
+# that runs the container half of tools/mermaid-lint.sh before it
+# reaches every other repository.
+#
+# This lane does two jobs at once, deliberately, in one virtual
+# machine.
+#
+# It is this repository's own adoption of the lint, the same as the
+# mermaid-lint template in shakenfist/development deploys elsewhere:
+# the diagrams here are checked like anybody else's.
+#
+# And it is the pre-merge test of the checker itself. AGENTS.md's first
+# section explains why that matters: an action resolving its own files
+# through github.action_path can be exercised at the pull request's
+# version by a relative `uses:` here, and before this lane existed
+# mermaid-lint was one of the actions nothing did that for.
+# tests/test_mermaid_lint.py stubs docker -- a suite with no docker can
+# do no better -- so everything downstream of the `docker run` had no
+# test at all: the --entrypoint override, the hardcoded
+# /home/mermaidcli/node_modules/.bin/mmdc, -p /puppeteer-config.json,
+# chromium under -u $(id -u):$(id -g) with no matching passwd entry
+# inside the image, --network none, the files.txt loop, the per-file
+# timeout and the sed that trims the stack trace. The first run of all
+# of that was a deploy to the whole fleet (#281).
+#
+# It is advisory rather than required, for the reason
+# proxmox-substrate.yml gives: a required check that a path filter can
+# skip blocks a pull request forever the day it never runs.
+name: Mermaid lint
+
+on:
+  pull_request:
+    paths:
+      # The script lints the whole tracked tree on every run rather
+      # than the changed files, because a diagram can also be broken
+      # by a mermaid upgrade that no diff touches. So any markdown
+      # change can turn this lane red, and every one of them has to
+      # run it.
+      - '**.md'
+      # The checker, the action that wraps it, the repository-local
+      # exclusions it reads, and the FAIL-path check.
+      - 'mermaid-lint/**'
+      - 'tools/mermaid-lint.sh'
+      - 'tools/mermaid-lint-exclude'
+      - 'tools/ci-check-mermaid-lint-fail.sh'
+      - '.github/workflows/mermaid-lint.yml'
+      # Last, because a later pattern wins. REVIEWS.md is rewritten by
+      # a review session or a bot prune and changes no diagram; the
+      # script skips it in the tree walk to match
+      # (test_reviews_md_is_skipped_by_the_tree_walk).
+      - '!REVIEWS.md'
+  workflow_dispatch:
+
+# No schedule, unlike proxmox-substrate.yml. That lane watches for
+# upstream drift because Proxmox moves under it; this image is pinned
+# by digest, so what it renders cannot change without a pull request
+# editing tools/mermaid-lint.sh -- which this filter matches, so the
+# bump is what runs the lane. The one drift a schedule would catch is
+# the digest being deleted from ghcr.io, which would then surface on
+# the next markdown pull request instead of on a Sunday.
+
+permissions:
+  contents: read
+
+jobs:
+  mermaid-lint:
+    name: Mermaid lint
+    # A fork can edit this workflow and the guard in it, so this is
+    # defence in depth rather than the boundary -- the boundary is
+    # GitHub's fork workflow approval. Same reasoning as ci.yml's lint
+    # job and proxmox-substrate.yml's: the job runs the pull request's
+    # own shell script on a self-hosted runner.
+    if: |
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    # Not `static`: that pool is mixed and a job there cannot rely on
+    # having a docker daemon. The `s` size is enough -- the work is one
+    # container rendering a couple of diagrams. Note that a job with no
+    # matching runner available queues rather than fails, and
+    # timeout-minutes does not cover queue time (docs/ci.md, "One
+    # operational note on runner labels").
+    runs-on: [self-hosted, vm, debian-13-docker, s]
+    timeout-minutes: 15
+    # The action calls no API and the checkout keeps no token, so
+    # reading the repository is the whole of what this job needs.
+    permissions:
+      contents: read
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-mermaid-lint
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      # persist-credentials: false because the checkout is mounted into
+      # a third-party container. The mount is read-only, but a token in
+      # the tree would still be readable by anything in the image.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The `ok` path, through the action rather than through the
+      # script, so that the composite action's own resolution of
+      # tools/mermaid-lint.sh through GITHUB_ACTION_PATH is exercised
+      # too. Relative, so it is this pull request's version of both
+      # files.
+      #
+      # tests/fixtures/mermaid/valid.md is what makes this start a
+      # container at all: with no diagram anywhere in the tree the
+      # script exits at "nothing to lint" before docker is reached,
+      # which is what it did here until that fixture landed.
+      - name: Lint this repository's diagrams
+        uses: ./mermaid-lint
+
+      # The FAIL path, which the step above cannot reach: a green run
+      # proves the renderer rendered, not that it would have said so
+      # had it not. The checker holds the exit status, the FAIL line,
+      # mmdc's parse error, the trimmed stack trace and the output
+      # prefix that keeps repository content away from the runner's
+      # workflow-command parser.
+      - name: Check that a broken diagram is still reported
+        run: tools/ci-check-mermaid-lint-fail.sh

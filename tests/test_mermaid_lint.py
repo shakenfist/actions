@@ -535,23 +535,41 @@ class MermaidLintScriptTest(unittest.TestCase):
         diagram -- fails here and wants a human to look, which is the
         point.
 
-        What this cannot assert, and what the module it was moved from
-        could: that the agreement holds over files that *do* contain
-        diagrams. This repository carries no mermaid fence, so
-        mermaid-lint-ci is not applicable to it and the agreement here
-        is currently over the negative. The vacuity guard is therefore
-        on the tracked markdown rather than on the selection -- an
-        empty listing would otherwise pass this silently -- and the
-        first diagram committed here turns the stronger half on by
-        itself.
+        The agreement used to be over the negative: this repository
+        carried no mermaid fence at all, so nothing was selected and
+        the stronger half of the claim -- that the two agree over
+        files that *do* contain diagrams -- was untestable here. That
+        changed when tests/fixtures/mermaid/valid.md landed to give
+        .github/workflows/mermaid-lint.yml a reason to start a
+        container (#281), so the selection is now non-empty and is
+        itself guarded against emptying out again.
+
+        The expectation subtracts tools/mermaid-lint-exclude as well
+        as REVIEWS.md, because the script does. The excluded fixture
+        is broken on purpose and would otherwise be selected, rendered
+        and reported as the failure it is -- which is what the lane's
+        second step asks for by name, and exactly what the tree walk
+        must not do.
         """
         root = REPO_ROOT
         # -z and a NUL split, the same listing the script uses. Neither
         # quotePath nor a whitespace split survives a path with a space
         # in it, and building the expectation with the weaker of the
         # two would compare the script against nonsense.
+        excludes = []
+        with open(os.path.join(root, 'tools/mermaid-lint-exclude')) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#'):
+                    excludes.append(':(exclude,literal)' + line)
+        self.assertTrue(
+            excludes,
+            'tools/mermaid-lint-exclude excludes nothing, so this no '
+            'longer checks that the script reads it')
+
         tracked = [n for n in subprocess.run(
-            ['git', 'ls-files', '-z', '*.md', ':(exclude)REVIEWS.md'],
+            ['git', 'ls-files', '-z', '*.md', ':(exclude)REVIEWS.md']
+            + excludes,
             cwd=root, check=True, stdout=subprocess.PIPE,
             universal_newlines=True).stdout.split('\0') if n]
 
@@ -568,7 +586,72 @@ class MermaidLintScriptTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, '')
         self.assertTrue(tracked, 'no tracked markdown to check against')
+        # Non-empty now, and kept that way: if the diagram fixture ever
+        # stops being selected, the lane stops starting a container and
+        # the container half of the script goes back to being tested
+        # nowhere, which is the state #281 was filed about.
+        self.assertTrue(
+            expected,
+            'no tracked markdown contains a mermaid diagram, so the '
+            'mermaid-lint lane starts no container and the renderer is '
+            'again untested (see tests/fixtures/mermaid/valid.md)')
         self.assertEqual(sorted(result.rendered), sorted(expected))
+
+    def test_the_diagram_fixture_carries_both_awkward_types(self):
+        """Both of the types that forced the container, not just one.
+
+        tests/fixtures/mermaid/valid.md exists to make the lane start a
+        container, and it carries a flowchart and a stateDiagram-v2
+        because those are the two mermaid's own parse() under plain
+        node throws "DOMPurify.addHook is not a function" for -- the
+        reason the lint renders in a container rather than checking
+        syntax in node, written up in tools/mermaid-lint.sh and in
+        docs/actions.md.
+
+        A fixture that lost one of them would still start a container
+        and still look like a covered lane, while the renderer stopped
+        being exercised on the type a DOM-free checker would have to
+        get right. That is the claim the two diagrams make, so it is
+        held here rather than left to the comment.
+        """
+        with open(os.path.join(REPO_ROOT,
+                               'tests/fixtures/mermaid/valid.md')) as f:
+            fixture = f.read()
+        for kind in ('flowchart', 'stateDiagram-v2'):
+            with self.subTest(kind=kind):
+                self.assertRegex(
+                    fixture, r'(?m)^```mermaid\n%s\b' % re.escape(kind),
+                    'tests/fixtures/mermaid/valid.md no longer opens a '
+                    'linted fence with a %s, so the lane stops rendering '
+                    'one of the two types that put this lint in a '
+                    'container' % kind)
+
+    def test_the_fail_path_checker_rejects_a_docker_failure(self):
+        """A 125 is not a diagram that would not parse.
+
+        tools/ci-check-mermaid-lint-fail.sh asserts exit 1 exactly,
+        not merely non-zero, because docker exits 125 when it cannot
+        pull or start the image -- the day the pinned digest goes away
+        from ghcr.io is the day a checker that accepted any non-zero
+        would report the renderer working. The stub docker makes that
+        testable without a daemon: the script's status becomes the
+        stub's, and the checker has to refuse it.
+        """
+        checker = os.path.join(REPO_ROOT, 'tools/ci-check-mermaid-lint-fail.sh')
+        with tempfile.TemporaryDirectory() as stub_dir:
+            stub = os.path.join(stub_dir, 'docker')
+            with open(stub, 'w') as f:
+                f.write('#!/bin/sh\nexit 125\n')
+            os.chmod(stub, 0o755)
+            env = dict(os.environ)
+            env['PATH'] = stub_dir + os.pathsep + env['PATH']
+            result = subprocess.run([checker], cwd=REPO_ROOT, env=env,
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1,
+                         'the checker accepted a docker failure\n%s\n%s'
+                         % (result.stdout, result.stderr))
+        self.assertIn('expected exit 1 from the renderer, got 125',
+                      result.stderr)
 
     def test_a_closed_tilde_fence_lets_a_diagram_below_it_open(self):
         result = self._run({'docs/x.md': (

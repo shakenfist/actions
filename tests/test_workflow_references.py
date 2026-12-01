@@ -1549,6 +1549,105 @@ class ReviewScopeTest(unittest.TestCase):
                     'match it' % path)
 
 
+class MermaidLintScopeTest(LaneWalk, unittest.TestCase):
+    """mermaid-lint.yml runs for a change to anything it checks.
+
+    The lane is the only pre-merge test of the container half of
+    tools/mermaid-lint.sh, and the script lints the caller's whole
+    tracked tree, so the filter has to match two different kinds of
+    thing: the lint machinery the lane runs, and every markdown file
+    the script will read once it runs. A filter missing the first skips
+    the test of the change under review; missing the second lets a
+    broken diagram merge green and then fails whichever unrelated
+    markdown pull request comes next, naming a file that author never
+    touched.
+    """
+
+    def filter_paths(self):
+        # 'on' is parsed as the boolean True by YAML 1.1.
+        with open(os.path.join(WORKFLOW_DIR, 'mermaid-lint.yml')) as f:
+            return yaml.safe_load(f)[True]['pull_request']['paths']
+
+    def test_the_path_filter_covers_what_the_lane_runs(self):
+        paths = self.filter_paths()
+        reached = self.walk(self.jobs_of('mermaid-lint.yml'))
+        # LaneWalk.prose drops markdown, so the fixtures are not in
+        # here; they are covered by '**.md' and by the test below. What
+        # this checks is the machinery, and the walk has to actually
+        # get to it or the assertion is vacuous.
+        for expected in ('mermaid-lint/action.yml',
+                         'tools/mermaid-lint.sh',
+                         'tools/ci-check-mermaid-lint-fail.sh'):
+            self.assertIn(expected, reached,
+                          'the mermaid-lint walk no longer reaches %s'
+                          % expected)
+        missed = sorted(f for f in reached
+                        if not any(github_glob(p).match(f) for p in paths))
+        self.assertEqual(
+            [], missed,
+            "mermaid-lint.yml's path filter does not match %s, which the "
+            'lane runs, so a pull request changing only that would skip it'
+            % ', '.join(missed))
+
+    def test_the_path_filter_covers_every_file_the_script_will_lint(self):
+        """What the lane runs on must be what the script reads.
+
+        tools/mermaid-lint.sh walks `git ls-files '*.md'` minus
+        REVIEWS.md minus tools/mermaid-lint-exclude, so that set is
+        exactly what the filter has to match. Negated patterns are
+        applied in order, like GitHub's, because the last matching
+        pattern wins.
+        """
+        paths = self.filter_paths()
+
+        def matched(path):
+            verdict = False
+            for pattern in paths:
+                negated = pattern.startswith('!')
+                if github_glob(pattern[1:] if negated else pattern).match(path):
+                    verdict = not negated
+            return verdict
+
+        excluded = {'REVIEWS.md'}
+        with open(os.path.join(REPO_ROOT, 'tools/mermaid-lint-exclude')) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#'):
+                    excluded.add(line)
+
+        linted = [f for f in self.tracked()
+                  if f.endswith('.md') and f not in excluded]
+        self.assertTrue(linted, 'no markdown is in scope for the lint')
+        missed = sorted(f for f in linted if not matched(f))
+        self.assertEqual(
+            [], missed,
+            "mermaid-lint.yml's path filter does not match %s, which the "
+            'script lints, so a diagram broken there would merge green and '
+            'fail the next unrelated markdown pull request'
+            % ', '.join(missed))
+
+    def test_the_broken_fixture_is_excluded_from_the_walk_but_not_the_lane(self):
+        """The one place this repository departs from the convention.
+
+        docs/actions.md says a line added to tools/mermaid-lint-exclude
+        is added to the caller's path filter as '!path'. Not for this
+        fixture: the lane lints it by name in a second step, so the
+        lane must run when it changes. If somebody "fixes" that by
+        excluding it from the filter too, the FAIL-path check stops
+        running on changes to the only file it reads, and nothing else
+        would say so.
+        """
+        fixture = 'tests/fixtures/mermaid/broken.md'
+        self.assertIn(fixture, self.tracked())
+        with open(os.path.join(REPO_ROOT, 'tools/mermaid-lint-exclude')) as f:
+            excluded = [line.strip() for line in f
+                        if line.strip() and not line.startswith('#')]
+        self.assertIn(fixture, excluded,
+                      '%s is linted by the tree walk, so the lane cannot '
+                      'be green' % fixture)
+        self.assertNotIn('!' + fixture, self.filter_paths())
+
+
 class WorkflowPermissionsTest(unittest.TestCase):
     def test_every_workflow_declares_top_level_permissions(self):
         # AGENTS.md lists this as a hard convention: without it a

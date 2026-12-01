@@ -904,6 +904,15 @@ and the caller's path filter cannot, so a line added there is added to
 both of the caller's `paths` lists as `!path/**`, last, because a
 later pattern wins.
 
+The reason behind that last rule is that the lane must never skip a
+file the script still lints, so there is one case where following it
+would be wrong: a file excluded from the walk but linted deliberately
+by name in a step of its own, which is what this repository's
+`tests/fixtures/mermaid/broken.md` is. There the lane has to run when
+the file changes, so the path stays in the filter. Excluding it from
+the walk and from the filter would be the shape the rule is about,
+one step along: nothing would lint it at all.
+
 The logic is `tools/mermaid-lint.sh`, resolved through
 `github.action_path`, so it comes from the same ref as the
 `action.yml`, and it runs over the caller's checkout rather than this
@@ -911,7 +920,21 @@ repository's -- it takes its repository root from
 `git rev-parse --show-toplevel`. `tests/test_mermaid_lint.py` runs it
 against throwaway repositories with a stub docker on PATH, which is
 what makes a checker whose failure mode is exiting zero testable in a
-suite with no docker. The criterion that requires repositories to run
+suite with no docker.
+
+That stub is also the limit of what the suite decides. Everything
+downstream of the `docker run` -- the entrypoint override, the mmdc
+path, the puppeteer config, chromium's uid, `--network none`, the
+file loop, the per-file timeout and the stack-trace trim -- is
+reached only by `.github/workflows/mermaid-lint.yml` in this
+repository, which runs this action at a pull request's own version
+over two fixtures, one that renders and one that does not. See
+*Path-filtered lane -- `mermaid-lint.yml`* in
+[ci.md](ci.md). That lane is a sample of two diagram types in one
+repository, so it is not a substitute for re-running the lint over a
+repository with real diagrams after a mermaid major bump.
+
+The criterion that requires repositories to run
 this is `mermaid-lint-ci` in
 [shakenfist/development](https://github.com/shakenfist/development),
 whose `docs/audits/mermaid-lint-ci.md` is the specification.

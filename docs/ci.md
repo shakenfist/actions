@@ -411,6 +411,87 @@ runners can is proven by the consumer's own lane, such as ryll's
 `proxmox-functional.yml`, which deploys through this action from the
 other side.
 
+### Path-filtered lane -- `mermaid-lint.yml`
+
+The second lane where "assume you cannot test it before merge" does
+not hold, and the only pre-merge exercise of a container this
+repository ships. `mermaid-lint` resolves `tools/mermaid-lint.sh`
+through `github.action_path`, so a relative `uses: ./mermaid-lint`
+step run from here gets the pull request's version of both the action
+and the script.
+
+Two steps, one virtual machine, because the renderer has two halves
+and only one of them can be inferred from a green run.
+
+The first step is `uses: ./mermaid-lint` over this repository's whole
+tracked tree, which is also this repository's own adoption of the
+lint: its diagrams are checked like any other repository's. What it
+proves beyond that is everything downstream of the `docker run`, none
+of which `tests/test_mermaid_lint.py` can reach, because that suite
+stubs docker and a suite with no docker can do no better -- the
+`--entrypoint /bin/sh` override, the hardcoded
+`/home/mermaidcli/node_modules/.bin/mmdc`, `-p
+/puppeteer-config.json`, chromium under `-u $(id -u):$(id -g)` with no
+matching passwd entry inside the image, `--network none`, the
+`files.txt` loop and the per-file `timeout`. Before this lane existed
+the first run of all of that was a deploy to the whole fleet
+([#281](https://github.com/shakenfist/actions/issues/281)).
+
+It needs a diagram to reach any of it: with none in the tree the
+script exits at "No markdown files contain mermaid diagrams; nothing
+to lint" before docker is invoked, which is the state this repository
+was in. `tests/fixtures/mermaid/valid.md` is that diagram, and it
+carries a `flowchart` and a `stateDiagram-v2` because those are the
+two types mermaid's own `parse()` under plain node cannot handle --
+the reason the lint renders in a container in the first place.
+`test_this_repository_is_linted_as_a_fence_match_expects` in
+`tests/test_mermaid_lint.py` fails if the selection ever empties out
+again, so the lane cannot quietly go back to starting no container.
+
+The second step is `tools/ci-check-mermaid-lint-fail.sh`, which lints
+`tests/fixtures/mermaid/broken.md` and holds the failure path: exit
+status exactly 1 rather than any non-zero (a 125 is docker failing to
+start the image, not a diagram failing to parse), the `FAIL` line
+naming the file, mmdc's own parse error, the `sed` that trims the
+puppeteer stack trace, the aligned caret, and the `      | ` prefix
+that keeps a line of diagram text out of the runner's workflow-command
+parser.
+
+That fixture is named in `tools/mermaid-lint-exclude`, so the tree
+walk skips it and the first step stays green; a named file is linted
+whatever that file says, which is how the second step reaches it. This
+is the one place the repository departs from the convention in
+docs/actions.md that a line added to that file is also added to the
+caller's path filter as `!path`: the lane *must* run when this fixture
+changes, since the second step is the only thing that reads it.
+`MermaidLintScopeTest` in `tests/test_workflow_references.py` pins
+that, along with the filter covering both the machinery the lane runs
+and every markdown file the script will read.
+
+It runs on `pull_request`, path-filtered to `**.md` (less
+`REVIEWS.md`, last, because a later pattern wins) plus the lint
+machinery, and on `workflow_dispatch`. There is no schedule, unlike
+`proxmox-substrate.yml`: that lane watches for upstream drift because
+Proxmox moves under it, while this image is pinned by digest, so what
+it renders cannot change without a pull request editing
+`tools/mermaid-lint.sh` -- which the filter matches, so a Renovate
+bump is itself what runs the lane. It carries the same fork guard as
+`ci.yml`'s VM jobs, and it is advisory rather than required for the
+same reason `proxmox-substrate.yml` is.
+
+The runner label is `[self-hosted, vm, debian-13-docker, s]`, not
+`static`: that pool is mixed and a job there cannot rely on having a
+docker daemon. This was the first job in this repository to ask for
+that class, so see "One operational note on runner labels" above --
+a job with no matching runner available queues rather than fails, and
+`timeout-minutes` does not cover queue time.
+
+What it does not prove is that a new image renders the *fleet's*
+diagrams. It renders this repository's two fixtures, which is a sample
+of two diagram types, and adopting repositories pin `@main` so their
+own lanes cannot be pointed at a pull request here. A mermaid major
+bump still wants a look at the repositories that carry real diagrams.
+
 ### Post-merge lane -- `prune-reviews.yml`
 
 A review mark attests to exact file content, so any push to `main` can
@@ -644,20 +725,24 @@ Closing that gap needs either a self-test workflow which duplicates
 `smoke-cluster.yml` using local `./` refs -- and can then drift from the
 thing it is standing in for -- or an end to `@main` pinning across the
 fleet. Neither is obviously worth it yet; the canary is the cheap 80%.
-`deploy-proxmox-on-shakenfist` is the one exception: because it
-resolves its own files through `github.action_path` rather than a
-checkout of this repository, `proxmox-substrate.yml`'s relative
-`uses:` step already exercises a pull request's version of it,
-pre-merge, without duplicating anything -- see *Path-filtered lane --
-`proxmox-substrate.yml`*, above.
+`deploy-proxmox-on-shakenfist` and `mermaid-lint` are the two
+exceptions: because they resolve their own files through
+`github.action_path` rather than a checkout of this repository, a
+relative `uses:` step from here exercises a pull request's version of
+them, pre-merge, without duplicating anything -- see *Path-filtered
+lane -- `proxmox-substrate.yml`* and *Path-filtered lane --
+`mermaid-lint.yml`*, above. The pattern generalises only that far: it
+works because the action's own files are the thing under test, so an
+action that needs a cluster, a token or a consumer's checkout gains
+nothing from it.
 
 **The composite `action.yml` files are not linted.** actionlint checks
 workflow files; the pre-commit hook restricts itself to
 `.github/workflows/`, and actionlint invoked with no arguments globs the
 same directory. So `pr-bot-trigger/`, `review-pr-with-claude/`,
 `setup-test-environment/`, `build-smoke-cluster/`,
-`deploy-kolla-ansible/`, `setup-kerbside-environment/` and
-`deploy-proxmox-on-shakenfist/`
+`deploy-kolla-ansible/`, `setup-kerbside-environment/`,
+`deploy-proxmox-on-shakenfist/` and `mermaid-lint/`
 are checked by nothing here -- lint and integration testing are
 separate gaps, and the paragraph above is about the latter only.
 Nearly all of that list also cannot be integration-tested pre-merge
