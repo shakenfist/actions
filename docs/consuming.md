@@ -138,9 +138,17 @@ those jobs the runner picks up. A cloud-building job waiting under plain
 `s` therefore makes every lint runner on `s` reserve a whole cluster's
 capacity, and the cluster jobs wait behind lint runners for capacity
 they never use. Use the token in place of `s`, never alongside it, and
-write it in lower case. `smoke-cluster.yml` picks the token from its
-`topology` input, so Mode 1 consumers get it automatically. The tokens
-exist only at `s`'s footprint: a cloud-building job whose runner needs
+write it in lower case.
+
+`smoke-cluster.yml` itself no longer names a size token. It binds a
+runner to each call instead: the job asks for a label unique to that
+call, so the conductor starts a runner for it alone and reserves
+capacity at that job's own measured demand rather than at the largest
+demand in a shared pool. Mode 1 consumers need do nothing and should
+not pass a size. The tokens above are for a consumer's own
+cloud-building jobs, which still pool.
+
+The tokens exist only at `s`'s footprint: a cloud-building job whose runner needs
 more than `s`, such as `proxmox-substrate.yml` on `m`, keeps its plain
 size.
 

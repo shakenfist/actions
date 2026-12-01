@@ -162,24 +162,28 @@ jobs:
     # the slim-primary jobs peak at 2678-2714 MB while slim-tier sits at
     # 2618 MB, below even some single-node runs. The ceiling among the
     # jobs routed through here is 2714 MB (Ansible modules); node
-    # lifecycle peaks slightly higher at 2719 MB but names its own
-    # runner, so it is sized in shakenfist's functional-tests.yml.
+    # lifecycle peaks slightly higher at 2719 MB but binds its own
+    # runner, so it is sized in shakenfist's functional-lanes.yml.
     #
-    # The size token is s-cloud or s-cluster rather than s. Both have s's
-    # footprint, so everything above still holds: the runner is still an
-    # orchestrator at ~2.72 GB. What the token changes is the conductor's
-    # pending pool. A runner is claimed for the per-dimension maximum of
-    # every job pending in its (label, size) combination, so a job that
-    # builds a nested cloud sharing a combination with lint jobs sets every
-    # lint runner's capacity claim. s-cloud is a cloud on one node (the
-    # localhost topology) and s-cluster is a multi-node cluster (slim-tier,
-    # slim-primary); an unknown future topology lands on s-cluster, which
-    # over-claims rather than refuses. See "Runner sizes for jobs that
-    # build a cloud" in docs/consuming.md, and shakenfist/private-ci
-    # docs/capacity-claims.md, "Cloud-building jobs".
-    #
-    # audit-ok: vm-runner-size -- the size is derived from the topology input
-    runs-on: [self-hosted, vm, debian-13, "${{ inputs.topology == 'localhost' && 's-cloud' || 's-cluster' }}"]
+    # The job is bound to its own runner, so no size token and no audit
+    # exception applies. The runner is created for this job alone and
+    # claimed at the size the job is observed to need, so the s-cloud and
+    # s-cluster tokens (and the topology expression that chose between
+    # them) are gone, as is the vm-runner-size audit-ok marker that
+    # excused that expression. The labels are prefixed "bound-" so that
+    # no unbound job's labels can be a subset of the runner's (an unbound
+    # [self-hosted, debian-13, s] job could otherwise take it), and the
+    # "bind-" token is unique per run, attempt and call site. It keys on
+    # concurrency_key, which callers already pass to tell several calls
+    # of this workflow apart on one ref, and falls back to the topology
+    # when a caller omits it -- the topology alone is not unique, since
+    # a caller may build slim-primary in more than one lane of the same
+    # run, and two jobs sharing a token share a runner pool and lose
+    # most of what binding is for. A bound job names no plain image, no
+    # plain size and no "vm" label. See
+    # shakenfist/private-ci docs/capacity-claims.md, "Binding a job to
+    # its runner".
+    runs-on: [self-hosted, bound-debian-13, bound-s, "bind-${{ github.run_id }}-${{ github.run_attempt }}-smoke-cluster-${{ inputs.concurrency_key || inputs.topology }}"]
     # NOTE: inside a reusable workflow `github.workflow` resolves to the
     # CALLER's workflow name, so it cannot disambiguate this job from the
     # caller's own jobs. Use a literal prefix plus the component so this never
