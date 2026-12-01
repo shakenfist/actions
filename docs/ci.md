@@ -394,6 +394,20 @@ other failed loses the comparison the matrix exists to make. The
 concurrency group is keyed on the base image as well as the ref, or
 the two entries of one pull request run would cancel each other.
 
+The bookworm entry also sets `enable_guest_dhcp: "true"`, which is
+what reaches `tasks/proxmox/guest-resolver-check.yml`
+([#236](https://github.com/shakenfist/actions/issues/236)): without a
+dnsmasq there is no guest resolver for it to be about, so that check
+could be written but not exercised. It costs a dnsmasq install and one
+`dig` on a runner the matrix has already booked, rather than a third
+entry. It rides on the bookworm row rather than the trixie one so that
+the entry consumers mirror keeps the default configuration -- if both
+rows turned something on, nothing here would deploy what a consumer
+deploys. The cost of that choice is that the bookworm row differs from
+its neighbour in two ways at once, so a failure there does not say by
+itself which one caused it; bisecting means flipping the value on a
+branch and dispatching the lane.
+
 The matrix only pays for itself because the deploy checks what it
 actually got: `install.yml` asserts the node's `pve-manager` major
 against the one `proxmox_release_by_image` says that image gives, so an

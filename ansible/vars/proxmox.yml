@@ -126,8 +126,20 @@ proxmox_vm_dhcp_lease: "12h"
 # Both default OFF here. Nothing on a console path needs the guest to have an
 # address or egress: a SPICE console is served by qemu on the host and reached
 # through the host's spiceproxy, and the smoke guest paints its console whether
-# or not it ever gets a lease. Turning them on works, but nothing in CI checks
-# that the guest resolver actually resolves, so do not rely on guest DNS.
+# or not it ever gets a lease.
+#
+# Turning proxmox_enable_dhcp on is now checked rather than merely possible.
+# tasks/proxmox/guest-resolver-check.yml runs when it is set and refuses two
+# states a deployment reaches silently: dnsmasq with no forwarders at all
+# (addresses and routes work, every lookup comes back REFUSED -- see the
+# forwarder comment in tasks/proxmox/network.yml), and the leaked libvirt
+# resolver of shakenfist/shakenfist#3300 on the guest's path, where it costs
+# a ~5 second timeout per cache miss inside the guest. That check is
+# exercised in CI by the bookworm entry of proxmox-substrate.yml, which sets
+# this true for exactly that reason.
+#
+# NAT is a separate switch, and guest DNS does not need it: dnsmasq forwards
+# through the node's own egress.
 proxmox_enable_dhcp: false
 proxmox_enable_nat: false
 

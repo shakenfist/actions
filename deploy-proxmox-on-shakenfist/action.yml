@@ -41,6 +41,18 @@ inputs:
       the table names.
     required: false
     default: 'debian:13'
+  enable_guest_dhcp:
+    description: >-
+      Exactly 'true' or 'false'. Whether to install a dnsmasq bound to the
+      guest bridge, so a guest on it gets an address and a resolver.
+      'false' by default, because nothing on a console path needs the guest
+      to have either: a SPICE console is served by qemu on the host. Turning
+      it on also runs the guest resolver check, which refuses a dnsmasq with
+      no forwarders and refuses the leaked libvirt resolver of
+      shakenfist/shakenfist#3300 on the guest's path. NAT is not implied and
+      is not needed for guest DNS.
+    required: false
+    default: 'false'
   smoke_vmid:
     description: 'The VM id of the SPICE smoke guest. PVE requires 100 or more.'
     required: false
@@ -125,10 +137,12 @@ runs:
         NODE_ADDRESS: ${{ inputs.node_address }}
         SMOKE_VMID: ${{ inputs.smoke_vmid }}
         BASE_IMAGE: ${{ inputs.base_image }}
+        ENABLE_GUEST_DHCP: ${{ inputs.enable_guest_dhcp }}
       run: |
         "${GITHUB_ACTION_PATH}/../tools/proxmox-deploy.sh" --workdir "${WORKDIR}" \
             --base-user "${BASE_USER}" --node-address "${NODE_ADDRESS}" \
-            --smoke-vmid "${SMOKE_VMID}" --base-image "${BASE_IMAGE}"
+            --smoke-vmid "${SMOKE_VMID}" --base-image "${BASE_IMAGE}" \
+            --enable-guest-dhcp "${ENABLE_GUEST_DHCP}"
 
     # Masks the token secret first, before anything else in the job reads
     # it, then takes the node's FQDN from a ticket minted through the API,

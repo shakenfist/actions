@@ -5,7 +5,8 @@
 # ansible/proxmox-single-node.yml from the same tree as this script.
 #
 #   proxmox-deploy.sh --workdir DIR --base-user USER \
-#       --node-address ADDRESS --smoke-vmid VMID --base-image IMAGE
+#       --node-address ADDRESS --smoke-vmid VMID --base-image IMAGE \
+#       [--enable-guest-dhcp true|false]
 #
 # Run on a ShakenFist CI runner by deploy-proxmox-on-shakenfist; the runner
 # is the instance named $(hostname), which the playbook adds the node's
@@ -42,10 +43,14 @@ base_user=''
 node_address=''
 smoke_vmid=''
 base_image=''
+# Default false, matching proxmox_enable_dhcp in ansible/vars/proxmox.yml: a
+# console path needs no guest address, and turning it on installs dnsmasq and
+# runs the guest resolver check.
+enable_guest_dhcp='false'
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --workdir|--base-user|--node-address|--smoke-vmid|--base-image)
+        --workdir|--base-user|--node-address|--smoke-vmid|--base-image|--enable-guest-dhcp)
             [ "$#" -ge 2 ] || fail "$1 needs a value"
             case "$1" in
                 --workdir) workdir="$2" ;;
@@ -53,6 +58,7 @@ while [ "$#" -gt 0 ]; do
                 --node-address) node_address="$2" ;;
                 --smoke-vmid) smoke_vmid="$2" ;;
                 --base-image) base_image="$2" ;;
+                --enable-guest-dhcp) enable_guest_dhcp="$2" ;;
             esac
             shift 2
             ;;
@@ -90,6 +96,14 @@ done
 # table, so every image the table names is one this accepts.
 [[ "${base_image}" =~ ^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._-]*)?$ ]] \
     || fail "--base-image is not a ShakenFist image label: ${base_image}"
+# Exactly "true" or "false", not a shell-truthy string. It becomes a JSON
+# boolean below and then an ansible "when:", and ansible treats a non-empty
+# string as true -- so a typo would silently turn guest networking ON, which
+# installs dnsmasq and a DHCP server onto the node.
+case "${enable_guest_dhcp}" in
+    true|false) ;;
+    *) fail "--enable-guest-dhcp must be true or false, not: ${enable_guest_dhcp}" ;;
+esac
 [[ "${smoke_vmid}" =~ ^[0-9]+$ ]] || fail "--smoke-vmid is not a number: ${smoke_vmid}"
 [ "${smoke_vmid}" -ge 100 ] || fail "--smoke-vmid must be 100 or more, as PVE requires"
 [[ "${workdir}" = /* ]] || fail "--workdir must be an absolute path: ${workdir}"
@@ -120,6 +134,7 @@ jq -n \
     --arg base_user "${base_user}" \
     --arg node_address "${node_address}" \
     --arg base_image "${base_image}" \
+    --argjson enable_guest_dhcp "${enable_guest_dhcp}" \
     --argjson smoke_vmid "${smoke_vmid}" \
     --arg token_file "${workdir}/token" \
     --arg ca_file "${workdir}/pve-root-ca.pem" \
@@ -128,6 +143,7 @@ jq -n \
       base_user: $base_user,
       proxmox_node_address: $node_address,
       proxmox_base_image: $base_image,
+      proxmox_enable_dhcp: $enable_guest_dhcp,
       proxmox_smoke_vmid: $smoke_vmid,
       proxmox_token_file: $token_file,
       proxmox_ca_file: $ca_file,

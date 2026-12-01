@@ -1030,6 +1030,181 @@ class DeployBaseImageTest(ShellHarness):
                 self.assertFalse(self.accepted(image))
 
 
+class GuestDhcpTest(ShellHarness):
+    """Guest networking is off by default, and checked when it is on.
+
+    tasks/proxmox/guest-resolver-check.yml only has anything to be
+    about when there is a dnsmasq, which is why #236 sat open: the
+    check could be written but not exercised. The substrate matrix
+    exercises it by turning guest DHCP on for one entry, so what is
+    held here is both halves of that -- the flag cannot silently
+    default on, and the matrix cannot stop running it.
+    """
+
+    def deploy(self, value):
+        open(self.fake_log, 'w').close()
+        return self.run_script(DEPLOY, [
+            '--workdir', self.workdir,
+            '--base-user', 'debian',
+            '--node-address', '10.0.2.2',
+            '--smoke-vmid', '100',
+            '--base-image', 'debian:13',
+            '--enable-guest-dhcp', value,
+        ])
+
+    def accepted(self, value):
+        result = self.deploy(value)
+        if 'fake git reached' in result.stderr:
+            return True
+        self.assertRegex(result.stderr,
+                         '--enable-guest-dhcp must be true or false')
+        self.assertEqual(self.fakes_reached(), [])
+        return False
+
+    def test_only_true_and_false_are_accepted(self):
+        """Not shell-truthy, and not ansible-truthy.
+
+        The value becomes a JSON boolean and then an ansible `when:`,
+        and ansible treats any non-empty string as true -- so 'no',
+        'False' or a typo would silently turn guest networking on and
+        install a DHCP server onto the node.
+        """
+        for value in ('true', 'false'):
+            with self.subTest(value=value):
+                self.assertTrue(self.accepted(value))
+        for value in ('True', 'False', 'yes', 'no', '1', '0', '',
+                      'true ', 'true; id', 'maybe'):
+            with self.subTest(value=value):
+                self.assertFalse(self.accepted(value))
+
+    def test_the_default_is_off_everywhere_it_is_written(self):
+        with open(ACTION_YAML) as f:
+            action_default = yaml.safe_load(f)['inputs'][
+                'enable_guest_dhcp']['default']
+        self.assertEqual(action_default, 'false')
+
+        with open(os.path.join(os.path.dirname(PLAYBOOK),
+                               'vars', 'proxmox.yml')) as f:
+            self.assertIs(yaml.safe_load(f)['proxmox_enable_dhcp'], False)
+
+        # And in the script, for a caller that runs it directly: the flag
+        # is optional there, unlike --base-image, because a default of
+        # "off" is the safe one to assume and the action documents it.
+        with open(DEPLOY) as f:
+            self.assertRegex(f.read(), r"enable_guest_dhcp='false'")
+
+    def test_the_matrix_runs_the_check_and_still_deploys_the_default(self):
+        with open(os.path.join(REPO_ROOT, '.github', 'workflows',
+                               'proxmox-substrate.yml')) as f:
+            entries = yaml.safe_load(f)['jobs']['substrate'][
+                'strategy']['matrix']['include']
+        values = [e['enable_guest_dhcp'] for e in entries]
+        self.assertIn(
+            'true', values,
+            'no substrate matrix entry turns guest DHCP on, so '
+            'guest-resolver-check.yml runs nowhere and #236 is back')
+        self.assertIn(
+            'false', values,
+            'every substrate matrix entry turns guest DHCP on, so nothing '
+            'deploys the default configuration consumers get')
+
+    def test_the_guest_check_is_included_and_stays_gated(self):
+        """Included, and only when there is a resolver to ask.
+
+        Unconditional, it would fail every default deployment at the
+        first grep, because /etc/dnsmasq.d/proxmox-guests.conf is only
+        written when DHCP is on. Not included at all, it is a file
+        nothing runs -- which is what the fix for #236 has to avoid
+        being.
+        """
+        with open(os.path.join(os.path.dirname(PLAYBOOK), 'tasks',
+                               'proxmox', 'network.yml')) as f:
+            tasks = yaml.safe_load(f)
+        including = [t for t in tasks
+                     if t.get('ansible.builtin.include_tasks')
+                     == 'tasks/proxmox/guest-resolver-check.yml']
+        self.assertEqual(
+            len(including), 1,
+            'network.yml does not include guest-resolver-check.yml exactly '
+            'once')
+        self.assertEqual(including[0].get('when'), 'proxmox_enable_dhcp')
+
+        self.assertTrue(os.path.isfile(os.path.join(
+            os.path.dirname(PLAYBOOK), 'tasks', 'proxmox',
+            'guest-resolver-check.yml')))
+
+
+class SubstrateMatrixWiringTest(unittest.TestCase):
+    """Every matrix value must actually reach the action.
+
+    This is the gap a mutation run found: deleting one line from the
+    step's `with:` leaves the matrix still declaring its entries, the
+    job names still saying which release they are, and both runs
+    deploying the default -- so the lane looks exactly as it did when
+    it worked, costs the same two runners, and tests one thing twice.
+    Nothing else here would notice, because every other test reads the
+    matrix rather than what is done with it.
+    """
+
+    def substrate(self):
+        with open(os.path.join(REPO_ROOT, '.github', 'workflows',
+                               'proxmox-substrate.yml')) as f:
+            return yaml.safe_load(f)['jobs']['substrate']
+
+    def deploy_step(self):
+        for step in self.substrate()['steps']:
+            if step.get('uses') == './deploy-proxmox-on-shakenfist':
+                return step
+        self.fail('proxmox-substrate.yml no longer deploys through '
+                  './deploy-proxmox-on-shakenfist')
+
+    def test_every_matrix_key_is_passed_to_the_action(self):
+        entries = self.substrate()['strategy']['matrix']['include']
+        keys = {k for entry in entries for k in entry}
+        # The label is for the job name and the outage report, not an
+        # input; everything else is there to change what gets deployed.
+        keys.discard('release')
+        passed = self.deploy_step().get('with') or {}
+
+        for key in sorted(keys):
+            with self.subTest(key=key):
+                self.assertIn(
+                    key, passed,
+                    'the matrix sets %s but the deploy step does not pass '
+                    'it, so every entry deploys the default and the lane '
+                    'tests one thing twice' % key)
+                self.assertEqual(
+                    passed[key], '${{ matrix.%s }}' % key,
+                    '%s is passed as %r rather than from the matrix' %
+                    (key, passed[key]))
+
+    def test_every_value_passed_is_a_declared_input(self):
+        with open(ACTION_YAML) as f:
+            inputs = yaml.safe_load(f)['inputs']
+        for key in (self.deploy_step().get('with') or {}):
+            with self.subTest(key=key):
+                self.assertIn(
+                    key, inputs,
+                    '%s is passed to deploy-proxmox-on-shakenfist but is '
+                    'not one of its inputs, so it is silently ignored'
+                    % key)
+
+    def test_the_matrix_entries_all_set_the_same_keys(self):
+        """Or one entry quietly takes a default the other states.
+
+        An entry missing a key is an empty string in the expression,
+        which the action then sees as an empty input rather than as its
+        own default -- and for enable_guest_dhcp the script refuses an
+        empty value, so it fails twenty minutes in rather than here.
+        """
+        entries = self.substrate()['strategy']['matrix']['include']
+        shapes = {tuple(sorted(entry)) for entry in entries}
+        self.assertEqual(
+            len(shapes), 1,
+            'the substrate matrix entries set different keys: %s' %
+            sorted(shapes))
+
+
 class ReleaseTableTest(unittest.TestCase):
     """The one list of supported Proxmox releases, and who agrees with it.
 

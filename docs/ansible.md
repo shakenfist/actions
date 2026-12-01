@@ -648,6 +648,53 @@ DHCP for the guest network are put behind toggles that default off,
 because nothing on a console path needs the guest to have an address
 or egress of its own.
 
+**Guest DNS is checked when it is switched on.** `proxmox_enable_dhcp`
+installs a dnsmasq bound to the guest bridge, and that gives the
+guests a resolver whose chain is
+
+    guest -> dnsmasq on the bridge -> 127.0.0.53 -> systemd-resolved's
+    per-link upstreams
+
+`resolver-check.yml` covers the last hop, on the node, before the
+install and again after the kernel reboot. The two in the middle went
+unchecked ([#236](https://github.com/shakenfist/actions/issues/236)),
+and both fail quietly:
+
+- **dnsmasq with no forwarders at all.** Debian starts it expecting
+  its resolvconf hook to write `/run/dnsmasq/resolv.conf`; the hook
+  fails on this image, the file is never created, and dnsmasq has
+  nothing to forward to. DHCP is purely local and keeps working, so
+  the guest gets an address, a route and working NAT, and every name
+  lookup comes back `REFUSED`. From the node the deployment looks
+  entirely healthy.
+- **The libvirt black hole one hop further out.** If
+  `192.168.122.1` is in resolved's list, dnsmasq forwards to it and
+  the guest inherits the ~5 second timeout per cache miss, where it
+  reads as a slow guest rather than as the substrate defect
+  shakenfist/shakenfist#3300 is.
+
+`tasks/proxmox/guest-resolver-check.yml` refuses both, plus a resolver
+advertised to the guests that is not the bridge at all. It runs on the
+node and never touches the guest: the resolver under test is dnsmasq
+bound to the guest bridge, so a query from the node to that address
+goes through exactly the instance a guest would use, while logging into
+cirros would additionally test the guest's DHCP client, which is not
+what is in doubt. It resolves the node's own FQDN, because that is a
+name the fabric serves -- so it needs no internet egress, which matters
+with NAT off and keeps the lane off somebody else's outage -- and
+because it is the name that matters: a console client inside a guest is
+handed exactly that name in its ticket's `proxy` URL. The forwarders
+are read as well as queried, because DNS caching is what makes #3300
+intermittent and a check that only timed one query would pass on the
+second run of the day.
+
+It needs `dig`, so `bind9-dnsutils` is installed inside the same gate;
+a default deployment does not pay for it. In CI the check is reached by
+the bookworm entry of `proxmox-substrate.yml`, which sets
+`enable_guest_dhcp: "true"` for that purpose; see *Path-filtered lane
+-- `proxmox-substrate.yml`* in [ci.md](ci.md) for why it rides there
+rather than on a third matrix entry.
+
 **Three names for the node must agree, and the play asserts it.** A
 SPICE console ticket carries a `proxy` URL naming the node by FQDN and
 a `host-subject` the client pins the certificate's CN against, and PVE
