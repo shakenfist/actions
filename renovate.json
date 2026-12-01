@@ -3,6 +3,19 @@
   "extends": [
     "local>shakenfist/development:renovate-fleet"
   ],
+  "customManagers": [
+    {
+      "description": "tools/mermaid-lint.sh holds the fleet's only copy of the mermaid-cli image pin, as a tag and the digest that tag resolved to, and Renovate's stock managers do not read a docker reference out of a shell script -- so before this manager the pin moved only when somebody noticed a missing mermaid feature, which in practice meant it did not move, including for a chromium or puppeteer security fix inside an image that runs on every runner with a docker daemon (#282). One matchString spanning both lines rather than two, because the digest is only meaningful as the one that tag resolved to: a bump has to move both, and a regex that could match the tag line alone would propose a tag update that left the digest pinning the old image. This manager stays in this repository rather than moving into renovate-fleet.json, because an adopting repository's tools/mermaid-lint.sh is a wrapper that execs this one and holds no pin, so the shape exists here and nowhere else; move it to the preset if a second repository ever grows a docker reference in a shell script. It is deliberately not added to the preset's 'CI tooling' monthly group: a mermaid major can reject a diagram its predecessor accepted, so this bump wants its own pull request and its own mermaid-lint.yml run rather than a line in a batch of hook revisions. test_the_custom_manager_still_matches_the_pin in tests/test_renovate_config.py fails if the regex stops matching, because a regex manager that matches nothing looks exactly like one that works.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "tools/mermaid-lint.sh"
+      ],
+      "matchStrings": [
+        "IMAGE_TAG=\"(?<depName>[^\":]+):(?<currentValue>[^\":@]+)\"\\s*\\nIMAGE=\"\\$\\{IMAGE_TAG\\}@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "description": "The review-tracking copies -- .github/workflows/prune-reviews.yml, tools/ci-prune-reviews.sh and tools/review-tracking.sh -- must stay byte-identical to shakenfist/development's templates/review-tracking/, because a review mark attests to a blob SHA and one changed byte makes the copy a file nobody has reviewed. Only the workflow holds anything Renovate manages today, and bumping it here put the copy ahead of the template and failed the review-tracking-templates audit (#263); the two scripts are listed so the rule still covers them if the template ever gives them a pin. Its pins move in the template, which development's own Renovate updates, and reach this copy by re-syncing from the template. That includes security fixes: enabled: false suppresses vulnerability alerts too.",

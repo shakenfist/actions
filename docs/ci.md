@@ -448,6 +448,11 @@ the reason the lint renders in a container in the first place.
 `tests/test_mermaid_lint.py` fails if the selection ever empties out
 again, so the lane cannot quietly go back to starting no container.
 
+Ahead of both, a third step resolves the pinned tag against the
+registry and fails if it no longer names the pinned digest
+(`tools/ci-check-mermaid-pin.sh`); see *Dependency lane* below for
+why that check lives here.
+
 The second step is `tools/ci-check-mermaid-lint-fail.sh`, which lints
 `tests/fixtures/mermaid/broken.md` and holds the failure path: exit
 status exactly 1 rather than any non-zero (a 125 is docker failing to
@@ -661,8 +666,9 @@ this repository's `renovate.json`, which extends the fleet preset; see
 [the Renovate audit](https://github.com/shakenfist/development/blob/main/docs/audits/renovate.md)
 for the runner, the cadence and the preset's contents. It opens pull
 requests for the github-actions manager (the third-party action pins in
-`.github/workflows/` and in the composite `action.yml` files) and the
-pre-commit manager (the hook revisions in `.pre-commit-config.yaml`).
+`.github/workflows/` and in the composite `action.yml` files), the
+pre-commit manager (the hook revisions in `.pre-commit-config.yaml`)
+and one custom regex manager, described below.
 The pre-commit hooks matter more here than the version numbers suggest:
 they are the *only* automated gate this repository has over the
 workflows and actions the whole fleet consumes, so an unwatched pin
@@ -681,6 +687,68 @@ dependency dashboard all come from `renovate-fleet.json` in
 repository's default branch on every run. Changing any of them is a
 fleet decision made there, and it reaches this repository with no diff
 here -- including the two settings the next section leans on.
+
+The custom manager is the mermaid-cli image pin in
+`tools/mermaid-lint.sh`, which is the fleet's only copy of it. A
+docker reference inside a shell script is read by none of Renovate's
+stock managers, so before that manager the pin moved only when
+somebody noticed a missing mermaid feature -- which in practice meant
+it did not move, including for a chromium or puppeteer security fix
+inside an image that runs on every runner with a docker daemon
+([#282](https://github.com/shakenfist/actions/issues/282)). One
+`matchStrings` entry spans the tag line and the digest line together,
+because the digest is only meaningful as the one that tag resolved to:
+matching the tag alone would allow a proposal that updated the tag and
+left the digest pinning the old image, which reads as current and is
+not.
+
+That manager is deliberately outside the preset's monthly *CI tooling*
+group. A mermaid major can reject a diagram its predecessor accepted,
+so the bump wants its own pull request and its own `mermaid-lint.yml`
+run rather than a line inside a batch of hook revisions -- and because
+that lane's path filter matches `tools/mermaid-lint.sh`, a Renovate
+bump is itself what runs it. What such a run proves is bounded: it
+renders this repository's two fixtures, and adopting repositories pin
+`@main`, so their own lanes cannot be pointed at the pull request. A
+major still wants a look at a repository with real diagrams in it.
+
+It also stays in this repository rather than in `renovate-fleet.json`,
+because an adopting repository's `tools/mermaid-lint.sh` is a wrapper
+that execs this one and holds no pin -- the shape exists here and
+nowhere else. If a second repository ever grows a docker reference in
+a shell script, the manager becomes a fleet concern and moves to the
+preset.
+
+The digest is what pins and the tag is for a human reading the
+script, so the two coming apart is invisible: the lint goes on
+rendering through the digest while the tag claims a version the image
+is not, and whoever next bumps from that pin reads it. Renovate cannot
+produce the mismatch -- its `matchStrings` spans both lines and it
+rewrites the whole thing -- but a hand edit can, and so can a config
+someone has loosened to match the tag alone. So
+`mermaid-lint.yml` resolves the tag against the registry and compares
+(`tools/ci-check-mermaid-pin.sh`). That step needs the network, which
+is why it is a lane step rather than a unit test; the lane cannot run
+without the registry anyway, since the lint pulls the image. It reads
+the digest back from `RepoDigests` after a pull by tag rather than
+through `docker buildx imagetools inspect`, because buildx is a plugin
+a runner image need not carry, and rather than through `docker
+manifest inspect`, which reports the per-platform manifests and not
+the index digest the pin uses.
+
+A regex manager that matches nothing looks exactly like one that
+works: no pull request arrives either way, and no pull request is the
+normal state for a dependency that has not moved.
+`renovate-config-validator` checks the shape of the config and not
+whether a pattern matches, so `tests/test_renovate_config.py` holds
+the patterns against the real script on every pull request -- and
+against what `ci-check-mermaid-pin.sh --print` reads out of it, so the
+three readers of those two lines cannot drift apart -- and its
+module docstring carries the `--platform=local --dry-run=extract`
+command for checking them against Renovate's own engine when the
+patterns themselves change. That was run at 44.227.4 when the manager
+landed: it extracted `ghcr.io/mermaid-js/mermaid-cli/mermaid-cli`,
+`11.4.2` and the pinned digest from `tools/mermaid-lint.sh`.
 
 Renovate pushes its branches to this repository rather than to a fork,
 so its pull requests are *not* skipped by the fork guard on `ci.yml` and

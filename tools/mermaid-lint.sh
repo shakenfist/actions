@@ -40,11 +40,18 @@ set -euo pipefail
 # Pinned deliberately, by digest as well as by tag: a tag is mutable
 # and this runs a third-party container on a runner with a docker
 # daemon. The tag is for a human reading this; the digest is what
-# actually pins. Renovate's stock managers do not read a docker
-# reference out of a shell script, so this moves when somebody moves
-# it; check for a newer tag when a mermaid feature is missing, and
-# take the new digest from the pull rather than trusting the tag
-# alone.
+# actually pins.
+#
+# These two lines are read by the custom regex manager in
+# renovate.json, which is how the pin moves now -- Renovate's stock
+# managers do not read a docker reference out of a shell script, so
+# before that manager existed it moved only when somebody noticed a
+# missing mermaid feature, which in practice meant it did not move,
+# security fixes inside the image included. The manager matches both
+# lines together, so keep them adjacent and in this order: a tag
+# updated without its digest would read as current while resolving to
+# the old image. tests/test_renovate_config.py fails if the two stop
+# agreeing.
 IMAGE_TAG="ghcr.io/mermaid-js/mermaid-cli/mermaid-cli:11.4.2"
 IMAGE="${IMAGE_TAG}@sha256:99c983b3ab4e14033f2880bc1b9de17e5090b4515dabd63fe9cf8c0ae6130956"
 

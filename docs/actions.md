@@ -856,11 +856,19 @@ checkout, so a diagram reaching for a remote font fails loudly rather
 than rendering one way here and another way on a runner with a
 different egress path. The image is pinned to a tag *and* that tag's
 digest, and `tools/mermaid-lint.sh` is the fleet's only copy of that
-pin: Renovate's stock managers do not read a docker reference out of a
-shell script, so bump it deliberately when a mermaid feature is
-missing, taking the new digest from the pull, and re-run the lint over
-the repository afterwards, because a mermaid major version can reject
-a diagram its predecessor accepted.
+pin. Renovate's stock managers do not read a docker reference out of a
+shell script, so a custom regex manager in `renovate.json` does: it
+matches the tag line and the digest line together, which is what keeps
+a tag update from landing while the digest still pins the old image.
+Before it existed the pin moved only when somebody noticed a missing
+mermaid feature, chromium and puppeteer security fixes included. See
+*Dependency lane* in [ci.md](ci.md).
+
+A bump is still not a rubber stamp: a mermaid major version can reject
+a diagram its predecessor accepted, so re-run the lint over the
+repositories that carry real diagrams, not only the lane in this
+repository -- that lane renders two fixtures and is a sample, not the
+fleet.
 
 It lints the whole tracked tree on every run rather than the changed
 files. The run is about 1.4 seconds per file amortised inside a single

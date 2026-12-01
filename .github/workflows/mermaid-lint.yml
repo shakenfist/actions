@@ -43,6 +43,7 @@ on:
       - 'tools/mermaid-lint.sh'
       - 'tools/mermaid-lint-exclude'
       - 'tools/ci-check-mermaid-lint-fail.sh'
+      - 'tools/ci-check-mermaid-pin.sh'
       - '.github/workflows/mermaid-lint.yml'
       # Last, because a later pattern wins. REVIEWS.md is rewritten by
       # a review session or a bot prune and changes no diagram; the
@@ -95,6 +96,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      # Before the render, so that a pin whose tag and digest name
+      # different images is reported as that rather than as a clean
+      # run of whatever the digest resolved to. Needs the registry,
+      # which is why it is a step here and not a unit test; the lane
+      # cannot run without the registry anyway, since the lint pulls
+      # the image.
+      - name: Check the pinned tag and digest name the same image
+        run: tools/ci-check-mermaid-pin.sh
 
       # The `ok` path, through the action rather than through the
       # script, so that the composite action's own resolution of
