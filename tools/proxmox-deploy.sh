@@ -5,7 +5,7 @@
 # ansible/proxmox-single-node.yml from the same tree as this script.
 #
 #   proxmox-deploy.sh --workdir DIR --base-user USER \
-#       --node-address ADDRESS --smoke-vmid VMID
+#       --node-address ADDRESS --smoke-vmid VMID --base-image IMAGE
 #
 # Run on a ShakenFist CI runner by deploy-proxmox-on-shakenfist; the runner
 # is the instance named $(hostname), which the playbook adds the node's
@@ -41,16 +41,18 @@ workdir=''
 base_user=''
 node_address=''
 smoke_vmid=''
+base_image=''
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --workdir|--base-user|--node-address|--smoke-vmid)
+        --workdir|--base-user|--node-address|--smoke-vmid|--base-image)
             [ "$#" -ge 2 ] || fail "$1 needs a value"
             case "$1" in
                 --workdir) workdir="$2" ;;
                 --base-user) base_user="$2" ;;
                 --node-address) node_address="$2" ;;
                 --smoke-vmid) smoke_vmid="$2" ;;
+                --base-image) base_image="$2" ;;
             esac
             shift 2
             ;;
@@ -60,7 +62,7 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-for required in workdir base_user node_address smoke_vmid; do
+for required in workdir base_user node_address smoke_vmid base_image; do
     [ -n "${!required}" ] || fail "--${required//_/-} is required"
 done
 
@@ -74,6 +76,20 @@ done
 # tests/test_proxmox_shell_validation.py keeps the two in agreement.
 [[ "${node_address}" =~ ^10\.0\.2\.([2-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])$ ]] \
     || fail "--node-address must be a host address in 10.0.2.0/24 other than the router at .1: ${node_address}"
+# A ShakenFist image label, which becomes half of a disk spec
+# ("40@debian:13") in the playbook, so it is held to the shape of a label and
+# nothing else. Refused here as well as in the playbook, for the reason
+# --node-address is: this is before the collection install and the twenty
+# minute deploy, and the message a reader sees is this one.
+#
+# Deliberately a shape check rather than a list of the supported images. The
+# list lives in proxmox_release_by_image in ansible/vars/proxmox.yml, which
+# install.yml asserts against with the supported names in the message, and
+# duplicating it here would be a second place to forget;
+# tests/test_proxmox_shell_validation.py holds this pattern against that
+# table, so every image the table names is one this accepts.
+[[ "${base_image}" =~ ^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._-]*)?$ ]] \
+    || fail "--base-image is not a ShakenFist image label: ${base_image}"
 [[ "${smoke_vmid}" =~ ^[0-9]+$ ]] || fail "--smoke-vmid is not a number: ${smoke_vmid}"
 [ "${smoke_vmid}" -ge 100 ] || fail "--smoke-vmid must be 100 or more, as PVE requires"
 [[ "${workdir}" = /* ]] || fail "--workdir must be an absolute path: ${workdir}"
@@ -103,6 +119,7 @@ jq -n \
     --arg identifier "$(hostname)" \
     --arg base_user "${base_user}" \
     --arg node_address "${node_address}" \
+    --arg base_image "${base_image}" \
     --argjson smoke_vmid "${smoke_vmid}" \
     --arg token_file "${workdir}/token" \
     --arg ca_file "${workdir}/pve-root-ca.pem" \
@@ -110,6 +127,7 @@ jq -n \
     '{identifier: $identifier,
       base_user: $base_user,
       proxmox_node_address: $node_address,
+      proxmox_base_image: $base_image,
       proxmox_smoke_vmid: $smoke_vmid,
       proxmox_token_file: $token_file,
       proxmox_ca_file: $ca_file,

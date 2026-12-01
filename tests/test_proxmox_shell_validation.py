@@ -771,6 +771,7 @@ class PublishNodeTest(ShellHarness):
             'node_address': '10.0.2.2',
             'domain': 'example.test',
             'pve_version': '9.0.3',
+            'base_image': 'debian:13',
             'token_id': 'kerbside@pve!ci',
             'vmid': 100,
             'kvm': True,
@@ -875,6 +876,13 @@ def playbook_vars():
         return yaml.safe_load(f)[0]['vars']
 
 
+def release_table():
+    """proxmox_release_by_image, the one list of supported base images."""
+    with open(os.path.join(os.path.dirname(PLAYBOOK),
+                           'vars', 'proxmox.yml')) as f:
+        return yaml.safe_load(f)['proxmox_release_by_image']
+
+
 class DeployNodeAddressTest(ShellHarness):
     """proxmox-deploy.sh and the playbook must refuse the same addresses.
 
@@ -892,6 +900,7 @@ class DeployNodeAddressTest(ShellHarness):
             '--base-user', 'debian',
             '--node-address', address,
             '--smoke-vmid', '100',
+            '--base-image', 'debian:13',
         ])
 
     def accepted(self, address):
@@ -931,6 +940,211 @@ class DeployNodeAddressTest(ShellHarness):
                         '010.0.2.2', '10.0.2.2\n', ' 10.0.2.2', '10.0.2.256'):
             with self.subTest(address=address):
                 self.assertFalse(self.accepted(address))
+
+
+class DeployBaseImageTest(ShellHarness):
+    """Every image the release table names must reach the deploy.
+
+    The script holds --base-image to the shape of a Shaken Fist image
+    label rather than to a list, because the list is
+    proxmox_release_by_image in ansible/vars/proxmox.yml and a second
+    copy here would be a second place to forget. That only works if the
+    shape accepts everything the table holds, which is what this
+    checks -- and the table is where a new PVE release is added, so this
+    is the test that fails if somebody adds one the script will not pass
+    through.
+    """
+
+    def deploy(self, image):
+        open(self.fake_log, 'w').close()
+        return self.run_script(DEPLOY, [
+            '--workdir', self.workdir,
+            '--base-user', 'debian',
+            '--node-address', '10.0.2.2',
+            '--smoke-vmid', '100',
+            '--base-image', image,
+        ])
+
+    def accepted(self, image):
+        # Accepted means it got past every guard to the (fake) git clone.
+        result = self.deploy(image)
+        if 'fake git reached' in result.stderr:
+            return True
+        # Either refusal is a refusal, and which one depends on the value:
+        # an empty --base-image is caught by the required-arguments loop
+        # before the shape check reaches it. What matters is that nothing
+        # was booked, which the fakes assertion holds.
+        self.assertRegex(
+            result.stderr,
+            '--base-image (is not a ShakenFist image label|is required)')
+        self.assertEqual(self.fakes_reached(), [])
+        return False
+
+    def test_every_image_in_the_release_table_is_accepted(self):
+        table = release_table()
+        self.assertGreaterEqual(
+            len(table), 2,
+            'the release table holds one image, so a matrix over it tests '
+            'one release and #235 is back')
+        for image in table:
+            with self.subTest(image=image):
+                self.assertTrue(
+                    self.accepted(image),
+                    '%s is in proxmox_release_by_image but '
+                    'proxmox-deploy.sh refuses it' % image)
+
+    def test_the_action_default_is_in_the_release_table(self):
+        with open(ACTION_YAML) as f:
+            default = yaml.safe_load(f)['inputs']['base_image']['default']
+        self.assertIn(
+            default, release_table(),
+            "the action's base_image default is not an image "
+            'vars/proxmox.yml knows a Proxmox release for, so the deploy '
+            'refuses its own default')
+        self.assertEqual(default, playbook_vars()['proxmox_base_image'],
+                         'the action default and the playbook default '
+                         'disagree about the base image')
+
+    def test_base_image_is_required(self):
+        """Not defaulted in the script.
+
+        The default belongs to the action, which documents it; a script
+        that quietly defaulted would deploy PVE 9 for a caller who meant
+        to name a release and mistyped the flag.
+        """
+        open(self.fake_log, 'w').close()
+        result = self.run_script(DEPLOY, [
+            '--workdir', self.workdir,
+            '--base-user', 'debian',
+            '--node-address', '10.0.2.2',
+            '--smoke-vmid', '100',
+        ])
+        self.assertRegex(result.stderr, '--base-image is required')
+        self.assertEqual(self.fakes_reached(), [])
+
+    def test_hostile_images_are_rejected(self):
+        for image in ('debian:13; id', 'debian:13 --float', '../debian:13',
+                      'debian:13\n', ' debian:13', 'Debian:13', '',
+                      '40@debian:13', 'debian:13:12'):
+            with self.subTest(image=image):
+                self.assertFalse(self.accepted(image))
+
+
+class ReleaseTableTest(unittest.TestCase):
+    """The one list of supported Proxmox releases, and who agrees with it.
+
+    These live beside release_table() rather than in
+    tests/test_workflow_references.py with the other workflow-shape
+    tests, because what they guard is the table: the matrix, the
+    action's default and proxmox-deploy.sh's pattern are all readers of
+    it, and a reader that drifts is the failure. Running ansible is not
+    an option here -- the suite stubs ansible-playbook so it can run
+    without ansible or its collections -- so what is checked is the
+    structure and the agreements, and the Jinja derivation itself was
+    checked against real ansible when the table landed.
+    """
+
+    REQUIRED_KEYS = ('suite', 'pve_major', 'keyring_url', 'keyring_checksum')
+
+    # What ansible.builtin.get_url's checksum: accepts as a prefix. A
+    # digest recorded with no algorithm, or one get_url does not know, is
+    # not a weaker check -- it is a task that fails at download time, on a
+    # runner, twenty minutes into somebody's pull request.
+    CHECKSUM_ALGORITHMS = ('md5', 'sha1', 'sha224', 'sha256', 'sha384',
+                           'sha512')
+
+    # Hex length per algorithm, so a digest pasted from the wrong line of
+    # a wiki page -- a sha512 labelled sha256, which is the shape of
+    # mistake these two entries invite, since Proxmox publishes a
+    # different algorithm for each -- fails here.
+    DIGEST_LENGTHS = {'md5': 32, 'sha1': 40, 'sha224': 56, 'sha256': 64,
+                      'sha384': 96, 'sha512': 128}
+
+    def setUp(self):
+        self.table = release_table()
+
+    def test_every_entry_is_complete_and_well_formed(self):
+        for image, release in self.table.items():
+            with self.subTest(image=image):
+                for key in self.REQUIRED_KEYS:
+                    self.assertIn(
+                        key, release,
+                        '%s has no %s, so the deploy cannot derive it' %
+                        (image, key))
+                self.assertIsInstance(release['pve_major'], int)
+                self.assertRegex(release['suite'], r'^[a-z]+$')
+                self.assertTrue(
+                    release['keyring_url'].startswith('https://'),
+                    'the keyring for %s is not fetched over https' % image)
+
+                algorithm, _, digest = release['keyring_checksum'].partition(':')
+                self.assertIn(
+                    algorithm, self.CHECKSUM_ALGORITHMS,
+                    "%s's keyring_checksum must carry an algorithm get_url "
+                    'knows, not %r' % (image, algorithm))
+                self.assertRegex(digest, r'^[0-9a-f]+$')
+                self.assertEqual(
+                    len(digest), self.DIGEST_LENGTHS[algorithm],
+                    "%s's keyring_checksum says %s but the digest is %d hex "
+                    'characters, not %d -- check which algorithm the '
+                    "publisher's page gave" %
+                    (image, algorithm, len(digest),
+                     self.DIGEST_LENGTHS[algorithm]))
+
+    def test_each_entry_is_a_distinct_release(self):
+        """Two rows deploying the same thing is two runners for one answer."""
+        suites = [r['suite'] for r in self.table.values()]
+        majors = [r['pve_major'] for r in self.table.values()]
+        self.assertEqual(len(set(suites)), len(suites),
+                         'two base images name the same Debian suite')
+        self.assertEqual(len(set(majors)), len(majors),
+                         'two base images name the same PVE major')
+
+    def test_the_substrate_matrix_covers_the_table_exactly(self):
+        """The lane's matrix and the table have to be the same set.
+
+        A table entry with no matrix row is a release the action claims
+        to support and nothing deploys, which is #235 again. A matrix
+        row with no table entry books an `m` runner and a hypervisor
+        deploy to fail at the first assert in install.yml.
+        """
+        with open(os.path.join(REPO_ROOT, '.github', 'workflows',
+                               'proxmox-substrate.yml')) as f:
+            workflow = yaml.safe_load(f)
+        entries = workflow['jobs']['substrate']['strategy']['matrix']['include']
+        matrix_images = [e['base_image'] for e in entries]
+
+        self.assertEqual(
+            sorted(matrix_images), sorted(self.table),
+            'proxmox-substrate.yml deploys %s but vars/proxmox.yml knows a '
+            'Proxmox release for %s' %
+            (sorted(matrix_images), sorted(self.table)))
+        self.assertEqual(len(set(matrix_images)), len(matrix_images),
+                         'the matrix books a runner twice for one image')
+
+        # The label is what a reader sees in the job name and goes looking
+        # for in a failure; it has to name the release the entry deploys.
+        for entry in entries:
+            with self.subTest(base_image=entry['base_image']):
+                release = self.table[entry['base_image']]
+                self.assertIn(str(release['pve_major']), entry['release'])
+                self.assertIn(release['suite'], entry['release'])
+
+    def test_fail_fast_is_off_and_the_group_separates_the_entries(self):
+        """Both are load-bearing, and neither is visible in a green run.
+
+        fail-fast would cancel one entry because the other failed,
+        losing the comparison. A concurrency group that does not name the
+        image makes the two entries of one pull request run cancel each
+        other, because cancel-in-progress is on for pull_request and they
+        share github.ref -- so the lane would report on one release and
+        look like it had run both.
+        """
+        with open(os.path.join(REPO_ROOT, '.github', 'workflows',
+                               'proxmox-substrate.yml')) as f:
+            job = yaml.safe_load(f)['jobs']['substrate']
+        self.assertIs(job['strategy']['fail-fast'], False)
+        self.assertIn('matrix.base_image', job['concurrency']['group'])
 
 
 class DeployPatternAgreementTest(unittest.TestCase):

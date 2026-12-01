@@ -586,7 +586,7 @@ must come after the gate rather than before it.
 
 ## Proxmox node
 
-`ansible/proxmox-single-node.yml` brings up a single-node Proxmox VE 9
+`ansible/proxmox-single-node.yml` brings up a single-node Proxmox VE
 hypervisor the same way the topology playbooks bring up a Shaken Fist
 under-cloud: as an instance in the runner's own namespace, with the
 runner joining its network directly (the same add-interface block the
@@ -594,6 +594,45 @@ CI section of `kerbside-single-node.yml` uses). It is wrapped by the
 `deploy-proxmox-on-shakenfist` composite action; see
 [actions.md](actions.md#deploy-proxmox-on-shakenfist) for its inputs
 and outputs.
+
+**Which Proxmox.** A PVE release is built on one Debian release and
+the two are not interchangeable: a trixie suite against a bookworm
+base, or the reverse, resolves into a broken dependency set rather
+than failing cleanly. So the base image decides everything that
+follows from it, through `proxmox_release_by_image` in
+`vars/proxmox.yml`:
+
+| `proxmox_base_image` | Suite | PVE major | Archive keyring |
+|---|---|---|---|
+| `debian:13` (default) | trixie | 9 | `proxmox-archive-keyring-trixie.gpg`, pinned by its published sha256 |
+| `debian:12` | bookworm | 8 | `proxmox-release-bookworm.gpg`, pinned by its published sha512 |
+
+Three things about that table are worth knowing before adding a row.
+
+The keyring names and digest algorithms are not a pattern: Proxmox
+renamed the file between these releases and publishes a different
+algorithm for each on its own wiki page. Both digests are recorded as
+published rather than recomputed locally, so what is pinned is what
+the publisher said, and `get_url` verifies it on download -- a mirror
+serving something else fails there rather than at signature-check
+time. The bookworm wiki page also writes its keyring into
+`/etc/apt/trusted.gpg.d/` with a one-line `.list` entry; this play
+keeps the deb822 form and the `/usr/share/keyrings` path for both,
+which bookworm's apt supports, so there is one code path.
+
+The PVE major in that table is asserted, not decorative.
+`install.yml` compares it against what `pvesh get /version` reports at
+the end. Without that, a matrix entry whose suite had moved -- or one
+added with the major copied from its neighbour -- would deploy the
+release that was already covered and go green, which is the whole
+value of having two entries gone.
+
+`proxmox_base_image` has to arrive as an extra-var, not a play var.
+The image is chosen in the first play, against localhost, and the
+table is read in the third, against the node, and a play var does not
+cross that boundary. `tools/proxmox-deploy.sh` passes the action's
+`base_image` input that way; the play var of the same name is only the
+default for a direct `ansible-playbook` run.
 
 **The guest bridge has no ports.** `vmbr0`, the bridge the smoke
 guest's NIC attaches to, is not bridged over the node's management

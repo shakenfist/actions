@@ -83,9 +83,13 @@
     # It is the node's fabric-internal address, and also the address the
     # runner's /etc/hosts maps the node's FQDN to.
     proxmox_node_address: "10.0.2.2"
-    # debian:13 and PVE 9 go together -- PVE 9.x is built on trixie, and the
-    # apt suite in vars/proxmox.yml follows from this image. A bookworm base
-    # needs PVE 8.x and proxmox_suite=bookworm.
+    # The default when no extra-var names one. Everything that follows from
+    # the image -- the Debian suite, the Proxmox archive keyring and the PVE
+    # major the pair installs -- is derived from it by
+    # proxmox_release_by_image in vars/proxmox.yml, and install.yml refuses
+    # an image that table does not name. tools/proxmox-deploy.sh passes the
+    # action's base_image input as an extra-var, which outranks this and,
+    # unlike a play var, is visible in the later play that reads the table.
     proxmox_base_image: "debian:13"
     proxmox_node_cpu: 4
     proxmox_node_ram: 8192
@@ -408,6 +412,7 @@
               'node_address': proxmox_mgmt_address,
               'domain': proxmox_domain,
               'pve_version': proxmox_deployed_version,
+              'base_image': proxmox_base_image,
               'token_id': proxmox_api_token_id,
               'vmid': (proxmox_deployed_smoke_vmid | int)
                       if proxmox_smoke_enabled | bool else None,

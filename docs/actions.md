@@ -498,10 +498,15 @@ is shared between kerbside and kerbside-patches CI to avoid duplication.
 
 ## deploy-proxmox-on-shakenfist
 
-Stands up a single-node Proxmox VE 9 hypervisor as an instance in the
+Stands up a single-node Proxmox VE hypervisor as an instance in the
 runner's own Shaken Fist namespace: a booted SPICE smoke guest, an API
 token holding only the two privileges a console path needs, and a
-runner that can resolve and reach the node by its FQDN. Everything
+runner that can resolve and reach the node by its FQDN. Which PVE
+release follows from `base_image` -- PVE 9 on `debian:13` by default,
+PVE 8 on `debian:12` -- and the deploy asserts the node came up on the
+major that image is meant to give; see
+[ansible.md](ansible.md#proxmox-node) for the table and why the two
+are not interchangeable. Everything
 happens inside the calling job, because a Proxmox console ticket lasts
 only about 30 seconds and a client under test has to mint and connect
 within that window. The action's own
@@ -551,6 +556,7 @@ more keeps its plain size, as `proxmox-substrate.yml` does with `m`. See
 | Name | Required | Default | Description |
 |------|----------|---------|-------------|
 | `base_user` | No | `debian` | The user the Debian base image logs in as |
+| `base_image` | No | `debian:13` | The Shaken Fist image label for the node's base image, which decides the Proxmox release: `debian:13` gives PVE 9 on trixie, `debian:12` gives PVE 8 on bookworm. Not a free choice -- the suite, the archive keyring and the expected PVE major all follow from it, and an image outside that table is refused before anything is booked. See *Which Proxmox* in [ansible.md](ansible.md#proxmox-node) |
 | `node_address` | No | `10.0.2.2` | The node's address on the `proxmox` network the playbook creates (`10.0.2.0/24`); must be a host address in that block other than the router at `.1`, and is refused before anything is booked otherwise |
 | `smoke_vmid` | No | `100` | The VM id of the SPICE smoke guest. PVE requires 100 or more |
 | `workdir` | No | `''` | Runner directory, created `0700`, for the token secret, the node CA, the deployment facts and a shakenfist checkout. Empty means `$RUNNER_TEMP/proxmox` |
@@ -568,7 +574,8 @@ more keeps its plain size, as `proxmox-substrate.yml` does with `m`. See
 | `ca_file` | Path to the node's root CA (PEM), for verifying the API and SPICE TLS |
 | `vmid` | The VM id of the running SPICE smoke guest |
 | `kvm` | `"true"` if the node had `/dev/kvm`, `"false"` if the guest runs under TCG |
-| `pve_version` | The `pve-manager` version the node reports |
+| `pve_version` | The `pve-manager` version the node reports. The deploy has already asserted its major against the one `base_image` is meant to give, so this is a report rather than something a consumer has to check |
+| `base_image` | The Shaken Fist image label the node was built from, as passed in. A consumer running a matrix over this action reads it to say which entry a result belongs to, without threading its own input back through |
 | `mint_script` | Absolute path to `proxmox-mint-vv.sh`, which mints a `.vv` through the API token: `--api-url --node --vmid --token-id --token-file --ca-file --out`. Run it where it is: it sources `proxmox-api-lib.sh` from its own directory |
 
 **Side effects on the runner, for the rest of the job:** the node's

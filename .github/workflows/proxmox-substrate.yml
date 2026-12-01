@@ -59,7 +59,7 @@ permissions:
 
 jobs:
   substrate:
-    name: Deploy a Proxmox node
+    name: Deploy a Proxmox node (${{ matrix.release }})
     # SECURITY: fork pull requests do not run this job. It executes the
     # pull request's own ansible, task files and helper scripts on a
     # self-hosted runner that holds /srv/github/id_ci, the key that
@@ -74,6 +74,36 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+    # One entry per Proxmox release this action claims to support, because
+    # a release nothing deploys is a release nothing would notice breaking.
+    # ansible/tasks/proxmox/install.yml picks the repository suite, the
+    # archive keyring and the kernel from the base image, so the two paths
+    # genuinely differ, and a change that worked on 9 and not on 8 used to
+    # merge green here (#235).
+    #
+    # COST. Each entry books an `m` runner and deploys a hypervisor for up
+    # to 75 minutes, so this doubles what the lane costs -- on every
+    # Proxmox-touching pull request, not only the weekly run. It is
+    # deliberate, and it is bounded by the path filter above: the lane does
+    # not run for a change that touches nothing Proxmox.
+    #
+    # fail-fast: false because the question each entry answers is its own.
+    # Cancelling the bookworm deploy because trixie failed, or the reverse,
+    # loses exactly the comparison the matrix was added to make, and the
+    # runner is already booked by then.
+    #
+    # The release label is only for the job name and the outage report;
+    # what decides the deploy is base_image, and the action asserts the
+    # node came up on the PVE major its table says that image gives, so a
+    # label and a deploy cannot silently disagree.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - release: PVE 9 on trixie
+            base_image: "debian:13"
+          - release: PVE 8 on bookworm
+            base_image: "debian:12"
     # Job-level, not workflow-level, so this job does not cancel
     # report-failure or vice versa. The group deliberately does not
     # branch on github.event_name: schedule and workflow_dispatch share
@@ -84,7 +114,10 @@ jobs:
     # docs/ci.md, "Concurrency", for the general form and for why a
     # scheduled run must never be the one that gets cancelled.
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-substrate
+      # Keyed on the matrix entry as well, or the two entries of one run
+      # cancel each other: they share github.workflow and github.ref, and
+      # cancel-in-progress is on for pull_request.
+      group: ${{ github.workflow }}-${{ github.ref }}-substrate-${{ matrix.base_image }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       # Needed so that the relative `uses:` below resolves against this
@@ -97,6 +130,8 @@ jobs:
         # job's timeout stays the backstop.
         timeout-minutes: 75
         uses: ./deploy-proxmox-on-shakenfist
+        with:
+          base_image: ${{ matrix.base_image }}
 
       # Proves the action's outputs, on their own, are what a consumer
       # (ryll's proxmox-functional.yml, for one) actually needs: mint independently of the action's own internal

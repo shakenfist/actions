@@ -379,6 +379,30 @@ tunnel with it -- proving the outputs are independently usable by a
 consumer, not merely internally consistent with the action's own
 self-check.
 
+It does that twice, as a matrix: PVE 9 on `debian:13` and PVE 8 on
+`debian:12`. The action picks the repository suite, the archive keyring
+and the kernel from the base image, so the two paths genuinely differ,
+and before the matrix a change that worked on 9 and not on 8 merged
+green here -- consumers of a console broker meet PVE 8 for a while yet
+([#235](https://github.com/shakenfist/actions/issues/235)). **That
+doubles what this lane costs**, on every Proxmox-touching pull request
+and not only on the weekly run, since each entry books an `m` runner
+and deploys a hypervisor for up to 75 minutes. It is bounded by the
+path filter rather than by the matrix. `fail-fast` is off, because the
+question each entry answers is its own and cancelling one because the
+other failed loses the comparison the matrix exists to make. The
+concurrency group is keyed on the base image as well as the ref, or
+the two entries of one pull request run would cancel each other.
+
+The matrix only pays for itself because the deploy checks what it
+actually got: `install.yml` asserts the node's `pve-manager` major
+against the one `proxmox_release_by_image` says that image gives, so an
+entry whose suite had moved cannot deploy the release that is already
+covered and report success. `report-failure` fires when either entry
+fails and `report-recovery` only when both pass, which is the right way
+round for one issue per outage; the run URL in the issue is what names
+the entry.
+
 It runs on `pull_request`, path-filtered to the action, the playbook,
 its task and vars files, the `tools/proxmox-*` helpers and the shared
 files those reach, such as `install-collection.sh`;

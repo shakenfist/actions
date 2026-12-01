@@ -91,13 +91,15 @@ token_id="$(fact token_id)"
 vmid="$(fact vmid)"
 kvm="$(fact kvm)"
 pve_version="$(fact pve_version)"
+base_image="$(fact base_image)"
 
-for required in node_name node_address facts_fqdn token_id pve_version; do
+for required in node_name node_address facts_fqdn token_id pve_version base_image; do
     [ -n "${!required}" ] || fail "${facts_file} has no ${required/facts_fqdn/node_fqdn}"
 done
 # Each of these becomes a line of GITHUB_OUTPUT, so one with a newline in it
 # could write an output of its own choosing.
-for value in node_name node_address facts_fqdn token_id vmid kvm pve_version; do
+for value in node_name node_address facts_fqdn token_id vmid kvm pve_version \
+        base_image; do
     [[ "${!value}" != *$'\n'* ]] || fail "${facts_file} has a newline in ${value}"
 done
 # The action needs the smoke guest: it is what the ticket below is minted
@@ -179,8 +181,9 @@ fi
     echo "vmid=${vmid}"
     echo "kvm=${kvm}"
     echo "pve_version=${pve_version}"
+    echo "base_image=${base_image}"
     echo "mint_script=${mint_script}"
 } >> "${GITHUB_OUTPUT}"
 
-echo "Proxmox VE ${pve_version} node ${node_name} (${fqdn}, ${node_address});" \
-    "smoke guest ${vmid}, KVM: ${kvm:-unknown}"
+echo "Proxmox VE ${pve_version} node ${node_name} (${fqdn}, ${node_address})" \
+    "from ${base_image}; smoke guest ${vmid}, KVM: ${kvm:-unknown}"
