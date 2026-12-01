@@ -103,8 +103,11 @@ it lets this repository's own CI test the pull request's version.
 timeout on the consumer's step that uses the action, as the examples in
 [docs/actions.md](docs/actions.md) do.
 
-**Every runner label must be listed in `.github/actionlint.yaml`,** or
-actionlint fails the lint job. Static runners are `[self-hosted, static]`
+**Every literal runner label must be listed in
+`.github/actionlint.yaml`,** or actionlint fails the lint job. A label
+built by an expression is not literal, so actionlint skips it and it
+cannot be registered -- see the bound-runner trap below for the one
+label here in that position. Static runners are `[self-hosted, static]`
 *exactly* -- adding a size or an OS label there asks for a runner that
 does not exist, and the job waits forever without being scheduled.
 
@@ -124,6 +127,23 @@ A job that builds a cloud on `s` names `s-cloud` (one node) or `s-cluster`
 [docs/consuming.md](docs/consuming.md). A new size token goes into the
 conductor's `CI_SIZES` (shakenfist/private-ci, deployed first) and into
 `.github/actionlint.yaml` before any workflow here uses it.
+
+**A job bound to its own runner is the exception to both rules above,**
+and `smoke-cluster.yml` is this repository's one example. It names
+`bound-<image>`, `bound-<size>` and a `bind-` token unique per run,
+attempt and call site, and *nothing* else beyond `self-hosted` -- no
+`vm`, no plain image, no plain size. That is the point of the `bound-`
+prefix: GitHub gives a job to any runner whose labels are a superset of
+the job's, so a runner advertising a plain label could be taken by one
+of the fleet's many `[self-hosted, debian-13, s]` jobs. The static
+`bound-*` labels still go in `.github/actionlint.yaml`; the `bind-`
+element is an expression, which actionlint does not validate, so it has
+no entry and no lint can see it. The conductor side ships first here
+too: a bound job whose conductor does not know the form gets no runner
+at all and waits for GitHub's 24 hour cancellation. The reasoning is in
+"Runner sizes for jobs that build a cloud" in
+[docs/consuming.md](docs/consuming.md) and, in full, in
+shakenfist/private-ci `docs/capacity-claims.md`.
 
 **Reusable workflows here declare the secrets they read; callers never
 use `secrets: inherit`.** Callers run them at `@main`, so an inherit

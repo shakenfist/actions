@@ -255,11 +255,15 @@ would replace, so that margin is the point of the number rather than a
 detail of it.
 
 Two things this number does not express. The waiting job is itself a VM
-on the same under-cloud (`runs-on: [self-hosted, vm, debian-13,
-s-cloud]`) and the conductor holds its runner claim for the whole wait,
-so a refused build pins s-cloud capacity during exactly the contended
-window other pending jobs are queued in: the cost of a bigger number
-falls on the pool rather than on the job which chose it. And instance
+on the same under-cloud (`runs-on: [self-hosted, bound-debian-13,
+bound-s, "bind-..."]`) and the conductor holds its runner claim for the
+whole wait, so a refused build pins under-cloud capacity during exactly
+the contended window other pending jobs are queued in. A bigger number
+is therefore not free, but since `smoke-cluster.yml` bound its runner
+the cost of it falls on the job which chose it rather than on a pool:
+the claim is the job's own, sized at its own observed peak, instead of
+setting the claim of every other job that shared `s-cloud`. The
+conclusion survives the change, for the narrower reason. And instance
 shape is not what sets this playbook apart -- `kerbside-single-node.yml`
 creates an identically sized instance (`vcpus: 12`, `memory: 16384`) and
 stays at 1800. What distinguishes this one is how many workflows reach
