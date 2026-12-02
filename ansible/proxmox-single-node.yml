@@ -209,6 +209,15 @@
         ansible_ssh_private_key_file: "{{ ssh_private_key }}"
         sf_uuid: "{{ proxmox_instance.meta.uuid }}"
         proxmox_mgmt_address: "{{ proxmox_node_address }}"
+        # The name the FABRIC knows this instance by, which is not the PVE
+        # node name: install.yml renames the host to "pve1" because PVE hangs
+        # /etc/pve/nodes/<name> off it. Carried into the install play because
+        # tasks/proxmox/guest-resolver-check.yml needs a name the fabric's own
+        # resolver serves and the node's /etc/hosts does not, to prove the
+        # guest resolver forwards rather than answering locally. Taken from
+        # what the API reports rather than rebuilt from the convention, since
+        # what the API holds is what the fabric's DNS is generated from.
+        proxmox_fabric_name: "{{ proxmox_instance.meta.name }}"
         groups: allsf
 
     # Copied from kerbside-single-node.yml, less the ci-environment.sh

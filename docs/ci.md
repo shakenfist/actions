@@ -498,7 +498,11 @@ start the image, not a diagram failing to parse), the `FAIL` line
 naming the file, mmdc's own parse error, the `sed` that trims the
 puppeteer stack trace, the aligned caret, and the `      | ` prefix
 that keeps a line of diagram text out of the runner's workflow-command
-parser.
+parser. That last check runs *before* the container's output is
+echoed, and the echo is fenced in `::stop-commands::` with a per-run
+token, because echoing is the act a `::`-prefixed line would be read
+by -- a guard ordered the other way round reports an injection the
+runner has already acted on.
 
 That fixture is named in `tools/mermaid-lint-exclude`, so the tree
 walk skips it and the first step stays green; a named file is linted
@@ -1117,6 +1121,21 @@ it answered with are refused unless they are a word and a run of digits
 respectively. That matters less than the input guards, because
 an attacker able to choose those strings already holds the node and its
 token, but it is the same injection a line later.
+
+`tests/test_proxmox_install_tasks.py` pins the two install-play checks
+whose worth depends entirely on what they look at, and which were both
+written against PVE 9 and `debian:13` alone.
+`tasks/proxmox/disable-enterprise-repos.yml` has to find a repository
+definition whose *format* follows the PVE major, so its two `contains`
+regexes are run -- with `find`'s own `re.match` semantics -- against
+the lines `pve-manager` 8.4.21 and 9.3.1 actually ship, and against
+`pve-no-subscription`, which must not match. `guest-resolver-check.yml`
+has to ask the guest resolver for a name the node cannot answer out of
+its own `/etc/hosts`, or a dnsmasq with no forwarders at all passes it;
+the tests hold that second query, the assertion over it, and the
+`add_host` that carries the fabric's name for the node into the install
+play. See the guest resolver discussion in
+[ansible.md](ansible.md#proxmox-node).
 
 `tests/test_proxmox_console_account.py` pins the console account
 `tasks/proxmox/api.yml` creates: the role holds exactly `VM.Audit` and

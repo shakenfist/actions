@@ -41,20 +41,47 @@ trap 'rm -f "${output}"' EXIT
 rc=0
 "${here}/mermaid-lint.sh" "${fixture}" > "${output}" 2>&1 || rc=$?
 
-echo "--- mermaid-lint.sh ${fixture} (exit ${rc}) ---"
-cat "${output}"
-echo "--- end ---"
-
 # "FAIL: <what>", which is the shape the fleet's hand-rolled shell
 # runners use (instar's tools/ci/test-*.sh share the same helper) and
 # which $HOME/bin/mutation-check reads a failing case name out of. So a
 # mutant that breaks one of these checks can name the check it expects
 # to be caught by.
+#
+# "$*", not "$1": the calls below pass an explanation as a second
+# argument, and that explanation is the part a reader needs.
 failures=0
 fail() {
-    echo "FAIL: $1" >&2
+    echo "FAIL: $*" >&2
     failures=$((failures + 1))
 }
+
+# The workflow-command check comes BEFORE the output is echoed, because
+# echoing is what would execute an injected line. These lines hold
+# repository content -- mmdc quotes the offending diagram source -- and
+# the Actions runner strips leading whitespace before matching a
+# workflow command, so a diagram line reading "::error::" or
+# "::stop-commands::" would be acted on rather than shown. The
+# "      | " prefix mermaid-lint.sh writes is what makes that
+# unreachable; checked here rather than trusted, and checked first so
+# the check prevents what it tests for rather than merely reporting it
+# afterwards.
+if grep -qE '^[[:space:]]*::' "${output}"; then
+    fail "a line in the output could be read as a workflow command"
+fi
+
+# And the echo itself is fenced, so that it is safe even on the run
+# where the check above has just failed -- which is the run where the
+# output is known to carry something that looks like a command.
+# ::stop-commands:: makes the runner treat everything up to its
+# matching token as plain text, and the token is per-run so a diagram
+# cannot contain the line that ends the fence. Outside Actions these
+# two lines are just text.
+fence="mermaid-lint-$$-${RANDOM}${RANDOM}"
+echo "--- mermaid-lint.sh ${fixture} (exit ${rc}) ---"
+echo "::stop-commands::${fence}"
+cat "${output}"
+echo "::${fence}::"
+echo "--- end ---"
 
 # 1 is the lint saying "this diagram does not parse". Anything else is
 # a different event wearing the same red: 125 is a docker that could
@@ -81,8 +108,16 @@ fi
 # pass on a container that failed for any reason at all before mmdc
 # ran -- the per-file timeout firing, for instance, which the script
 # reports with its own line.
+#
+# This and the caret check below are the two assertions coupled to
+# mermaid's own output wording, so their messages say so: a Renovate
+# bump of the image pin can reword a parse error or re-render a caret,
+# and a reader whose pull request did not touch the renderer needs to
+# be sent here rather than to their diagram.
 if ! grep -q 'Parse error' "${output}"; then
-    fail "mmdc's parse error is not in the output"
+    fail "mmdc's parse error is not in the output;" \
+        "if the mermaid-cli pin has just been bumped, the renderer may" \
+        "have reworded it -- check the output above and update this file"
 fi
 
 # The trim worked. sed cuts from the first line mentioning
@@ -93,18 +128,9 @@ if grep -q 'mermaidcli/node_modules' "${output}"; then
     fail "the puppeteer stack trace was not trimmed"
 fi
 if ! grep -q '^      | -*\^' "${output}"; then
-    fail "the caret line under the parse error is missing or no longer aligned"
-fi
-
-# Every line carrying container output begins with a non-blank
-# character. These lines hold repository content -- mmdc quotes the
-# offending diagram source -- and the Actions runner strips leading
-# whitespace before matching a workflow command, so a diagram line
-# reading "::error::" or "::stop-commands::" would be executed rather
-# than shown. The "      | " prefix is what makes that unreachable,
-# so it is checked here rather than trusted.
-if grep -qE '^[[:space:]]*::' "${output}"; then
-    fail "a line in the output could be read as a workflow command"
+    fail "the caret line under the parse error is missing or no longer aligned;" \
+        "a mermaid-cli bump can change how the caret is rendered, in which" \
+        "case this file is the thing to update"
 fi
 
 if [ "${failures}" -ne 0 ]; then

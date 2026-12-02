@@ -51,6 +51,12 @@
     grep -E '^dhcp-option=option:dns-server,' /etc/dnsmasq.d/proxmox-guests.conf
   register: _pve_guest_dns_option
   changed_when: false
+  # Not failed_when: grep exits 1 when the line is absent, and "absent" is a
+  # state this file exists to report. Without this the task dies on a bare
+  # non-zero status and the assertion below -- which says what was expected
+  # and what was found -- never runs, so its length check could only ever see
+  # one line or more, never none.
+  failed_when: false
 
 - name: Refuse a guest resolver that is not the guest bridge
   ansible.builtin.assert:
@@ -76,12 +82,21 @@
     name: bind9-dnsutils
     state: present
 
-# The node's own FQDN, because it is a name the fabric serves: it resolves
-# with no internet egress at all, which matters because NAT may be off and
-# because a lane should not fail on somebody else's outage. It is also the
-# name that actually matters here -- a console client running inside the
-# guest is handed exactly this name in a SPICE ticket's proxy URL, so a guest
-# that cannot resolve it cannot open a console however good its address is.
+# Two queries, because one name cannot answer both questions.
+#
+# This first one is the node's own FQDN, which is the name that matters to a
+# console client: one running inside the guest is handed exactly this name in
+# a SPICE ticket's proxy URL, so a guest that cannot resolve it cannot open a
+# console however good its address is.
+#
+# It does NOT prove dnsmasq forwards anything. dnsmasq reads /etc/hosts
+# unless told not to (nothing here sets no-hosts, deliberately: this answer
+# is the one the console path needs, and the fabric does not serve the PVE
+# node name), and install.yml writes exactly
+# "{{ proxmox_mgmt_address }} {{ inventory_hostname }}.{{ proxmox_domain }}"
+# into it. So dnsmasq answers this locally, with precisely the expected
+# address, even with zero forwarders configured -- which is the first of the
+# two states at the top of this file. The query below is what catches that.
 - name: Ask the guest resolver to resolve the node FQDN
   ansible.builtin.command: >-
     dig +time=5 +tries=2 +noall +answer
@@ -93,7 +108,7 @@
   # being checked for, so its status is not the signal.
   failed_when: false
 
-- name: Refuse a guest resolver that answers nothing
+- name: Refuse a guest resolver that cannot answer the console's name
   ansible.builtin.assert:
     that:
       - _pve_guest_dig.rc == 0
@@ -103,28 +118,106 @@
       dnsmasq on {{ proxmox_vm_gateway }} did not resolve
       {{ inventory_hostname }}.{{ proxmox_domain }} to
       {{ proxmox_mgmt_address }} (dig rc {{ _pve_guest_dig.rc }}, answer
-      {{ _pve_guest_dig.stdout | trim | default('empty', true) }}). A guest
-      on this bridge gets an address, a route and NAT, and then every name
-      lookup fails -- see the forwarder comment in tasks/proxmox/network.yml
-      for the way this image reaches that state, and resolver-check.yml for
-      the libvirt black hole that reaches it a hop further out.
+      {{ _pve_guest_dig.stdout | trim | default('empty', true) }}). That name
+      is in the node's /etc/hosts, which dnsmasq reads, so failing it means
+      dnsmasq is not answering at all -- or that install.yml's /etc/hosts
+      line has gone, which would leave a console client inside a guest unable
+      to resolve the proxy URL its ticket names.
     success_msg: >-
       {{ proxmox_vm_gateway }} resolved
       {{ inventory_hostname }}.{{ proxmox_domain }}:
       {{ _pve_guest_dig.stdout_lines }}
 
-# The query above would also succeed through a forwarder that is the black
-# hole, as long as the answer happened to be cached, so the forwarders are
-# read as well. Caching is exactly what makes #3300 intermittent: the first
-# lookup of a name is slow, a repeat is instant, and a check that only timed
-# the query would pass on the second run of the day.
-- name: Read the forwarders dnsmasq is actually using
+# And now a name dnsmasq cannot answer out of /etc/hosts, so that the answer
+# can only have come through the forwarder chain. This is the query that
+# catches a dnsmasq with no forwarders at all.
+#
+# The node's own ShakenFist instance name, which is not the PVE node name:
+# install.yml renames the host to the short name PVE hangs its directory off,
+# and removes the image's 127.0.1.1 line for the instance name on the way
+# past. The fabric does serve it -- shakenfist's per-network dnsmasq is
+# configured from deploy/collection/roles/network/files/dhcp.tmpl with
+# "domain=<namespace>.<zone>", "expand-hosts" and an addn-hosts file holding
+# one "<ipv4> <instance name>" line per instance on the network (dnshosts.tmpl)
+# -- and this network is created with dns: true, so the instance FQDN resolves
+# to the node's address on it, which is proxmox_mgmt_address. No internet
+# egress, which matters with NAT off and keeps the lane off somebody else's
+# outage, and nothing local can shortcut it.
+- name: Ask the guest resolver for a name only a forwarder can answer
+  ansible.builtin.command: >-
+    dig +time=5 +tries=2 +noall +answer
+    @{{ proxmox_vm_gateway }} {{ proxmox_fabric_name }}.{{ proxmox_domain }} A
+  register: _pve_guest_dig_forwarded
+  changed_when: false
+  # As above: dig exits zero for a REFUSED or an empty answer, which is the
+  # failure being checked for, so its status is not the signal.
+  failed_when: false
+
+- name: Refuse a guest resolver that forwards nothing
+  ansible.builtin.assert:
+    that:
+      - _pve_guest_dig_forwarded.rc == 0
+      - _pve_guest_dig_forwarded.stdout | trim | length > 0
+      - proxmox_mgmt_address in _pve_guest_dig_forwarded.stdout
+    fail_msg: >-
+      dnsmasq on {{ proxmox_vm_gateway }} did not resolve
+      {{ proxmox_fabric_name }}.{{ proxmox_domain }} to
+      {{ proxmox_mgmt_address }} (dig rc
+      {{ _pve_guest_dig_forwarded.rc }}, answer
+      {{ _pve_guest_dig_forwarded.stdout | trim | default('empty', true) }}).
+      That name is served by the fabric and is not in the node's /etc/hosts,
+      so it can only be answered through a forwarder: dnsmasq has none, or
+      the one it has does not answer. A guest on this bridge gets an address,
+      a route and NAT, and then every name lookup it makes comes back REFUSED
+      -- see the forwarder comment in tasks/proxmox/network.yml for the way
+      this image reaches that state.
+    success_msg: >-
+      {{ proxmox_vm_gateway }} forwarded
+      {{ proxmox_fabric_name }}.{{ proxmox_domain }}:
+      {{ _pve_guest_dig_forwarded.stdout_lines }}
+
+# The queries above would also succeed through a forwarder that is the black
+# hole, as long as the answer happened to be cached, so the chain is read as
+# well. Caching is exactly what makes #3300 intermittent: the first lookup of
+# a name is slow, a repeat is instant, and a check that only timed the query
+# would pass on the second run of the day.
+#
+# The WHOLE chain, not just dnsmasq's own files. network.yml writes
+# "no-resolv" and "server=127.0.0.53" by design, so dnsmasq's server lines
+# can never hold the black hole and a grep of them alone only catches a
+# hand-edited config -- while the failure this is named for, #3300 arriving
+# one hop further out, sits in resolved's per-link upstreams, which is where
+# dnsmasq's one forwarder sends everything. So read every place a forwarder
+# for the guest path can come from, and assert over all of it:
+#
+#   server= lines          what dnsmasq forwards to, normally the stub alone
+#   no-resolv              whether the two resolv.conf sources below are live
+#   /run/dnsmasq/resolv.conf   Debian starts dnsmasq with "-r" on this file;
+#                              it is empty here because the resolvconf hook
+#                              fails on this image, which is the no-forwarders
+#                              state, and no-resolv is what makes that moot
+#   resolvectl dns         the next hop, and the one #3300 lands in
+#
+# resolver-check.yml reads resolvectl too, twice, but for the NODE's own
+# lookups: this file is the only thing that says the guests inherit it.
+- name: Read the forwarder chain dnsmasq is actually using
   ansible.builtin.shell:
     cmd: |
       set -o errexit -o pipefail
-      # The running configuration, not the file: --test parses, and the
-      # file is only one of the places a server= line can come from.
-      grep -hE '^server=' /etc/dnsmasq.conf /etc/dnsmasq.d/*.conf
+      # Each read is allowed to come back empty: "no server= line at all" and
+      # "no resolvconf file" are the states being reported, not errors, and
+      # under errexit a bare grep miss would kill the task before the
+      # assertion below could say so.
+      echo '--- dnsmasq server= lines'
+      grep -hE '^server=' /etc/dnsmasq.conf /etc/dnsmasq.d/*.conf || true
+      echo '--- dnsmasq no-resolv'
+      grep -hE '^no-resolv' /etc/dnsmasq.conf /etc/dnsmasq.d/*.conf || true
+      echo '--- /run/dnsmasq/resolv.conf'
+      cat /run/dnsmasq/resolv.conf 2>/dev/null || true
+      echo '--- resolvectl dns'
+      if systemctl is-active --quiet systemd-resolved; then
+        resolvectl dns || true
+      fi
     executable: /bin/bash
   register: _pve_guest_forwarders
   changed_when: false
@@ -134,10 +227,10 @@
     that:
       - _pve_guest_forwarders.stdout is not search('(?<![0-9.])192[.]168[.]122[.]1(?![0-9])')
     fail_msg: >-
-      dnsmasq forwards guest queries to the hypervisor's libvirt resolver
-      192.168.122.1, which is unreachable from here, so every cache miss
-      inside a guest costs a ~5 second timeout. See
+      The chain dnsmasq forwards guest queries down reaches the hypervisor's
+      libvirt resolver 192.168.122.1, which is unreachable from here, so
+      every cache miss inside a guest costs a ~5 second timeout. See
       shakenfist/shakenfist#3300 and the durable fix at the top of
-      tasks/proxmox/resolver-check.yml. What dnsmasq is configured with:
+      tasks/proxmox/resolver-check.yml. The chain:
       {{ _pve_guest_forwarders.stdout_lines }}
     success_msg: "{{ _pve_guest_forwarders.stdout_lines }}"

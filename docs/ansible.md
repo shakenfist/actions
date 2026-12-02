@@ -620,6 +620,20 @@ time. The bookworm wiki page also writes its keyring into
 keeps the deb822 form and the `/usr/share/keyrings` path for both,
 which bookworm's apt supports, so there is one code path.
 
+What the base image decides does not stop at that table. The
+**enterprise repository definition's format follows the PVE major**:
+`pve-manager` 9 ships `/etc/apt/sources.list.d/pve-enterprise.sources`
+in deb822, and `pve-manager` 8 ships `pve-enterprise.list` holding one
+`deb` line. Without a subscription both return 401, and apt treats
+that as a failure of the whole `apt update` rather than of that one
+repository, so `tasks/proxmox/disable-enterprise-repos.yml` turns off
+whichever it finds -- `Enabled: false` for deb822, a comment for the
+one-line form, which has no such field. Handling only deb822 is how
+this nearly shipped: on bookworm it matched nothing, skipped silently,
+and left every later apt run on the node broken while the deploy went
+green. The task ends with an `apt update` for that reason, since
+nothing else in the play runs one after `proxmox-ve` is installed.
+
 The PVE major in that table is asserted, not decorative.
 `install.yml` compares it against what `pvesh get /version` reports at
 the end. Without that, a matrix entry whose suite had moved -- or one
@@ -679,14 +693,32 @@ node and never touches the guest: the resolver under test is dnsmasq
 bound to the guest bridge, so a query from the node to that address
 goes through exactly the instance a guest would use, while logging into
 cirros would additionally test the guest's DHCP client, which is not
-what is in doubt. It resolves the node's own FQDN, because that is a
-name the fabric serves -- so it needs no internet egress, which matters
-with NAT off and keeps the lane off somebody else's outage -- and
-because it is the name that matters: a console client inside a guest is
-handed exactly that name in its ticket's `proxy` URL. The forwarders
-are read as well as queried, because DNS caching is what makes #3300
-intermittent and a check that only timed one query would pass on the
-second run of the day.
+what is in doubt.
+
+**It takes two names, and the second one is the one that proves
+anything.** The first is the node's own FQDN, which is the name that
+matters to a console client: one inside a guest is handed exactly that
+name in its ticket's `proxy` URL. But dnsmasq reads `/etc/hosts`
+unless told not to, and `install.yml` writes the node's FQDN there
+pointing at the management address -- so that query is answered
+locally, with precisely the expected address, by a dnsmasq with *no
+forwarders at all*. A check of that name alone passes the first of the
+two states above. The second name is the node's own Shaken Fist
+instance name, which is not the PVE node name: the fabric's
+per-network dnsmasq serves it (the network is created `dns: true`) and
+`install.yml` removes the image's `127.0.1.1` line for it on the way
+past, so only a forwarder can answer it. No internet egress either
+way, which matters with NAT off and keeps the lane off somebody else's
+outage.
+
+The forwarders are read as well as queried, because DNS caching is
+what makes #3300 intermittent and a check that only timed one query
+would pass on the second run of the day. The read covers the whole
+chain rather than dnsmasq's own files: `network.yml` writes
+`no-resolv` and `server=127.0.0.53` by design, so dnsmasq's `server=`
+lines can never hold the black hole, while the failure the check is
+named for sits in `resolvectl dns` -- which is where dnsmasq's one
+forwarder sends everything.
 
 It needs `dig`, so `bind9-dnsutils` is installed inside the same gate;
 a default deployment does not pay for it. In CI the check is reached by

@@ -6,9 +6,6 @@
 # so the deployment stays an ordinary Ansible run against an ordinary host
 # instead of a blind wait on an installer.
 
-# PVE records the node name in /etc/pve/nodes/<name>/ and hangs every VM, the
-# certificates and the storage config off it. Renaming a node afterwards is a
-# manual surgery, so pin the short name BEFORE pve-manager is installed.
 # Before anything is downloaded, and with the supported list in the message:
 # indexing proxmox_release_by_image on an unknown image raises an
 # undefined-key error naming the image, which sends a reader to
@@ -28,6 +25,9 @@
       {{ proxmox_base_image }} -> PVE {{ proxmox_pve_major }} on
       {{ proxmox_suite }}
 
+# PVE records the node name in /etc/pve/nodes/<name>/ and hangs every VM, the
+# certificates and the storage config off it. Renaming a node afterwards is a
+# manual surgery, so pin the short name BEFORE pve-manager is installed.
 - name: Set the short hostname PVE will know this node by
   ansible.builtin.hostname:
     name: "{{ inventory_hostname }}"

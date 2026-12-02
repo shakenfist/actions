@@ -86,8 +86,14 @@ echo "ci-check-mermaid-pin: ${tag} should be ${digest}"
 # none of them the pinned one. RepoDigests after a pull is core docker
 # and is the index digest, which is what a pull by digest resolves.
 #
-# The layers are already present from the digest pull the lint itself
-# does, so this costs a manifest fetch rather than a download.
+# This is the pull that pays for the download, not the free one. The
+# lane runs this step BEFORE the lint, so that a tag and digest naming
+# different images are reported as that rather than as a clean run of
+# whatever the digest resolved to -- which means that on a fresh runner
+# the layers arrive here, and the lint's pull by digest is the one that
+# finds them already present. The tag is mutable, so what arrives is
+# whatever the publisher last pushed; it is only ever inspected, never
+# run, and the lint runs the digest.
 docker pull -q "${tag}" > /dev/null
 
 resolved=$(docker image inspect "${tag}" \

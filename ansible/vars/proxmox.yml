@@ -65,9 +65,11 @@ proxmox_pve_major: "{{ proxmox_release.pve_major }}"
 
 # pve-no-subscription, never pve-enterprise. The enterprise repo requires a
 # subscription key and returns 401 without one, which does not merely skip that
-# repo -- it fails the whole "apt update" and every subsequent install. The
-# proxmox-ve package ships enterprise .sources files for both PVE and Ceph, so
-# the play disables those after install rather than leaving apt broken.
+# repo -- it fails the whole "apt update" and every subsequent install.
+# proxmox-ve pulls in pve-manager, which ships an enterprise repository
+# definition of its own -- deb822 on PVE 9, one-line on PVE 8 -- so the play
+# disables whatever format it finds after install rather than leaving apt
+# broken. See tasks/proxmox/disable-enterprise-repos.yml.
 proxmox_repo_component: pve-no-subscription
 proxmox_repo_uri: "http://download.proxmox.com/debian/pve"
 
