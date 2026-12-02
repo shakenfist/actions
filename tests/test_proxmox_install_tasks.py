@@ -27,6 +27,10 @@ size ratchet, and a task-file-shape test is not a guard test. Its
 ReleaseTableTest and GuestDhcpTest stay where they are for the reason
 their own docstrings give -- they are about the release table and the
 flag that reaches these checks, and their readers live there.
+
+BaseImageScopeTest is here by the same division: it is about where the
+playbook defines proxmox_base_image and where it asserts over it,
+which is playbook shape rather than a script refusing an argument.
 """
 
 import os
@@ -40,6 +44,11 @@ from tests.helpers import REPO_ROOT
 
 PLAYBOOK = os.path.join(REPO_ROOT, 'ansible', 'proxmox-single-node.yml')
 TASKS = os.path.join(REPO_ROOT, 'ansible', 'tasks', 'proxmox')
+
+
+def plays():
+    with open(PLAYBOOK) as f:
+        return yaml.safe_load(f)
 
 
 class EnterpriseRepoTest(unittest.TestCase):
@@ -286,6 +295,83 @@ class GuestResolverForwardingTest(unittest.TestCase):
                                 'so an absent line kills the task before its '
                                 'assertion' % (task['name'], stripped))
 
+    def conditions(self):
+        """Every assert condition in the file, whitespace normalised."""
+        found = []
+        for task in self.tasks:
+            block = task.get('ansible.builtin.assert')
+            if block:
+                found.extend(' '.join(str(c).split()) for c in block['that'])
+        self.assertTrue(found, 'no assertions found in %s' % self.CHECK)
+        return found
+
+    def test_no_assertion_matches_an_address_as_a_substring(self):
+        """An address in a string is not the address being answered.
+
+        `proxmox_mgmt_address in _pve_guest_dig.stdout` is satisfied by
+        10.0.2.20 when the expected answer is 10.0.2.2 -- a stale fabric
+        record on a reused network is exactly that -- and by the address
+        appearing anywhere else in dig's output. The assertions here are
+        otherwise impossible to pass accidentally, which is the point of
+        them, so the comparison has to be against the parsed rdata: the
+        last field of each answer line.
+        """
+        for condition in self.conditions():
+            for var in ('proxmox_mgmt_address', 'proxmox_vm_gateway'):
+                if not condition.startswith('%s in' % var):
+                    continue
+                with self.subTest(condition=condition):
+                    self.assertNotRegex(
+                        condition, r'in \S*\.stdout\b',
+                        'this tests %s against the whole output, so a '
+                        'wrong answer sharing its prefix passes' % var)
+                    self.assertIn(
+                        "map('last')", condition,
+                        'this does not compare the parsed rdata, so what '
+                        'it matches is not necessarily the answer')
+
+    def test_no_assertion_indexes_a_split_by_position(self):
+        """Total expressions, not expressions assert's order makes safe.
+
+        `stdout.split(',')[1]` raises when grep found nothing, because
+        an empty string splits to a one-element list. It is safe only
+        while a length check sits above it in the same `that` list and
+        assert stops at the first false condition -- so a reordering, or
+        a condition added above it, turns "the line is absent", which
+        this file exists to report, into a Jinja index error. A slice is
+        total and says the same thing.
+
+        Verified against ansible-core 2.19.11: the slice form here
+        yields [] for empty output and ['10.10.0.1'] for a real
+        dhcp-option line, and the rdata form yields the answer
+        addresses.
+        """
+        for condition in self.conditions():
+            with self.subTest(condition=condition):
+                self.assertNotRegex(
+                    condition, r'split\([^)]*\)\[\d+\]',
+                    'this indexes a split by position, which raises on '
+                    'the absent-line case the assertion is meant to '
+                    'report; slice instead')
+
+    def test_the_advertised_resolver_is_the_only_one_advertised(self):
+        """A second resolver on the line is the leak, not a detail.
+
+        dhcp-option=option:dns-server takes a list, so a line naming
+        the bridge and then 192.168.122.1 hands the guest the libvirt
+        black hole as its second resolver. Comparing every field after
+        the option name against a one-element list refuses that; any
+        form that looks at one field cannot.
+        """
+        advertised = [c for c in self.conditions()
+                      if '_pve_guest_dns_option' in c and 'length' not in c]
+        self.assertEqual(
+            len(advertised), 1,
+            'expected exactly one condition over the advertised resolver')
+        self.assertIn('== [proxmox_vm_gateway]', advertised[0],
+                      'the advertised resolver is not held to being the '
+                      'guest bridge and nothing else')
+
     def test_the_playbook_carries_the_fabric_name_into_the_install_play(self):
         """The instance name is only known in the play that creates it.
 
@@ -300,6 +386,172 @@ class GuestResolverForwardingTest(unittest.TestCase):
         self.assertEqual(len(adding), 1)
         self.assertEqual(adding[0]['proxmox_fabric_name'],
                          '{{ proxmox_instance.meta.name }}')
+
+
+class BaseImageScopeTest(unittest.TestCase):
+    """proxmox_base_image has to be defined in every play that reads it.
+
+    The image is chosen in play 1, against localhost, which creates the
+    instance from it; the release table is indexed in play 3, against
+    the node. A play var does not cross that boundary, so the default
+    cannot live in a play: it did, and a direct `ansible-playbook` run
+    -- the invocation the playbook's own header documents -- booked an
+    instance and then died in play 3 with "'proxmox_base_image' is
+    undefined", which is the opaque error the table-membership assert
+    was written to replace. CI never saw it because
+    tools/proxmox-deploy.sh always passes the extra-var.
+
+    So the default lives in vars/proxmox.yml, which both plays load, and
+    what is held here is that every play that reads the variable can see
+    a definition of it -- by its own vars or by a file it loads -- and
+    that there is only one such definition to keep in step.
+    """
+
+    PLAYBOOK_DIR = os.path.dirname(PLAYBOOK)
+    VARIABLE = 'proxmox_base_image'
+
+    def play_text(self, play):
+        """The play's own tasks, plus the task files it pulls in.
+
+        One level deep: a variable read in a file included from an
+        included file is read in this play just the same, but nothing
+        here nests that far and a full walk would be a worse test than
+        a plain one.
+        """
+        chunks = [yaml.safe_dump(play.get('tasks') or [])]
+        for key in ('ansible.builtin.import_tasks',
+                    'ansible.builtin.include_tasks'):
+            for task in play.get('tasks') or []:
+                included = task.get(key)
+                if not isinstance(included, str):
+                    continue
+                path = os.path.join(self.PLAYBOOK_DIR, included)
+                if os.path.exists(path):
+                    with open(path) as f:
+                        chunks.append(f.read())
+        return '\n'.join(chunks)
+
+    def definitions(self, play):
+        """Where this play can see the variable defined."""
+        where = []
+        if self.VARIABLE in (play.get('vars') or {}):
+            where.append('%s: play vars' % play['name'])
+        for name in play.get('vars_files') or []:
+            path = os.path.join(self.PLAYBOOK_DIR, name)
+            with open(path) as f:
+                if self.VARIABLE in (yaml.safe_load(f) or {}):
+                    where.append(name)
+        return where
+
+    def test_every_play_that_reads_the_base_image_can_see_a_definition(self):
+        read_by = [p for p in plays() if self.VARIABLE in self.play_text(p)]
+        self.assertTrue(read_by, 'nothing reads %s' % self.VARIABLE)
+        for play in read_by:
+            with self.subTest(play=play['name']):
+                self.assertTrue(
+                    self.definitions(play),
+                    '%r reads %s and defines it nowhere it can see, so a '
+                    'run without the extra-var fails there' % (
+                        play['name'], self.VARIABLE))
+
+    def test_the_base_image_default_is_defined_once(self):
+        """Two defaults are two things to forget, in different plays.
+
+        A play var and a vars-file entry can disagree without any run
+        failing: the play with its own copy creates the instance from
+        one image while the play reading the table derives the suite,
+        the keyring and the asserted PVE major from the other.
+        """
+        everywhere = [w for p in plays() for w in self.definitions(p)]
+        self.assertEqual(
+            sorted(set(everywhere)), ['vars/proxmox.yml'],
+            '%s is defined in %s; it belongs in vars/proxmox.yml alone, '
+            'which every play that reads it loads' % (
+                self.VARIABLE, ', '.join(sorted(set(everywhere)))))
+
+    # Everything vars/proxmox.yml derives by indexing the release table on
+    # the base image. Resolving any of them for an image the table does not
+    # name is the undefined-key error the assert exists to replace.
+    DERIVED = re.compile(
+        r'proxmox_(?:release|suite|pve_major|keyring_url|keyring_checksum)'
+        r'\b(?!_)')
+
+    def membership_asserts(self):
+        """Both copies of the base-image assert, playbook and task file."""
+        tasks = [t for p in plays() for t in (p.get('tasks') or [])]
+        with open(os.path.join(TASKS, 'install.yml')) as f:
+            tasks.extend(yaml.safe_load(f))
+        found = [t['ansible.builtin.assert'] for t in tasks
+                 if 'ansible.builtin.assert' in t
+                 and 'proxmox_release_by_image' in str(
+                     t['ansible.builtin.assert']['that'])]
+        self.assertEqual(
+            len(found), 2,
+            'expected the base-image assert in the provisioning play and in '
+            'install.yml; found %d' % len(found))
+        return found
+
+    def test_the_refusal_message_survives_the_image_it_describes(self):
+        """A fail_msg that cannot be templated is not a message.
+
+        assert finalizes every argument before it evaluates a condition, so
+        an unsupported image resolves success_msg as well -- and a
+        success_msg naming the derived suite or PVE major indexes the
+        release table on exactly the image that is not in it. Without a
+        default the task dies on "object of type 'dict' has no attribute
+        'debian:11'", which is the error the fail_msg was written to
+        replace, so the whole assert reports nothing it was meant to.
+
+        Checked against ansible-core 2.19.11: undefended, `debian:11` gets
+        the attribute error; defaulted, it gets the fail_msg naming the
+        supported images, and a supported image still gets the full
+        "debian:13 -> PVE 9 on trixie".
+        """
+        for block in self.membership_asserts():
+            for key in ('fail_msg', 'success_msg'):
+                message = block.get(key, '')
+                for match in self.DERIVED.finditer(message):
+                    expression = message[match.start():]
+                    expression = expression.split('}}')[0]
+                    with self.subTest(key=key, variable=match.group(0)):
+                        self.assertIn(
+                            '| default(', expression,
+                            '%s templates %s, which is derived from the '
+                            'release table, with no default -- so this '
+                            'message cannot be produced for an image '
+                            'outside the table' % (key, match.group(0)))
+
+    def test_the_release_table_is_asserted_before_anything_is_booked(self):
+        """What the action's documentation claims, held to.
+
+        The action says an image outside the table is refused before
+        anything is booked. install.yml's copy of the assert is play 3,
+        after the network, the instance and a 600-second cloud-init
+        wait, so the claim is only true if play 1 asserts it too --
+        before the first sf_* module books anything on the fabric.
+        """
+        provisioning = plays()[0]
+        asserted = None
+        booked = None
+        for position, task in enumerate(provisioning['tasks']):
+            block = task.get('ansible.builtin.assert')
+            if (block and asserted is None
+                    and 'proxmox_release_by_image' in str(block['that'])):
+                asserted = position
+            if booked is None and any(
+                    k.startswith('shakenfist.shakenfist.sf_') for k in task):
+                booked = position
+        self.assertIsNotNone(
+            asserted,
+            'the provisioning play does not check the base image is in the '
+            'release table, so an unsupported image is refused only in the '
+            'install play, after an instance has been booked and booted')
+        self.assertIsNotNone(booked, 'the provisioning play books nothing')
+        self.assertLess(
+            asserted, booked,
+            'the base image is checked against the release table after the '
+            'first sf_* task, so a mistyped --base-image costs a network, '
+            'an instance and a cloud-init wait to report')
 
 
 if __name__ == '__main__':

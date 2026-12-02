@@ -107,7 +107,7 @@ if [ -z "${resolved}" ]; then
 fi
 if [ "$(printf '%s\n' "${resolved}" | wc -l)" -ne 1 ]; then
     echo "ci-check-mermaid-pin: ${tag} reports more than one digest:" >&2
-    printf '  %s\n' ${resolved} >&2
+    printf '%s\n' "${resolved}" | sed 's/^/  /' >&2
     exit 1
 fi
 

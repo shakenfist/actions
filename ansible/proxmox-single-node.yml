@@ -73,6 +73,15 @@
   # As every other provisioning playbook here: the sf_* modules run with the
   # runner's own ShakenFist credentials, reached the same way they do.
   connection: ssh
+  # For proxmox_base_image and the release table it indexes. The image is
+  # chosen here, in the play that creates the instance, and the table is read
+  # in play 3, against the node; a play var does not cross that boundary, so
+  # the default lives in the file both plays load rather than once per play.
+  # Loading it here is also what lets the table-membership assert below run
+  # before anything is booked, rather than in play 3 after the instance has
+  # booted. Nothing else in this play reads the file's other knobs.
+  vars_files:
+    - vars/proxmox.yml
   vars:
     sshkey: '/srv/github/id_ci.pub'
     ssh_private_key: '/srv/github/id_ci'
@@ -83,14 +92,6 @@
     # It is the node's fabric-internal address, and also the address the
     # runner's /etc/hosts maps the node's FQDN to.
     proxmox_node_address: "10.0.2.2"
-    # The default when no extra-var names one. Everything that follows from
-    # the image -- the Debian suite, the Proxmox archive keyring and the PVE
-    # major the pair installs -- is derived from it by
-    # proxmox_release_by_image in vars/proxmox.yml, and install.yml refuses
-    # an image that table does not name. tools/proxmox-deploy.sh passes the
-    # action's base_image input as an extra-var, which outranks this and,
-    # unlike a play var, is visible in the later play that reads the table.
-    proxmox_base_image: "debian:13"
     proxmox_node_cpu: 4
     proxmox_node_ram: 8192
     proxmox_node_root_disk: 40
@@ -145,6 +146,36 @@
           a host address inside proxmox_netblock "{{ proxmox_netblock }}"
           (a /24; .1 is the router). Pick an address from .2 to .254 of
           that block.
+
+    # Here rather than only in play 3, which is where the table is used: an
+    # unsupported image is otherwise refused after the network, the instance
+    # and a cloud-init wait, so a mistyped --base-image costs ten minutes and
+    # an instance to say so. tools/proxmox-deploy.sh holds the flag to the
+    # shape of an image label before ansible starts, but the list of images
+    # lives here and is deliberately not copied into the script. install.yml
+    # keeps the same assert, because it guards the task file wherever it is
+    # included, not just this playbook's path through it.
+    - name: Check the base image is one this play knows how to layer PVE onto
+      ansible.builtin.assert:
+        that:
+          - proxmox_base_image in proxmox_release_by_image
+        fail_msg: >-
+          This play does not know which Proxmox release goes with the base
+          image {{ proxmox_base_image }}. Supported:
+          {{ proxmox_release_by_image.keys() | list | join(', ') }}. A PVE
+          release is built on one Debian release and the two are not
+          interchangeable, so adding one means adding its suite, keyring and
+          PVE major to proxmox_release_by_image in vars/proxmox.yml, not just
+          naming the image.
+        # The defaults are what make the message above reachable. assert
+        # finalizes every argument before it evaluates a condition, so an
+        # unsupported image resolves success_msg too -- and both of these
+        # index the release table on it, so templating them raises the
+        # undefined-key error and the fail_msg that names the supported list
+        # never prints. That is the error this task exists to replace.
+        success_msg: >-
+          {{ proxmox_base_image }} -> PVE {{ proxmox_pve_major | default('?') }}
+          on {{ proxmox_suite | default('?') }}
 
     # Idempotent: a no-op in CI (the runner already lives in this
     # namespace) but the off-fabric path needs it created.

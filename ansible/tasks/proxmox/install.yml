@@ -10,6 +10,12 @@
 # indexing proxmox_release_by_image on an unknown image raises an
 # undefined-key error naming the image, which sends a reader to
 # vars/proxmox.yml rather than to the --base-image they passed.
+#
+# proxmox-single-node.yml makes the same assertion in its first play, so by
+# this playbook's path the image was already refused before the instance was
+# booked. This copy is for the task file itself: it is included by name, and
+# a caller that reached here another way gets the same message rather than
+# the undefined-key error.
 - name: Check the base image is one this play knows how to layer PVE onto
   ansible.builtin.assert:
     that:
@@ -21,9 +27,13 @@
       is built on one Debian release and the two are not interchangeable, so
       adding one means adding its suite, keyring and PVE major to
       proxmox_release_by_image in vars/proxmox.yml, not just naming the image.
+    # Defaulted for the reason proxmox-single-node.yml's copy gives: assert
+    # finalizes success_msg even on the failing path, and both of these index
+    # the release table on the image, so without the defaults the fail_msg
+    # above is unreachable for exactly the image it describes.
     success_msg: >-
-      {{ proxmox_base_image }} -> PVE {{ proxmox_pve_major }} on
-      {{ proxmox_suite }}
+      {{ proxmox_base_image }} -> PVE {{ proxmox_pve_major | default('?') }}
+      on {{ proxmox_suite | default('?') }}
 
 # PVE records the node name in /etc/pve/nodes/<name>/ and hangs every VM, the
 # certificates and the storage config off it. Renaming a node afterwards is a

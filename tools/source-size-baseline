@@ -10,4 +10,4 @@
 # pull request description why the file should grow rather than split.
 # Comments here are not preserved when the tool rewrites this file.
 
-1664 tests/test_workflow_references.py
+1721 tests/test_workflow_references.py

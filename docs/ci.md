@@ -526,6 +526,16 @@ bump is itself what runs the lane. It carries the same fork guard as
 `ci.yml`'s VM jobs, and it is advisory rather than required for the
 same reason `proxmox-substrate.yml` is.
 
+The guard is pinned for every pull-request-triggered VM lane in the
+repository, not just `ci.yml`'s, by
+`test_every_vm_lane_carries_the_fork_guard`: a self-hosted VM runner
+holds `/srv/github/id_ci`, so the lane the test does not walk is the
+one that matters. This lane also checks out with
+`persist-credentials: false`, which the other VM lanes do not need:
+its checkout is bind-mounted into a third-party container, and a
+read-only mount stops the image writing the tree rather than reading a
+token out of `.git/config`.
+
 The runner label is `[self-hosted, vm, debian-13-docker, s]`, not
 `static`: that pool is mixed and a job there cannot rely on having a
 docker daemon. This was the first job in this repository to ask for

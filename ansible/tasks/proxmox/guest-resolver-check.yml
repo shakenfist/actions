@@ -62,7 +62,14 @@
   ansible.builtin.assert:
     that:
       - _pve_guest_dns_option.stdout_lines | length == 1
-      - _pve_guest_dns_option.stdout.split(',')[1] | trim == proxmox_vm_gateway
+      # Every field after the option name, not just the second, and compared
+      # as a whole list: a line advertising the bridge and then a second
+      # resolver is exactly the leak this refuses, and indexing [1] would
+      # pass it. Total rather than relying on the length check above to run
+      # first -- an absent line splits to a one-element list, so [1] would
+      # raise a Jinja index error and report that instead of the absence.
+      - (_pve_guest_dns_option.stdout.split(',')[1:] | map('trim') | list)
+        == [proxmox_vm_gateway]
     fail_msg: >-
       The guests are being told to use
       {{ _pve_guest_dns_option.stdout_lines }} as their resolver, not the
@@ -113,7 +120,12 @@
     that:
       - _pve_guest_dig.rc == 0
       - _pve_guest_dig.stdout | trim | length > 0
-      - proxmox_mgmt_address in _pve_guest_dig.stdout
+      # The rdata of each answer line -- the last field of "<name> <ttl> IN
+      # A <address>" -- rather than a substring of the whole output. With a
+      # substring, a stale fabric record answering 10.0.2.20 satisfies a
+      # check for 10.0.2.2, and so does the address appearing in the name.
+      - proxmox_mgmt_address in
+        (_pve_guest_dig.stdout_lines | map('split') | map('last') | list)
     fail_msg: >-
       dnsmasq on {{ proxmox_vm_gateway }} did not resolve
       {{ inventory_hostname }}.{{ proxmox_domain }} to
@@ -158,7 +170,10 @@
     that:
       - _pve_guest_dig_forwarded.rc == 0
       - _pve_guest_dig_forwarded.stdout | trim | length > 0
-      - proxmox_mgmt_address in _pve_guest_dig_forwarded.stdout
+      # The parsed rdata, as above.
+      - proxmox_mgmt_address in
+        (_pve_guest_dig_forwarded.stdout_lines
+         | map('split') | map('last') | list)
     fail_msg: >-
       dnsmasq on {{ proxmox_vm_gateway }} did not resolve
       {{ proxmox_fabric_name }}.{{ proxmox_domain }} to

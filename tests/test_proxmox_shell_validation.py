@@ -876,11 +876,19 @@ def playbook_vars():
         return yaml.safe_load(f)[0]['vars']
 
 
+def proxmox_vars_path():
+    return os.path.join(os.path.dirname(PLAYBOOK), 'vars', 'proxmox.yml')
+
+
+def proxmox_vars():
+    """vars/proxmox.yml, the file every play that reads the table loads."""
+    with open(proxmox_vars_path()) as f:
+        return yaml.safe_load(f)
+
+
 def release_table():
     """proxmox_release_by_image, the one list of supported base images."""
-    with open(os.path.join(os.path.dirname(PLAYBOOK),
-                           'vars', 'proxmox.yml')) as f:
-        return yaml.safe_load(f)['proxmox_release_by_image']
+    return proxmox_vars()['proxmox_release_by_image']
 
 
 class DeployNodeAddressTest(ShellHarness):
@@ -1001,7 +1009,7 @@ class DeployBaseImageTest(ShellHarness):
             "the action's base_image default is not an image "
             'vars/proxmox.yml knows a Proxmox release for, so the deploy '
             'refuses its own default')
-        self.assertEqual(default, playbook_vars()['proxmox_base_image'],
+        self.assertEqual(default, proxmox_vars()['proxmox_base_image'],
                          'the action default and the playbook default '
                          'disagree about the base image')
 

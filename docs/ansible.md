@@ -641,12 +641,36 @@ added with the major copied from its neighbour -- would deploy the
 release that was already covered and go green, which is the whole
 value of having two entries gone.
 
-`proxmox_base_image` has to arrive as an extra-var, not a play var.
-The image is chosen in the first play, against localhost, and the
-table is read in the third, against the node, and a play var does not
-cross that boundary. `tools/proxmox-deploy.sh` passes the action's
-`base_image` input that way; the play var of the same name is only the
-default for a direct `ansible-playbook` run.
+`proxmox_base_image` cannot be a play var. The image is chosen in the
+first play, against localhost, and the table is read in the third,
+against the node, and a play var does not cross that boundary -- so a
+default set in play 1 leaves play 3 with the variable undefined, which
+is how `vars/proxmox.yml` came to claim the value had to arrive as an
+extra-var. It does not: the default lives in `vars/proxmox.yml`, which
+both plays load, and so is one definition both can see.
+`tools/proxmox-deploy.sh` passes the action's `base_image` input as an
+extra-var, which outranks it, so the deploy path still chooses the
+image and a direct `ansible-playbook` run gets the default.
+
+Play 1 loading that file is also what makes the action's "refused
+before anything is booked" true of the table and not only of the
+script's shape check: the membership assert runs alongside the
+node-address assert, before the network and the instance, rather than
+ten minutes later in play 3. `install.yml` keeps its own copy of the
+assert, because that file is included by name and the guard belongs to
+it as well as to this playbook.
+
+Both copies of that assert default the derived values in their
+`success_msg`, and the defaults are load bearing. `assert` finalizes
+every argument before it evaluates a condition, so the failing path
+templates `success_msg` too -- and a `success_msg` naming the suite or
+the PVE major indexes the release table on exactly the image that is
+not in it. Undefended, the task dies with `object of type 'dict' has
+no attribute 'debian:11'` and the `fail_msg` listing the supported
+images never prints, which is the error the assert was added to
+replace. The same applies to any other message templated from a
+table-derived variable, and
+`test_the_refusal_message_survives_the_image_it_describes` holds it.
 
 **The guest bridge has no ports.** `vmbr0`, the bridge the smoke
 guest's NIC attaches to, is not bridged over the node's management

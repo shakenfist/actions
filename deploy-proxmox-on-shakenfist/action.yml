@@ -36,9 +36,9 @@ inputs:
       and the two are not interchangeable, so this is not a free choice --
       the suite, the archive keyring and the expected PVE major all follow
       from it, in proxmox_release_by_image in ansible/vars/proxmox.yml, and
-      an image that is not in that table is refused before anything is
-      booked. The deploy asserts the node really came up on the PVE major
-      the table names.
+      an image that is not in that table is refused by the playbook's first
+      play, before the network or the instance is booked. The deploy asserts
+      the node really came up on the PVE major the table names.
     required: false
     default: 'debian:13'
   enable_guest_dhcp:

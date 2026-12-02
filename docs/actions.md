@@ -556,7 +556,7 @@ more keeps its plain size, as `proxmox-substrate.yml` does with `m`. See
 | Name | Required | Default | Description |
 |------|----------|---------|-------------|
 | `base_user` | No | `debian` | The user the Debian base image logs in as |
-| `base_image` | No | `debian:13` | The Shaken Fist image label for the node's base image, which decides the Proxmox release: `debian:13` gives PVE 9 on trixie, `debian:12` gives PVE 8 on bookworm. Not a free choice -- the suite, the archive keyring and the expected PVE major all follow from it, and an image outside that table is refused before anything is booked. See *Which Proxmox* in [ansible.md](ansible.md#proxmox-node) |
+| `base_image` | No | `debian:13` | The Shaken Fist image label for the node's base image, which decides the Proxmox release: `debian:13` gives PVE 9 on trixie, `debian:12` gives PVE 8 on bookworm. Not a free choice -- the suite, the archive keyring and the expected PVE major all follow from it, and an image outside that table is refused by the playbook's first play, before the network or the instance is booked. See *Which Proxmox* in [ansible.md](ansible.md#proxmox-node) |
 | `node_address` | No | `10.0.2.2` | The node's address on the `proxmox` network the playbook creates (`10.0.2.0/24`); must be a host address in that block other than the router at `.1`, and is refused before anything is booked otherwise |
 | `enable_guest_dhcp` | No | `'false'` | Exactly `'true'` or `'false'`. Whether to install a dnsmasq bound to the guest bridge, so a guest gets an address and a resolver. Off by default because a SPICE console is served by qemu on the host and needs neither. On, it also runs the guest resolver check, which refuses a dnsmasq with no forwarders and refuses the leaked libvirt resolver of shakenfist/shakenfist#3300 on the guest's path. NAT is a separate switch and is not needed for guest DNS. See *Guest DNS* in [ansible.md](ansible.md#proxmox-node) |
 | `smoke_vmid` | No | `100` | The VM id of the SPICE smoke guest. PVE requires 100 or more |
@@ -588,6 +588,14 @@ single-use. The same goes for the node itself: the Proxmox instance and
 its `proxmox` network live in the runner's own Shaken Fist namespace,
 which the CI provisioner deletes, with everything in it, when the runner
 finishes. A consumer needs no cleanup step of its own.
+
+**`tools/proxmox-deploy.sh` requires `--base-image`.** The default
+belongs to the action, which documents it; the script refuses to run
+without the flag rather than quietly deploying PVE 9 for a caller who
+meant to name a release and mistyped. That is a breaking change for
+anything outside this repository calling the script directly, and it is
+deliberate -- the alternative is a silent default on the one input that
+decides which Proxmox release a node gets.
 
 **Mint immediately before connecting.** A Proxmox console ticket is
 good for about 30 seconds from the mint, so a consumer should call
@@ -928,6 +936,15 @@ by name in a step of its own, which is what this repository's
 the file changes, so the path stays in the filter. Excluding it from
 the walk and from the filter would be the shape the rule is about,
 one step along: nothing would lint it at all.
+
+That divergence does not fail the fleet's own audit of this: the
+`mermaid-lint-ci` criterion in shakenfist/development checks that a
+repository with diagrams calls the shared action at `@main` and runs
+no local copy of the checker beside it, and nothing there reads
+`tools/mermaid-lint-exclude`. The rule above is a convention this
+documentation holds, and in this repository a test holds it
+(`test_the_broken_fixture_is_excluded_from_the_walk_but_not_the_lane`),
+rather than a mechanical check an adopter can fail.
 
 The logic is `tools/mermaid-lint.sh`, resolved through
 `github.action_path`, so it comes from the same ref as the

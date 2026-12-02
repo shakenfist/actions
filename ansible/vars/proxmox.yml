@@ -14,10 +14,13 @@
 # this file had when it supported one image, and the comment claiming the
 # suite was derived was already aspirational.
 #
-# proxmox_base_image is an extra-var, set by tools/proxmox-deploy.sh from the
-# action's base_image input. It has to be an extra-var rather than a play var:
-# the image is chosen in the first play, against localhost, and read here in
-# the third, against the node, and a play var does not cross that boundary.
+# proxmox_base_image lives here, and only here. It is read in two plays -- the
+# first, against localhost, which creates the instance from it, and the third,
+# against the node, which indexes the table below -- and a play var does not
+# cross that boundary, so a default set in one play is undefined in the other.
+# Both plays load this file instead, which is a definition both can see. The
+# deploy path still overrides it: tools/proxmox-deploy.sh passes the action's
+# base_image input as an extra-var, and extra-vars outrank a vars_files entry.
 #
 # Each entry names the Debian suite, the keyring Proxmox publishes for it, and
 # the PVE major that pair installs. The major is asserted against what the
@@ -33,6 +36,7 @@
 # is pinned is what the publisher said, and get_url verifies it on download:
 # a mirror serving something else fails at the download rather than at
 # signature-check time.
+proxmox_base_image: "debian:13"
 proxmox_release_by_image:
   # https://pve.proxmox.com/wiki/Install_Proxmox_VE_on_Debian_13_Trixie
   "debian:13":

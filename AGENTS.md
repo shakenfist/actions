@@ -155,6 +155,15 @@ entry through `to_nice_json` is the same leak.
 whose arguments reach the log (`debug`, `fail`, `assert`, `shell`,
 `command`, `raw` and `set_stats`).
 
+**`assert` templates its `success_msg` even when it fails.** Every
+argument is finalized before a condition is evaluated, so a
+`success_msg` built from a variable the assertion is about -- a lookup
+whose key the condition is checking for -- raises an undefined error on
+the failing path and the `fail_msg` never prints. Default such a
+reference, or leave it out of the message. See *Which Proxmox* in
+[docs/ansible.md](docs/ansible.md#proxmox-node) for the case that cost
+this.
+
 **Some `tools/` scripts only ever run on a remote cluster node,** copied
 there and executed over ssh by `tools/run_remote`. They cannot be
 exercised locally or in CI, so changes to them are effectively untested

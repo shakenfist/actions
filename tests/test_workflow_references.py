@@ -1204,23 +1204,49 @@ class LaneConditionTest(unittest.TestCase):
         self.assertTrue(found, 'no job depends on check_paths')
 
     def test_every_vm_lane_carries_the_fork_guard(self):
-        # These runners hold /srv/github/id_ci, the key that reaches
-        # every node in the CI mesh, and each lane executes the branch's
-        # own code. The guard is per job, so a new lane added without it
-        # is the whole estate.
-        found = False
-        for name, job in self.ci['jobs'].items():
-            runs_on = job.get('runs-on')
-            if not isinstance(runs_on, list) or 'vm' not in runs_on:
+        """Every workflow's VM lanes, not only ci.yml's.
+
+        These runners hold /srv/github/id_ci, the key that reaches every
+        node in the CI mesh, and each lane executes the branch's own
+        code. The guard is per job, so a new lane added without it is
+        the whole estate -- and a new lane is exactly what this walked
+        past while it read ci.yml alone: mermaid-lint.yml and
+        proxmox-substrate.yml both carry the guard and neither was
+        covered.
+
+        Only lanes a pull request can trigger need it. A lane on push,
+        schedule or workflow_dispatch runs on a ref somebody with write
+        access produced, so github.event.pull_request is null there and
+        the guard would make the lane unconditionally false.
+        """
+        found = []
+        for name, text in workflows():
+            parsed = yaml.safe_load(text)
+            # 'on' is parsed as the boolean True by YAML 1.1.
+            triggers = parsed.get(True) or parsed.get('on') or {}
+            if isinstance(triggers, str):
+                triggers = {triggers: None}
+            if not ({'pull_request', 'pull_request_target'}
+                    & set(triggers)):
                 continue
-            found = True
-            with self.subTest(job=name):
-                self.assertIn(
-                    'github.event.pull_request.head.repo.full_name == '
-                    'github.repository', job.get('if', ''),
-                    '%s runs branch code on a self-hosted VM runner '
-                    'without the fork guard' % name)
+            for job_name, job in (parsed.get('jobs') or {}).items():
+                runs_on = job.get('runs-on')
+                if not isinstance(runs_on, list) or 'vm' not in runs_on:
+                    continue
+                found.append('%s:%s' % (name, job_name))
+                with self.subTest(workflow=name, job=job_name):
+                    self.assertIn(
+                        'github.event.pull_request.head.repo.full_name == '
+                        'github.repository', job.get('if', ''),
+                        '%s in %s runs branch code on a self-hosted VM '
+                        'runner without the fork guard' % (job_name, name))
         self.assertTrue(found, 'no self-hosted VM lanes found')
+        # The walk has to reach more than the file it used to read, or
+        # the generalisation is only a rewrite of the same test.
+        self.assertTrue(
+            [f for f in found if not f.startswith('ci.yml:')],
+            'the walk found VM lanes in ci.yml alone, so a lane in '
+            'another workflow would again be unguarded and unreported')
 
     def test_the_secret_scanner_does_not_consume_the_path_filter(self):
         # The rule this whole design rests on, stated in ci.yml's
@@ -1646,6 +1672,37 @@ class MermaidLintScopeTest(LaneWalk, unittest.TestCase):
                       '%s is linted by the tree walk, so the lane cannot '
                       'be green' % fixture)
         self.assertNotIn('!' + fixture, self.filter_paths())
+
+    def test_the_checkout_hands_no_token_to_the_container(self):
+        """The one VM lane that mounts its checkout into an image.
+
+        test_every_vm_lane_carries_the_fork_guard covers the guard on
+        every lane; this is the part that is particular to this one. The
+        checkout is bind-mounted into a third-party container, so a
+        persisted GITHUB_TOKEN in .git/config is readable by anything in
+        the image. The mount is read-only, which stops the container
+        writing the tree, not reading a credential out of it.
+
+        Pinned here rather than generalised to every VM lane: the others
+        hand their checkout to nothing, and asserting it of them would
+        be asserting a property their steps do not need and changing
+        their checkouts to satisfy it.
+        """
+        with open(os.path.join(WORKFLOW_DIR, 'mermaid-lint.yml')) as f:
+            job = yaml.safe_load(f)['jobs']['mermaid-lint']
+        self.assertEqual(job.get('permissions'), {'contents': 'read'},
+                         'the lane calls no API and keeps no token, so '
+                         'reading the repository is all it should be given')
+        checkouts = [s for s in job['steps']
+                     if 'actions/checkout' in str(s.get('uses', ''))]
+        self.assertTrue(checkouts, 'the lane checks nothing out')
+        for step in checkouts:
+            with self.subTest(step=step.get('uses')):
+                self.assertIs(
+                    (step.get('with') or {}).get('persist-credentials'),
+                    False,
+                    'this checkout keeps its credentials and is mounted '
+                    'into a third-party container')
 
 
 class WorkflowPermissionsTest(unittest.TestCase):
