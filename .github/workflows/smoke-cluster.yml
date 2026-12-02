@@ -4,7 +4,9 @@
 # shakenfist.shakenfist ansible collection (examples/_shared/site.yml) instead
 # of getsf, runs the smoke functional test suite, and gathers logs. Callers
 # (this repository's own canary.yml, by relative path; shakenfist's
-# functional-tests.yml and scheduled-tests.yml; client-python's
+# functional-lanes.yml, which its functional-tests.yml and
+# scheduled-tests.yml both call, and functional-tests.yml again directly
+# for its single-node pull-request lane; client-python's
 # functional-tests.yml) invoke it with a few-line `uses:`.
 #
 #   jobs:
@@ -57,6 +59,13 @@ on:
         # Selects which ansible/ci-topology-<topology>.yml provisions the
         # under-cloud VMs: localhost (single-node smoke), slim-primary or
         # slim-tier (multi-node). tier still selects the test-suite depth.
+        #
+        # Also the fallback discriminator in this job's "bind-" runner
+        # label, for a caller that passes no concurrency_key, so the same
+        # LOWER CASE letters, digits and dashes rule applies here --
+        # see that input below for what a bad value costs. A topology
+        # outside that charset used to fail on a missing playbook; it
+        # would now never reach the step that reads one.
         type: string
         default: localhost
       base_image:
@@ -112,9 +121,21 @@ on:
         # workflow several times on the same ref (e.g. a matrix of topologies).
         # Without it every matrix entry shares component+tier+ref and they
         # cancel each other. Callers pass a per-entry slug (their job_name).
-        # The slug is also embedded in the bundle artifact name, which
-        # forbids characters like / \ : " -- keep it to alphanumerics and
-        # dashes.
+        #
+        # Keep it to LOWER CASE letters, digits and dashes. The slug is
+        # embedded in two places with different rules, and the stricter
+        # one wins. The bundle artifact name forbids characters like
+        # / \ : " ; this job's "bind-" runner label must match
+        # ^bind-[0-9]+-[0-9]+-[a-z0-9-]+$, which the conductor applies
+        # before it starts anything. A key with an upper-case letter is
+        # therefore a worse failure than a key with a slash: the label
+        # is a malformed binding, the conductor logs it and starts no
+        # runner, and the job waits for GitHub's 24 hour queue
+        # cancellation rather than failing a step. The "Validate inputs"
+        # step cannot catch it -- that step runs on the runner, which by
+        # then will never exist -- so the constraint is documented here,
+        # mirrored in docs/consuming.md, and nothing downstream of a bad
+        # key can report it.
         type: string
         default: ''
       deploy_profile:
@@ -162,24 +183,48 @@ jobs:
     # the slim-primary jobs peak at 2678-2714 MB while slim-tier sits at
     # 2618 MB, below even some single-node runs. The ceiling among the
     # jobs routed through here is 2714 MB (Ansible modules); node
-    # lifecycle peaks slightly higher at 2719 MB but names its own
-    # runner, so it is sized in shakenfist's functional-tests.yml.
+    # lifecycle peaks slightly higher at 2719 MB but binds its own
+    # runner, so it is sized in shakenfist's functional-lanes.yml.
     #
-    # The size token is s-cloud or s-cluster rather than s. Both have s's
-    # footprint, so everything above still holds: the runner is still an
-    # orchestrator at ~2.72 GB. What the token changes is the conductor's
-    # pending pool. A runner is claimed for the per-dimension maximum of
-    # every job pending in its (label, size) combination, so a job that
-    # builds a nested cloud sharing a combination with lint jobs sets every
-    # lint runner's capacity claim. s-cloud is a cloud on one node (the
-    # localhost topology) and s-cluster is a multi-node cluster (slim-tier,
-    # slim-primary); an unknown future topology lands on s-cluster, which
-    # over-claims rather than refuses. See "Runner sizes for jobs that
-    # build a cloud" in docs/consuming.md, and shakenfist/private-ci
-    # docs/capacity-claims.md, "Cloud-building jobs".
+    # bound-s IS that s footprint, in bound form, so every word above
+    # still applies unchanged: the runner is the same two vCPU and
+    # 4096 MB machine it was under s-cloud. What binding changes is the
+    # capacity claim, not the footprint. A pooled runner is claimed for
+    # the per-dimension maximum of every job pending in its combination,
+    # so a cloud-building job set the claim of every job sharing its
+    # image and size; the s-cloud and s-cluster tokens narrowed that
+    # pool but did not remove it. A bound runner is started for this job
+    # alone and claimed at this job's own observed peak, which is why
+    # those tokens, the topology expression that chose between them, and
+    # the vm-runner-size audit-ok marker that excused that expression
+    # are all gone.
     #
-    # audit-ok: vm-runner-size -- the size is derived from the topology input
-    runs-on: [self-hosted, vm, debian-13, "${{ inputs.topology == 'localhost' && 's-cloud' || 's-cluster' }}"]
+    # The labels are prefixed "bound-" so that no unbound job's labels
+    # can be a subset of the runner's -- an unbound [self-hosted,
+    # debian-13, s] job could otherwise take it -- and a bound job
+    # therefore names no plain image, no plain size and no "vm" label.
+    #
+    # The "bind-" token identifies the call, and run_id and run_attempt
+    # alone do not: this workflow is reusable, so both are its CALLER's,
+    # and shakenfist's functional-lanes.yml builds slim-primary in four
+    # of its six lanes. So the token keys on concurrency_key, which such
+    # callers already pass to tell their calls apart on one ref, and
+    # falls back to the topology only for a caller that makes one call.
+    # Two jobs sharing a token are not stalled: the conductor treats
+    # them as one combination of two jobs and claims each at the larger,
+    # so a collision degrades to a pool of two calls of this same
+    # workflow -- still a far tighter claim than the s-cloud pool this
+    # replaces, and still worth avoiding. The key must be lower case,
+    # for the reason given on the input above.
+    #
+    # A run cancelled before it claims its runner leaves one no job will
+    # ask for again; the conductor's idle reap collects it, which is its
+    # responsibility and not this workflow's. See shakenfist/private-ci
+    # docs/capacity-claims.md, "Binding a job to its runner", for the
+    # form, the collision rule and the reap. The invariants of the
+    # runs-on below are pinned by tests/test_smoke_cluster_runner.py,
+    # because actionlint cannot read a label built by an expression.
+    runs-on: [self-hosted, bound-debian-13, bound-s, "bind-${{ github.run_id }}-${{ github.run_attempt }}-smoke-cluster-${{ inputs.concurrency_key || inputs.topology }}"]
     # NOTE: inside a reusable workflow `github.workflow` resolves to the
     # CALLER's workflow name, so it cannot disambiguate this job from the
     # caller's own jobs. Use a literal prefix plus the component so this never

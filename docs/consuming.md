@@ -84,6 +84,18 @@ concurrency:
 Replace `<job>` with the job's own id. Two jobs that kept the literal
 placeholder would share a group and cancel each other.
 
+A caller that invokes `smoke-cluster.yml` more than once on the same
+ref -- a matrix of topologies, say -- passes a per-entry
+`concurrency_key`, or the entries share a group and cancel each other.
+**Keep that key to lower case letters, digits and dashes.** It is
+embedded in the log bundle's artifact name, which forbids characters
+like `/ \ : "`, and in the runner label the workflow binds its runner
+with, which must match `^bind-[0-9]+-[0-9]+-[a-z0-9-]+$`. The label is
+the stricter of the two, and its failure is the quieter: an upper-case
+letter makes the binding malformed, no runner is ever started for the
+job, and it waits for GitHub's 24 hour queue cancellation instead of
+failing a step with a message.
+
 The
 [merge-group-cancellation audit](https://github.com/shakenfist/development/blob/main/docs/audits/merge-group-cancellation.md)
 explains the rest of the pattern.
@@ -120,9 +132,9 @@ jobs:
 The size element of that `runs-on` is not optional. The conductor takes
 the runner size from the labels, and a `vm` runs-on which names none
 falls back to the first entry in its size table -- `xs`, one vCPU and
-2048 MB -- which is too small to drive the deploy. Mode 1 consumers
-inherit the size from the reusable workflow, but in Mode 2 the job is
-yours and so is the size.
+2048 MB -- which is too small to drive the deploy. In Mode 1 the runner
+is the reusable workflow's own, so the size is not yours to choose; in
+Mode 2 the job is yours and so is the size.
 
 ### Runner sizes for jobs that build a cloud
 
@@ -138,11 +150,22 @@ those jobs the runner picks up. A cloud-building job waiting under plain
 `s` therefore makes every lint runner on `s` reserve a whole cluster's
 capacity, and the cluster jobs wait behind lint runners for capacity
 they never use. Use the token in place of `s`, never alongside it, and
-write it in lower case. `smoke-cluster.yml` picks the token from its
-`topology` input, so Mode 1 consumers get it automatically. The tokens
-exist only at `s`'s footprint: a cloud-building job whose runner needs
-more than `s`, such as `proxmox-substrate.yml` on `m`, keeps its plain
-size.
+write it in lower case.
+
+`smoke-cluster.yml` itself no longer names one of these tokens. It
+binds a runner to each call instead: the job asks for a label unique to
+that call, so the conductor starts a runner for it alone and reserves
+capacity at that job's own measured demand rather than at the largest
+demand in a shared pool. Its runner is still an `s` footprint, written
+`bound-s`; what binding changes is the claim, not the machine. Mode 1
+consumers need do nothing. The tokens above remain for a consumer's own
+cloud-building jobs, which still pool. Binding one of those is
+documented in shakenfist/private-ci `docs/capacity-claims.md`,
+"Binding a job to its runner".
+
+The tokens exist only at `s`'s footprint: a cloud-building job whose
+runner needs more than `s`, such as `proxmox-substrate.yml` on `m`,
+keeps its plain size.
 
 The cluster's lifetime is the job: nothing tears it down explicitly, the
 under-cloud reaper collects the test instances afterwards. The deploy

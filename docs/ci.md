@@ -344,7 +344,8 @@ else -- another composite action such as `review-pr-with-claude` or
 `smoke-cluster.yml` and `canary.yml`, or repository configuration like
 `renovate.json` -- books a cluster that passes whatever the change
 did. From 25 September to 25 October that was 21 of 68 canaries, about
-14 runner-hours on the `s-cloud` pool, so those paths are in
+14 runner-hours on the `s-cloud` pool this lane used at the time, so
+those paths are in
 `paths-ignore` as well. They are covered where they are used: their own
 unit tests in `ci.yml`, `proxmox-substrate.yml`, and the downstream
 runs that consume them.
