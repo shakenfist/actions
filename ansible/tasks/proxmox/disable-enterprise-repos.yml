@@ -77,3 +77,9 @@
   ansible.builtin.apt:
     update_cache: true
     cache_valid_time: 0
+  # A cache refresh is not a change to the node, and this one runs on every
+  # inclusion by design, so without this the play can never converge on a
+  # rerun -- and "changed" stops meaning anything on a file whose whole job is
+  # to report a state. What is being tested is apt's exit status, which an
+  # unchanged result reports just as well.
+  changed_when: false

@@ -408,6 +408,16 @@ its neighbour in two ways at once, so a failure there does not say by
 itself which one caused it; bisecting means flipping the value on a
 branch and dispatching the lane.
 
+The second cost is worth stating plainly, because it is a gap rather
+than an inconvenience: **guest DNS is covered on PVE 8 only.** The
+resolver chain `guest-resolver-check.yml` reads is the one the trixie
+image's `systemd-resolved` provides, and trixie is what consumers
+deploy, so a guest-DNS regression on the default release is invisible
+to this lane until somebody flips `enable_guest_dhcp` on the trixie
+row or a third entry is added. Turning it on for both rows is the
+one-line change; it was not made because then neither row deploys the
+default configuration, which is the other thing this matrix is for.
+
 The matrix only pays for itself because the deploy checks what it
 actually got: `install.yml` asserts the node's `pve-manager` major
 against the one `proxmox_release_by_image` says that image gives, so an
@@ -486,10 +496,19 @@ the reason the lint renders in a container in the first place.
 `tests/test_mermaid_lint.py` fails if the selection ever empties out
 again, so the lane cannot quietly go back to starting no container.
 
-Ahead of both, a third step resolves the pinned tag against the
-registry and fails if it no longer names the pinned digest
-(`tools/ci-check-mermaid-pin.sh`); see *Dependency lane* below for
-why that check lives here.
+After both, a third step resolves the pinned tag against the registry
+and fails if it no longer names the pinned digest
+(`tools/ci-check-mermaid-pin.sh`); see *Dependency lane* below for why
+that check lives here. Last rather than first, and with `if:
+always()`, because the two questions are unrelated and either answer
+is worth having on a run where both are wrong: the tag is moved by its
+publisher, not by the pull request under review, so as the first step
+its failure stopped a genuinely broken diagram being reported at all.
+It still fails the lane and is still named by its own step. Running
+last costs nothing either, since whenever the pin is correct the
+lint's pull by digest has already fetched the layers this step needs.
+`LaneStepOrderTest` in `tests/test_mermaid_lane.py` pins both halves
+of that independence.
 
 The second step is `tools/ci-check-mermaid-lint-fail.sh`, which lints
 `tests/fixtures/mermaid/broken.md` and holds the failure path: exit
@@ -502,7 +521,10 @@ parser. That last check runs *before* the container's output is
 echoed, and the echo is fenced in `::stop-commands::` with a per-run
 token, because echoing is the act a `::`-prefixed line would be read
 by -- a guard ordered the other way round reports an injection the
-runner has already acted on.
+runner has already acted on. The output is echoed with `awk 1` rather
+than `cat`, because a fence whose resume token is concatenated onto an
+unterminated last line is never matched, and workflow commands then
+stay suppressed for the rest of the job.
 
 That fixture is named in `tools/mermaid-lint-exclude`, so the tree
 walk skips it and the first step stays green; a named file is linted

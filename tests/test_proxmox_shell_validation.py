@@ -1119,11 +1119,11 @@ class GuestDhcpTest(ShellHarness):
     def test_the_guest_check_is_included_and_stays_gated(self):
         """Included, and only when there is a resolver to ask.
 
-        Unconditional, it would fail every default deployment at the
-        first grep, because /etc/dnsmasq.d/proxmox-guests.conf is only
-        written when DHCP is on. Not included at all, it is a file
-        nothing runs -- which is what the fix for #236 has to avoid
-        being.
+        Unconditional, it would fail every default deployment at its
+        first assertion, because the dnsmasq configuration advertising
+        a resolver to the guests is only written when DHCP is on. Not
+        included at all, it is a file nothing runs -- which is what the
+        fix for #236 has to avoid being.
         """
         with open(os.path.join(os.path.dirname(PLAYBOOK), 'tasks',
                                'proxmox', 'network.yml')) as f:

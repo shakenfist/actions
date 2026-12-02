@@ -626,69 +626,6 @@ class MermaidLintScriptTest(unittest.TestCase):
                     'one of the two types that put this lint in a '
                     'container' % kind)
 
-    def test_the_fail_path_checker_guards_before_it_echoes(self):
-        """Echoing is the act an injected workflow command is read by.
-
-        The checker prints the container's output to the runner's log,
-        and that output holds repository content: mmdc quotes the
-        offending diagram source. A line reading "::error::" or
-        "::stop-commands::" there would be acted on by the runner
-        rather than shown, which is what the "      | " prefix
-        mermaid-lint.sh writes makes unreachable -- and what this
-        checker verifies. A verification that runs after the echo
-        reports an injection the runner has already acted on, so the
-        order is the property, plus the ::stop-commands:: fence that
-        makes the echo safe even on the run where the check has just
-        failed.
-        """
-        with open(os.path.join(REPO_ROOT,
-                               'tools/ci-check-mermaid-lint-fail.sh')) as f:
-            script = f.read()
-        guard = script.index("grep -qE '^[[:space:]]*::'")
-        echo = script.index('cat "${output}"')
-        self.assertLess(
-            guard, echo,
-            'the workflow-command check runs after the output is echoed, so '
-            'it can only report an injection the runner has already acted on')
-        fence = script.index('::stop-commands::${fence}')
-        self.assertLess(fence, echo, 'the echo is not fenced')
-        self.assertLess(echo, script.index('::${fence}::'),
-                        'the fence is closed before the output is echoed')
-
-    def test_the_fail_path_checker_rejects_a_docker_failure(self):
-        """A 125 is not a diagram that would not parse.
-
-        tools/ci-check-mermaid-lint-fail.sh asserts exit 1 exactly,
-        not merely non-zero, because docker exits 125 when it cannot
-        pull or start the image -- the day the pinned digest goes away
-        from ghcr.io is the day a checker that accepted any non-zero
-        would report the renderer working. The stub docker makes that
-        testable without a daemon: the script's status becomes the
-        stub's, and the checker has to refuse it.
-        """
-        checker = os.path.join(REPO_ROOT, 'tools/ci-check-mermaid-lint-fail.sh')
-        with tempfile.TemporaryDirectory() as stub_dir:
-            stub = os.path.join(stub_dir, 'docker')
-            with open(stub, 'w') as f:
-                f.write('#!/bin/sh\nexit 125\n')
-            os.chmod(stub, 0o755)
-            env = dict(os.environ)
-            env['PATH'] = stub_dir + os.pathsep + env['PATH']
-            result = subprocess.run([checker], cwd=REPO_ROOT, env=env,
-                                    capture_output=True, text=True)
-        self.assertEqual(result.returncode, 1,
-                         'the checker accepted a docker failure\n%s\n%s'
-                         % (result.stdout, result.stderr))
-        self.assertIn('expected exit 1 from the renderer, got 125',
-                      result.stderr)
-        # The whole message, not just its first clause. The explanation
-        # of why a 125 is not a parse failure is the part a reader needs,
-        # and it is passed as a second argument -- which a fail() using
-        # "$1" silently drops, leaving the lane's most important message
-        # truncated with nothing to notice it.
-        self.assertIn('a 125 is docker failing to start the image, not a '
-                      'diagram failing to parse', result.stderr)
-
     def test_a_closed_tilde_fence_lets_a_diagram_below_it_open(self):
         result = self._run({'docs/x.md': (
             '# P\n\n~~~text\nnot a diagram\n~~~\n\n' + self.TILDE

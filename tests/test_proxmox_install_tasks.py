@@ -22,8 +22,10 @@ real ansible when they landed.
 
 These are in their own module rather than beside the other
 Proxmox tests in tests/test_proxmox_shell_validation.py, whose subject
-is the shell helpers run with hostile arguments: that file was at its
-size ratchet, and a task-file-shape test is not a guard test. Its
+is the shell helpers run with hostile arguments: a task-file-shape
+test is a different subject, and that is the whole of the reason --
+that file is under the size ratchet's threshold and this pull request
+adds to it, so size is not what moved these out. Its
 ReleaseTableTest and GuestDhcpTest stay where they are for the reason
 their own docstrings give -- they are about the release table and the
 flag that reaches these checks, and their readers live there.
@@ -185,6 +187,14 @@ class EnterpriseRepoTest(unittest.TestCase):
         self.assertIs(self.tasks[-1].get('ansible.builtin.apt'), updates[0],
                       'the apt update is not the last task, so it does not '
                       'check the state the file leaves behind')
+        # And it is a read, not a change. The file is included twice per
+        # deploy and this task runs on both, so reported as changed it
+        # costs the play its converge-on-rerun signal for good -- on a
+        # file whose whole job is to report a state rather than reach one.
+        self.assertIs(
+            self.tasks[-1].get('changed_when'), False,
+            'the verification apt update reports changed on every deploy, so '
+            'the play can never converge on a rerun')
 
 
 class GuestResolverForwardingTest(unittest.TestCase):
@@ -371,6 +381,81 @@ class GuestResolverForwardingTest(unittest.TestCase):
         self.assertIn('== [proxmox_vm_gateway]', advertised[0],
                       'the advertised resolver is not held to being the '
                       'guest bridge and nothing else')
+
+    def test_both_reads_look_at_the_same_dnsmasq_files(self):
+        """One file for the advertisement and a directory for the chain
+        is a leak one file along.
+
+        dnsmasq honours a dhcp-option in any file in
+        /etc/dnsmasq.d, so reading proxmox-guests.conf alone could not
+        see a second file advertising a second resolver -- which is
+        exactly what the "== [proxmox_vm_gateway]" comparison above
+        exists to refuse, and what the forwarder read already globs
+        for. Read the same set and the one-line length check reports
+        the second file as the second line it is.
+
+        The glob is also why this read is a shell task: command does
+        not expand one, so the same argument would reach grep as a
+        literal path and match nothing, which is a check passing
+        having looked at nothing.
+        """
+        reads = {}
+        for task in self.tasks:
+            if 'ansible.builtin.shell' in task:
+                reads[task['name']] = str(task['ansible.builtin.shell'])
+        advertised = [cmd for cmd in reads.values()
+                      if 'dhcp-option=option:dns-server' in cmd]
+        self.assertEqual(
+            len(advertised), 1,
+            'expected exactly one read of what dnsmasq advertises, as a '
+            'shell task: %r' % sorted(reads))
+        for path in ('/etc/dnsmasq.conf', '/etc/dnsmasq.d/*.conf'):
+            with self.subTest(path=path):
+                self.assertIn(
+                    path, advertised[0],
+                    'the advertised-resolver read does not cover %s, so a '
+                    'dns-server option there is invisible to the assertion '
+                    'that the guests are told the bridge and nothing else'
+                    % path)
+
+    def test_the_names_the_digs_need_are_asserted_defined_first(self):
+        """An undefined variable inside a dig is a fault with no name.
+
+        proxmox_fabric_name reaches the install play only through the
+        add_host in proxmox-single-node.yml, so a run that got here
+        another way -- --start-at-task, a --limit, or a caller
+        including network.yml directly, which is the case install.yml's
+        second copy of its base-image assert was added for -- dies on a
+        Jinja undefined inside a dig command line. That reports the
+        variable, not the add_host that was skipped.
+        """
+        names = [t.get('name') for t in self.tasks]
+        asserts = [(i, t) for i, t in enumerate(self.tasks)
+                   if 'ansible.builtin.assert' in t]
+        guards = [(i, t) for i, t in asserts
+                  if any('is defined' in str(c)
+                         for c in t['ansible.builtin.assert']['that'])]
+        self.assertTrue(
+            guards,
+            'nothing in guest-resolver-check.yml asserts its variables are '
+            'defined, so the file fails on a Jinja undefined rather than on '
+            'a message naming the add_host that was skipped: %r' % names)
+        first, guard = guards[0]
+        self.assertEqual(
+            first, 0,
+            'the definedness guard is not the first task, so a task before '
+            'it can still fail on the undefined variable')
+        conditions = ' '.join(str(c)
+                              for c in guard['ansible.builtin.assert']['that'])
+        for variable in ('proxmox_fabric_name', 'proxmox_vm_gateway'):
+            with self.subTest(variable=variable):
+                self.assertIn(
+                    '%s is defined' % variable, conditions,
+                    '%s is used by this file and is not guarded' % variable)
+        self.assertIn(
+            'add_host', guard['ansible.builtin.assert']['fail_msg'],
+            'the guard does not say where the missing variable comes from, '
+            'which is the whole difference between it and the Jinja error')
 
     def test_the_playbook_carries_the_fabric_name_into_the_install_play(self):
         """The instance name is only known in the play that creates it.

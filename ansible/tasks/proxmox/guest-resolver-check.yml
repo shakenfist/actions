@@ -42,20 +42,61 @@
 # required: dnsmasq forwards through the NODE's egress, so guest DNS can work
 # with NAT off.
 
+# Before any of it, and for the same reason install.yml carries a second copy
+# of its base-image assert: proxmox_fabric_name reaches this play only through
+# the add_host in proxmox-single-node.yml, so a run that got here another way
+# -- --start-at-task, a --limit, or a caller including network.yml directly --
+# would die inside a dig command line on an undefined variable rather than on
+# a message naming what was missing.
+#
+# proxmox_vm_gateway is checked with it: it comes from vars/proxmox.yml and so
+# is far less likely to be absent, but the two are the only variables this
+# file cannot do without, and a guard that covers one of them leaves the same
+# confusing failure available.
+- name: Check the guest resolver check has the names it queries with
+  ansible.builtin.assert:
+    that:
+      - proxmox_fabric_name is defined
+      - proxmox_fabric_name | length > 0
+      - proxmox_vm_gateway is defined
+      - proxmox_vm_gateway | length > 0
+    fail_msg: >-
+      One of proxmox_fabric_name and proxmox_vm_gateway is unset, and this
+      file digs the first at the second. proxmox_fabric_name is carried into
+      the install play by the add_host in proxmox-single-node.yml, so it is
+      missing when the play was entered another way; proxmox_vm_gateway comes
+      from vars/proxmox.yml.
+    success_msg: >-
+      Querying the guest resolver at a defined address for a defined name
+
 # The advertised resolver first, from the configuration rather than from a
 # lease, because this is the value a guest is handed and nothing else asserts
 # it. network.yml writes it as the bridge address; a future edit that pointed
 # it at the fabric's resolver, or at the libvirt gateway, would be invisible.
+#
+# The same file set the forwarder read below globs, not proxmox-guests.conf
+# alone. dnsmasq honours a dhcp-option in any file in that directory, so a
+# second one advertising a second resolver is exactly the leak the comparison
+# below refuses -- and reading one file could not see it, while the length
+# check here reports it as the two lines it is. shell rather than command for
+# that reason: command does not expand the glob, so the same argument list
+# would reach grep as a literal path.
 - name: Read what dnsmasq advertises to the guests
-  ansible.builtin.command: >-
-    grep -E '^dhcp-option=option:dns-server,' /etc/dnsmasq.d/proxmox-guests.conf
+  ansible.builtin.shell:
+    cmd: |
+      set -o errexit -o pipefail
+      # Allowed to come back empty, and a missing /etc/dnsmasq.conf is not an
+      # error either: "the guests are told nothing" is a state this file
+      # exists to report, and under errexit a grep miss would kill the task
+      # before the assertion below could say so.
+      grep -hE '^dhcp-option=option:dns-server,' /etc/dnsmasq.conf /etc/dnsmasq.d/*.conf 2>/dev/null || true
+    executable: /bin/bash
   register: _pve_guest_dns_option
   changed_when: false
-  # Not failed_when: grep exits 1 when the line is absent, and "absent" is a
-  # state this file exists to report. Without this the task dies on a bare
-  # non-zero status and the assertion below -- which says what was expected
-  # and what was found -- never runs, so its length check could only ever see
-  # one line or more, never none.
+  # Belt and braces with the "|| true" above, for the reason the same pair is
+  # here on the digs: the assertion below is what says what was expected and
+  # what was found, and a task that died on a status never reaches it, so its
+  # length check could only ever see one line or more, never none.
   failed_when: false
 
 - name: Refuse a guest resolver that is not the guest bridge

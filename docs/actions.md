@@ -946,6 +946,22 @@ documentation holds, and in this repository a test holds it
 (`test_the_broken_fixture_is_excluded_from_the_walk_but_not_the_lane`),
 rather than a mechanical check an adopter can fail.
 
+**This repository is expected to fail that criterion, though, for a
+different reason, and deliberately.** `tests/fixtures/mermaid/valid.md`
+is its first tracked `mermaid` fence, so it is no longer N/A for the
+audit, and `mermaid-lint.yml` calls the action as `uses:
+./mermaid-lint` rather than at `@main` -- which it has to, because
+running the pull request's own version of the action and the checker is
+the entire point of the lane. The audit reads `uses:` as a step and
+matches the action by name, so a relative ref is neither "at `@main`"
+nor "a local copy of `tools/mermaid-lint.sh`", and the check reports
+that nothing lints the diagrams here. The durable fix is an exception
+recorded against the criterion in shakenfist/development, the way
+`default-branch-naming` records its own
+([shakenfist/development#498](https://github.com/shakenfist/development/issues/498));
+until that lands, a `mermaid-lint-ci` consistency issue filed against
+this repository is this paragraph, not a lane to fix.
+
 The logic is `tools/mermaid-lint.sh`, resolved through
 `github.action_path`, so it comes from the same ref as the
 `action.yml`, and it runs over the caller's checkout rather than this

@@ -76,10 +76,19 @@ fi
 # matching token as plain text, and the token is per-run so a diagram
 # cannot contain the line that ends the fence. Outside Actions these
 # two lines are just text.
+#
+# `awk 1` rather than `cat`, so that the resume token always starts a
+# line of its own. mmdc's last line need not end in a newline and GNU
+# sed preserves a missing one, so mermaid-lint.sh can hand this file
+# output whose final line is unterminated -- and `cat` would then
+# concatenate "::<fence>::" onto it, where the runner never matches it
+# and workflow commands stay suppressed for the rest of the job. awk
+# prints each record with its output record separator, which adds the
+# missing newline and adds nothing when it is already there.
 fence="mermaid-lint-$$-${RANDOM}${RANDOM}"
 echo "--- mermaid-lint.sh ${fixture} (exit ${rc}) ---"
 echo "::stop-commands::${fence}"
-cat "${output}"
+awk 1 "${output}"
 echo "::${fence}::"
 echo "--- end ---"
 
