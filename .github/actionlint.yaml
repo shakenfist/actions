@@ -15,11 +15,16 @@ self-hosted-runner:
     - s
     - s-cloud
     - s-cluster
-    - bound-debian-13
-    - bound-s
     - m
     - l
     - xl
+    # Bound runners: an image and a size, both prefixed, for a job that
+    # asks for a runner of its own. See AGENTS.md, "A job bound to its
+    # own runner". The third element of such a runs-on is a "bind-"
+    # token built by an expression, which actionlint does not validate,
+    # so it needs no entry here.
+    - bound-debian-13
+    - bound-s
 
 # Ignore certain shellcheck rules from run: blocks in workflow files.
 # These are overly pedantic for CI workflow scripts where the inputs are

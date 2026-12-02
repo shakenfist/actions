@@ -52,6 +52,22 @@ class BoundRunnerTest(unittest.TestCase):
     # "Binding a job to its runner".
     GITHUB_DEFAULT_LABELS = frozenset({'self-hosted', 'linux', 'x64'})
     PLAIN_SIZES = frozenset({'xs', 's', 's-cloud', 's-cluster', 'm', 'l', 'xl'})
+    # The conductor strips "bound-" and matches what is left exactly
+    # against its image table and its size table, so a binding needs
+    # one of each. Keep in step with CI_IMAGES and CI_SIZES in
+    # shakenfist/private-ci conductor/provisioner.py: an image the
+    # conductor has and this set does not fails here rather than in
+    # the fleet, which is the right way round.
+    PLAIN_IMAGES = frozenset({'debian-13', 'debian-13-docker',
+                              'rocky-9', 'rocky-10'})
+
+    # The conductor's own pattern, from BIND_TOKEN_RE in
+    # shakenfist/private-ci conductor/binding.py. It is matched before
+    # anything is started, and a token that fails it gets no runner at
+    # all. Written once here and asserted below to be the same string
+    # the workflow and docs/consuming.md quote, because every copy of
+    # it in this repository is hand maintained.
+    CONDUCTOR_TOKEN_RE = r'^bind-[0-9]+-[0-9]+-[a-z0-9-]+$'
 
     def setUp(self):
         with open(os.path.join(WORKFLOW_DIR, 'smoke-cluster.yml')) as f:
@@ -121,6 +137,24 @@ class BoundRunnerTest(unittest.TestCase):
             set(), self.PLAIN_SIZES & set(self.labels),
             'a bound job names bound-<size>, never a plain size token')
 
+    def test_one_bound_label_is_the_image_and_the_other_is_the_size(self):
+        # Counting two bound- labels does not say which is which, and
+        # the conductor needs one of each: it strips the prefix and
+        # matches the remainder against its image table and its size
+        # table. A runs-on naming bound-s and bound-m, or two images,
+        # is a malformed binding and so gets no runner and no error --
+        # the same silent queue wait as a bad token.
+        self.token()
+        names = {x[len('bound-'):] for x in self.bound}
+        self.assertEqual(
+            1, len(names & self.PLAIN_SIZES),
+            'the bound form needs exactly one bound-<size>, and %s '
+            'names %d' % (sorted(self.bound), len(names & self.PLAIN_SIZES)))
+        self.assertEqual(
+            1, len(names & self.PLAIN_IMAGES),
+            'the bound form needs exactly one bound-<image>, and %s '
+            'names %d' % (sorted(self.bound), len(names & self.PLAIN_IMAGES)))
+
     def test_the_bind_token_is_unique_per_run_attempt_and_call(self):
         # run_id and run_attempt are the fleet audit's requirement. The
         # third is this workflow's own: it is reusable, so run_id is its
@@ -138,20 +172,80 @@ class BoundRunnerTest(unittest.TestCase):
                     'the bind- token does not reference %s, so it is not '
                     'unique per run, attempt and call site' % term)
 
-    def test_the_literal_part_of_the_token_is_conductor_legal(self):
-        # The conductor matches a token against
-        # ^bind-[0-9]+-[0-9]+-[a-z0-9-]+$ before it starts anything, and
-        # a token that fails gets no runner at all -- the job waits for
-        # GitHub's 24 hour queue cancellation rather than failing a
-        # step. The expressions cannot be evaluated here, but the parts
-        # written by hand can: an upper-case letter or an underscore in
-        # the slug would be unschedulable with no error anywhere.
-        slug = re.sub(r'\$\{\{[^}]*\}\}', '', self.token())
+    def test_the_token_matches_the_conductor_pattern_once_substituted(self):
+        # The conductor matches a token against CONDUCTOR_TOKEN_RE
+        # before it starts anything, and a token that fails gets no
+        # runner at all -- the job waits for GitHub's 24 hour queue
+        # cancellation rather than failing a step.
+        #
+        # Checking the hand-written characters alone is not enough,
+        # because the pattern constrains position too: the run and the
+        # attempt must be the first two elements, and a token written
+        # bind-smoke-cluster-<run>-<attempt>-<key> has a legal charset
+        # and all three terms and is still unschedulable. So substitute
+        # each expression with something of its own shape and match the
+        # whole thing, which subsumes the charset check: an upper-case
+        # letter or an underscore in the literal part fails here too.
+        filled = re.sub(
+            r'\$\{\{[^}]*\}\}', self._substitute, self.token())
         self.assertRegex(
-            slug, r'^bind-[a-z0-9-]*$',
-            "the literal part of the bind- token must be lower case "
-            "letters, digits and dashes to match the conductor's "
-            '^bind-[0-9]+-[0-9]+-[a-z0-9-]+$')
+            filled, self.CONDUCTOR_TOKEN_RE,
+            'the bind- token becomes %r at run time, which the '
+            "conductor does not accept, so no runner is started and "
+            'nothing reports it' % filled)
+
+    @staticmethod
+    def _substitute(match):
+        """One expression, as something of the shape it evaluates to."""
+        text = match.group(0)
+        if 'github.run_id' in text:
+            return '12345'
+        if 'github.run_attempt' in text:
+            return '1'
+        # The discriminator. A caller-supplied slug; the charset rule
+        # on it is the input's documentation and docs/consuming.md, and
+        # is not this assertion's business.
+        return 'example'
+
+    def test_the_discriminator_keeps_a_fallback(self):
+        # The per-call term is an || expression precisely so that a
+        # caller passing no concurrency_key still gets a token of its
+        # own. Dropping the fallback leaves the expression empty for
+        # such a caller, the token ends in a dash, and the conductor's
+        # pattern -- which requires at least one character after it --
+        # rejects it. That failure is invisible to every other
+        # assertion here: the terms are all still present and the
+        # literal charset is still legal.
+        token = self.token()
+        self.assertRegex(
+            token, r'\$\{\{[^}]*\|\|[^}]*\}\}',
+            'the bind- token has no || fallback in its discriminator, '
+            'so a caller passing no concurrency_key substitutes an '
+            'empty string and the token is unschedulable')
+        for term in ('inputs.concurrency_key', 'inputs.topology'):
+            with self.subTest(term=term):
+                self.assertIn(term, token)
+
+    def test_the_conductor_pattern_is_quoted_identically_everywhere(self):
+        # The pattern is the conductor's, and this repository holds
+        # three hand-typed copies of it: this test, the
+        # concurrency_key input's own documentation, and
+        # docs/consuming.md, which is what a consumer reads before
+        # choosing a key. A copy that drifts tells someone the wrong
+        # rule, and the rule's whole point is that breaking it reports
+        # nothing anywhere.
+        quoted = self.CONDUCTOR_TOKEN_RE
+        for path in (os.path.join(WORKFLOW_DIR, 'smoke-cluster.yml'),
+                     os.path.join(REPO_ROOT, 'docs', 'consuming.md')):
+            with self.subTest(path=os.path.basename(path)):
+                with open(path) as f:
+                    body = f.read()
+                self.assertIn(
+                    quoted, body,
+                    '%s does not quote the conductor pattern %s; the '
+                    'copies of it in this repository have drifted, and '
+                    'the one a reader believes is the one that matters'
+                    % (os.path.basename(path), quoted))
 
 
 if __name__ == '__main__':

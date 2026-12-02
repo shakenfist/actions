@@ -56,7 +56,8 @@ on:
     # review-pr-with-claude or a Renovate bump boots a cluster and
     # passes, whatever the change did -- 21 of the 68 canaries from
     # 25 September to 25 October were that, about 14 runner-hours on
-    # the s-cloud pool, and none of them could have failed. Those
+    # the s-cloud pool this lane used at the time, and none of them
+    # could have failed. Those
     # changes are covered where they are used: by their own unit tests
     # in ci.yml, by proxmox-substrate.yml, and by the downstream runs
     # that consume them.

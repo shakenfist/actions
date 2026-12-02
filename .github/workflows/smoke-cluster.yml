@@ -4,7 +4,9 @@
 # shakenfist.shakenfist ansible collection (examples/_shared/site.yml) instead
 # of getsf, runs the smoke functional test suite, and gathers logs. Callers
 # (this repository's own canary.yml, by relative path; shakenfist's
-# functional-tests.yml and scheduled-tests.yml; client-python's
+# functional-lanes.yml, which its functional-tests.yml and
+# scheduled-tests.yml both call, and functional-tests.yml again directly
+# for its single-node pull-request lane; client-python's
 # functional-tests.yml) invoke it with a few-line `uses:`.
 #
 #   jobs:
@@ -57,6 +59,13 @@ on:
         # Selects which ansible/ci-topology-<topology>.yml provisions the
         # under-cloud VMs: localhost (single-node smoke), slim-primary or
         # slim-tier (multi-node). tier still selects the test-suite depth.
+        #
+        # Also the fallback discriminator in this job's "bind-" runner
+        # label, for a caller that passes no concurrency_key, so the same
+        # LOWER CASE letters, digits and dashes rule applies here --
+        # see that input below for what a bad value costs. A topology
+        # outside that charset used to fail on a missing playbook; it
+        # would now never reach the step that reads one.
         type: string
         default: localhost
       base_image:
