@@ -321,10 +321,6 @@
       "author": "mikal"
     },
     {
-      "path": ".github/actionlint.yaml",
-      "author": "mikal"
-    },
-    {
       "path": "ansible/ci-image-desktop.yml",
       "author": "mikal"
     },
@@ -593,10 +589,6 @@
       "author": "mikal"
     },
     {
-      "path": "docs/consuming.md",
-      "author": "mikal"
-    },
-    {
       "path": "tools/proxmox-api-lib.sh",
       "author": "mikal"
     },
@@ -638,10 +630,6 @@
     },
     {
       "path": "renovate.json",
-      "author": "mikal"
-    },
-    {
-      "path": ".github/workflows/smoke-cluster.yml",
       "author": "mikal"
     }
   ],
