@@ -129,16 +129,37 @@ FORBIDDEN_ONCE_STABLE=("ERROR sf"
                        "Failed with result 'exit-code'."
                        "API query for node told node not ready"
                        "Not processing queues as dependencies are unhealthy")
+# Some once-stable strings are expected in one narrow context. The node
+# resource health tests (issue 5089) deliberately drive a node into the
+# 'error' state and assert placement on it is refused, which logs "API query
+# for node told node not ready" with node_state "error". Entries for that
+# message whose node_state is error are dropped; any other node_state, or no
+# node_state, still counts. Keep in step with ci_log_checks_loki.sh.
+once_stable_matches() {
+    local forbid="${1}"
+    local matches
+    matches=$(tail -n +1000 /var/log/syslog | grep -n -i "${forbid}" || true)
+    if [ "${forbid}" = "API query for node told node not ready" ]; then
+        matches=$(printf '%s\n' "${matches}" \
+                  | grep -v -E '"node_state": ?"error"' || true)
+    fi
+    printf '%s' "${matches}"
+}
+
 IFS=""
 for forbid in ${FORBIDDEN_ONCE_STABLE[*]}
 do
     echo "    Check for >>${forbid}<< in stable logs."
 
-    count=$(tail -n +1000 /var/log/syslog | grep -c -i "$forbid" || true)
+    matches=$(once_stable_matches "${forbid}")
+    count=0
+    if [ -n "${matches}" ]; then
+        count=$(printf '%s\n' "${matches}" | wc -l)
+    fi
     if [ ${count} -gt 0 ]
     then
         echo "FAILURE: Forbidden once stable string found ${count} times."
-        tail -n +1000 /var/log/syslog | grep -n -i "$forbid" | head -20
+        printf '%s\n' "${matches}" | head -20
         failures=$(( $failures + 1))
     fi
 done
