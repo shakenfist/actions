@@ -1,6 +1,10 @@
 {
   "version": 1,
   "files": {
+    ".github/workflows/canary.yml": {
+      "sha": "eeceebf57d5385a84c994ef944f06bc88e10359f",
+      "date": "2026-12-04"
+    },
     ".github/workflows/ci.yml": {
       "sha": "d4e9fb4f999bcae22716eee9e26c6c3864afe3e6",
       "date": "2026-10-20"
@@ -189,6 +193,10 @@
       "sha": "e31c7e775207f75b8fc192644a7c4aeea3759d37",
       "date": "2026-11-20"
     },
+    "build-smoke-cluster/action.yml": {
+      "sha": "32d1ca43d3cf87f4c603bd4c52fa0fc73fea21e1",
+      "date": "2026-12-04"
+    },
     "check-dist/action.yml": {
       "sha": "1a7cf043d1989e439e2b7550cc78994791fe73da",
       "date": "2026-10-21"
@@ -293,6 +301,10 @@
       "sha": "2a33a8d5986f4ed7a1b0e161519da6ed9aef9b8c",
       "date": "2026-11-19"
     },
+    "tests/test_capacity_wait.py": {
+      "sha": "bbf300a65ec9bd813a16115994713123a1906d24",
+      "date": "2026-12-04"
+    },
     "tests/test_check_dist.py": {
       "sha": "09abfef885f3a4c2294af817400692033dd6be19",
       "date": "2026-10-22"
@@ -377,6 +389,10 @@
       "sha": "fdc7bb260f7b53af5b35b953694ef726a0b59740",
       "date": "2026-09-25"
     },
+    "tests/test_report_ci_outage.py": {
+      "sha": "52ed9a5f49377b3235199771cbb87612041955b0",
+      "date": "2026-12-04"
+    },
     "tests/test_require_ci_success.py": {
       "sha": "31f31aaaa4740c5699886c04686f73629a22dcd2",
       "date": "2026-10-22"
@@ -428,6 +444,10 @@
     "tools/check-issue-links.py": {
       "sha": "e485107a0b9494221469b15da0a2657def658416",
       "date": "2026-09-10"
+    },
+    "tools/ci-apply-deploy-profile.py": {
+      "sha": "010759fb3ae8e339b78057c6c326486769897751",
+      "date": "2026-12-04"
     },
     "tools/ci-deploy-cluster.sh": {
       "sha": "9f87f74631f046a3a1e96bdf180c9c1417a7fd43",
