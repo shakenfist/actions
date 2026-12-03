@@ -1,11 +1,18 @@
 #!/bin/bash
 
+# The syslog files to inspect. Overridable only so the checks can be run
+# against a captured fixture off a cluster primary -- see
+# tests/test_ci_log_checks.py, which is the only exercise this script gets
+# before a canary run. CI sets neither and gets the real paths.
+SYSLOG="${SYSLOG:-/var/log/syslog}"
+SYSLOG_PREV="${SYSLOG_PREV:-/var/log/syslog.1}"
+
 failures=0
 
 echo
 echo "Running log checks for branch ${1} and job ${2}."
 echo
-for target in /var/log/syslog /var/log/syslog.1; do
+for target in "${SYSLOG}" "${SYSLOG_PREV}"; do
     if [ ! -e ${target} ]; then
         echo "MISSING: ${target} does not exist."
     else
@@ -13,17 +20,17 @@ for target in /var/log/syslog /var/log/syslog.1; do
     fi
 done
 
-if [ -e /var/log/syslog ]; then
-    etcd_conns_a=$(grep -c "Building new etcd connection" /var/log/syslog || true)
-    sigterms_a=$(grep -c "Sent SIGTERM to " /var/log/syslog || true)
+if [ -e "${SYSLOG}" ]; then
+    etcd_conns_a=$(grep -c "Building new etcd connection" "${SYSLOG}" || true)
+    sigterms_a=$(grep -c "Sent SIGTERM to " "${SYSLOG}" || true)
 else
     etcd_conns_a=0
     sigterms_a=0
 fi
 
-if [ -e /var/log/syslog.1 ]; then
-    etcd_conns_b=$(grep -c "Building new etcd connection" /var/log/syslog.1 || true)
-    sigterms_b=$(grep -c "Sent SIGTERM to " /var/log/syslog.1 || true)
+if [ -e "${SYSLOG_PREV}" ]; then
+    etcd_conns_b=$(grep -c "Building new etcd connection" "${SYSLOG_PREV}" || true)
+    sigterms_b=$(grep -c "Sent SIGTERM to " "${SYSLOG_PREV}" || true)
 else
     etcd_conns_b=0
     sigterms_b=0
@@ -103,7 +110,7 @@ for forbid in ${FORBIDDEN[*]}
 do
     echo "    Check for >>${forbid}<< in logs."
 
-    for target in /var/log/syslog /var/log/syslog.1; do
+    for target in "${SYSLOG}" "${SYSLOG_PREV}"; do
         if [ ! -e ${target} ]; then
             continue
         fi
@@ -120,6 +127,11 @@ done
 
 # Forbidden once stable, which we currently define as after the first 1,000
 # lines of the syslog file.
+#
+# NOT_READY_MSG is hoisted because the carve-out below has to compare
+# against it: a second literal copy would silently stop matching the moment
+# either copy was edited, leaving a red check with a non-obvious cause.
+NOT_READY_MSG="API query for node told node not ready"
 FORBIDDEN_ONCE_STABLE=("ERROR sf"
                        "Failed to send event with gRPC"
                        "Unknown server error while sending multi event with gRPC"
@@ -127,7 +139,7 @@ FORBIDDEN_ONCE_STABLE=("ERROR sf"
                        "Cluster not yet stable"
                        "StatusCode.UNAVAILABLE"
                        "Failed with result 'exit-code'."
-                       "API query for node told node not ready"
+                       "${NOT_READY_MSG}"
                        "Not processing queues as dependencies are unhealthy")
 # Some once-stable strings are expected in one narrow context. The node
 # resource health tests (issue 5089) deliberately drive a node into the
@@ -135,11 +147,29 @@ FORBIDDEN_ONCE_STABLE=("ERROR sf"
 # for node told node not ready" with node_state "error". Entries for that
 # message whose node_state is error are dropped; any other node_state, or no
 # node_state, still counts. Keep in step with ci_log_checks_loki.sh.
+#
+# The rendering the regex relies on was checked rather than assumed, by
+# emitting the real record through shakenfist_utilities.logs.JsonFormatter
+# (the formatter the daemons' SysLogHandler carries, so syslog gets the same
+# bytes Loki does). A line reads:
+#
+#     {..., "level": "INFO", "message": "API query for node told node not
+#      ready", ..., "extra": {"node_state": "error", "degraded_daemons":
+#      ["sf-queues"]}, ...}
+#
+# so the key and value are JSON double-quoted and json.dumps' ": " separator
+# is what the optional space in the pattern allows for. Two consequences
+# worth knowing. The message is logged at INFO (eventlog.add_event_multi
+# calls log.info unless the caller asks for error), so the "ERROR sf" pattern
+# above does not re-flag the same line and defeat this carve-out. And the
+# filter is line-wide where the Loki one tests the parsed field, so a line
+# that ever carried two nodes' states would be exempted here and counted
+# there; no caller does that today -- the extras come from a single Node.
 once_stable_matches() {
     local forbid="${1}"
     local matches
-    matches=$(tail -n +1000 /var/log/syslog | grep -n -i "${forbid}" || true)
-    if [ "${forbid}" = "API query for node told node not ready" ]; then
+    matches=$(tail -n +1000 "${SYSLOG}" | grep -n -i "${forbid}" || true)
+    if [ "${forbid}" = "${NOT_READY_MSG}" ]; then
         matches=$(printf '%s\n' "${matches}" \
                   | grep -v -E '"node_state": ?"error"' || true)
     fi
@@ -180,11 +210,11 @@ IFS=""
 for forbid in ${WARNING[*]}
 do
     echo "    Check for >>${forbid}<< in logs."
-    count=$(grep -c -i "$forbid" /var/log/syslog || true)
+    count=$(grep -c -i "$forbid" "${SYSLOG}" || true)
     if [ ${count} -gt 0 ]
     then
         echo "WARNING: Undesirable string found in logs ${count} times."
-        grep -nH -i "$forbid" /var/log/syslog | head -20
+        grep -nH -i "$forbid" "${SYSLOG}" | head -20
         failures=$(( $failures + 1))
     fi
 done

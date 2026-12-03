@@ -17,6 +17,30 @@ set -euo pipefail
 # plus any .with_fields(...) keys (instance_uuid, network_uuid,
 # request_id, ...).
 #
+# Where those .with_fields(...) keys land, and therefore what `| json`
+# names them, is worth stating precisely, because the obvious reading of
+# the line above is wrong for event echoes.
+# shakenfist_utilities.logs.JsonFormatter.format() does
+# `obj.update(extra_fields)`, so each with_fields key becomes a TOP-LEVEL
+# JSON key -- and, because the update runs last, one named `message`
+# overwrites the formatter's own. That is why the event echo lines, whose
+# LogRecord message is the constant "Added event", are matchable here on
+# `message` at all.
+#
+# But a with_fields value that is itself a dict stays a NESTED object, and
+# eventlog.add_event_multi() passes the caller's `extra` dict under a key
+# literally named `extra`. Loki's `json` stage flattens nested objects with
+# an underscore, so an event's extra.node_state is the label
+# `extra_node_state`, NOT `node_state`. Verified, not assumed: the record
+# emitted through the real formatter is
+#     {..., "message": "API query for node told node not ready", ...,
+#      "extra": {"node_state": "error", "degraded_daemons": ["sf-queues"]}}
+# and pushing that line into Loki 3.4.2 (the version tools/ci-install-loki.sh
+# pins) shows `| json | extra_node_state != "error"` dropping it while
+# `| json | node_state != "error"` drops nothing, because `node_state` does
+# not exist. tests/test_ci_log_checks_loki.py pins the field name on this
+# side so a rename cannot pass silently.
+#
 # Because the lines are JSON, we DO NOT raw-grep the line with `|=`
 # (which is brittle against JSON-escaped quotes). Instead we parse with
 # `| json` and match the structured fields, e.g.
@@ -208,11 +232,12 @@ msg_query() {
 # msg_query_except_state <pattern> <node_state> -- as msg_query, but drop
 # entries whose structured extra.node_state is exactly <node_state>. Loki's
 # `json` stage flattens the nested `extra` object to the label
-# `extra_node_state`. The filter is `!=` rather than a positive match on
-# purpose: an entry with no such field (or a renamed one) compares as the
-# empty string, so it is NOT exempted and is still counted. A wrong guess
-# about the field name therefore fails closed (the check stays red) rather
-# than silently disabling the check.
+# `extra_node_state` -- see the field-contract note in this script's header
+# for why that, and not `node_state`, is the name. The filter is `!=` rather
+# than a positive match on purpose: an entry with no such field (or a
+# renamed one) compares as the empty string, so it is NOT exempted and is
+# still counted. A wrong guess about the field name therefore fails closed
+# (the check stays red) rather than silently disabling the check.
 msg_query_except_state() {
     printf '%s | extra_node_state != "%s"' "$(msg_query "${1}")" "${2}"
 }
