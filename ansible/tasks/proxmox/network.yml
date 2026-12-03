@@ -193,11 +193,26 @@
   when: proxmox_enable_dhcp
 
 # Flush the restart the config change queued, so dnsmasq is serving the
-# configuration this run just wrote rather than the one it booted with.
-#
-# The check that used to follow -- asking the guest resolver to actually
-# resolve a name, because DHCP working proves nothing about resolution -- is
-# not carried here. Nothing on a console path needs guest DNS, and DHCP is
-# off by default; see docs/ansible.md.
+# configuration this run just wrote rather than the one it booted with. The
+# check below has to see the new configuration, not the one dnsmasq booted
+# with, so the flush cannot wait until the end of the play.
 - name: Apply any pending dnsmasq restart
   ansible.builtin.meta: flush_handlers
+
+# And now ask the guest resolver to actually resolve something, because DHCP
+# working proves nothing about resolution -- the forwarder comment above
+# describes how this image reaches "address, route, NAT, and every lookup
+# REFUSED", and calls it easy to ship without noticing. This used not to be
+# carried at all (shakenfist/actions#236), on the grounds that nothing on a
+# console path needs guest DNS; what that missed is that a console client
+# running INSIDE a guest is handed the node's FQDN in its ticket, and the
+# libvirt black hole of shakenfist/shakenfist#3300 presents there as a slow
+# guest rather than as a substrate defect.
+#
+# Only when there is a resolver to ask. With proxmox_enable_dhcp off there is
+# no dnsmasq and the guests are told nothing, so there is nothing this could
+# be about -- which is why #236 was filed as a follow-up rather than fixed
+# when the action was built.
+- name: Check the guest resolver resolves, and is not the libvirt black hole
+  ansible.builtin.include_tasks: tasks/proxmox/guest-resolver-check.yml
+  when: proxmox_enable_dhcp

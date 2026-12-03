@@ -590,7 +590,7 @@ must come after the gate rather than before it.
 
 ## Proxmox node
 
-`ansible/proxmox-single-node.yml` brings up a single-node Proxmox VE 9
+`ansible/proxmox-single-node.yml` brings up a single-node Proxmox VE
 hypervisor the same way the topology playbooks bring up a Shaken Fist
 under-cloud: as an instance in the runner's own namespace, with the
 runner joining its network directly (the same add-interface block the
@@ -598,6 +598,83 @@ CI section of `kerbside-single-node.yml` uses). It is wrapped by the
 `deploy-proxmox-on-shakenfist` composite action; see
 [actions.md](actions.md#deploy-proxmox-on-shakenfist) for its inputs
 and outputs.
+
+**Which Proxmox.** A PVE release is built on one Debian release and
+the two are not interchangeable: a trixie suite against a bookworm
+base, or the reverse, resolves into a broken dependency set rather
+than failing cleanly. So the base image decides everything that
+follows from it, through `proxmox_release_by_image` in
+`vars/proxmox.yml`:
+
+| `proxmox_base_image` | Suite | PVE major | Archive keyring |
+|---|---|---|---|
+| `debian:13` (default) | trixie | 9 | `proxmox-archive-keyring-trixie.gpg`, pinned by its published sha256 |
+| `debian:12` | bookworm | 8 | `proxmox-release-bookworm.gpg`, pinned by its published sha512 |
+
+Three things about that table are worth knowing before adding a row.
+
+The keyring names and digest algorithms are not a pattern: Proxmox
+renamed the file between these releases and publishes a different
+algorithm for each on its own wiki page. Both digests are recorded as
+published rather than recomputed locally, so what is pinned is what
+the publisher said, and `get_url` verifies it on download -- a mirror
+serving something else fails there rather than at signature-check
+time. The bookworm wiki page also writes its keyring into
+`/etc/apt/trusted.gpg.d/` with a one-line `.list` entry; this play
+keeps the deb822 form and the `/usr/share/keyrings` path for both,
+which bookworm's apt supports, so there is one code path.
+
+What the base image decides does not stop at that table. The
+**enterprise repository definition's format follows the PVE major**:
+`pve-manager` 9 ships `/etc/apt/sources.list.d/pve-enterprise.sources`
+in deb822, and `pve-manager` 8 ships `pve-enterprise.list` holding one
+`deb` line. Without a subscription both return 401, and apt treats
+that as a failure of the whole `apt update` rather than of that one
+repository, so `tasks/proxmox/disable-enterprise-repos.yml` turns off
+whichever it finds -- `Enabled: false` for deb822, a comment for the
+one-line form, which has no such field. Handling only deb822 is how
+this nearly shipped: on bookworm it matched nothing, skipped silently,
+and left every later apt run on the node broken while the deploy went
+green. The task ends with an `apt update` for that reason, since
+nothing else in the play runs one after `proxmox-ve` is installed.
+
+The PVE major in that table is asserted, not decorative.
+`install.yml` compares it against what `pvesh get /version` reports at
+the end. Without that, a matrix entry whose suite had moved -- or one
+added with the major copied from its neighbour -- would deploy the
+release that was already covered and go green, which is the whole
+value of having two entries gone.
+
+`proxmox_base_image` cannot be a play var. The image is chosen in the
+first play, against localhost, and the table is read in the third,
+against the node, and a play var does not cross that boundary -- so a
+default set in play 1 leaves play 3 with the variable undefined, which
+is how `vars/proxmox.yml` came to claim the value had to arrive as an
+extra-var. It does not: the default lives in `vars/proxmox.yml`, which
+both plays load, and so is one definition both can see.
+`tools/proxmox-deploy.sh` passes the action's `base_image` input as an
+extra-var, which outranks it, so the deploy path still chooses the
+image and a direct `ansible-playbook` run gets the default.
+
+Play 1 loading that file is also what makes the action's "refused
+before anything is booked" true of the table and not only of the
+script's shape check: the membership assert runs alongside the
+node-address assert, before the network and the instance, rather than
+ten minutes later in play 3. `install.yml` keeps its own copy of the
+assert, because that file is included by name and the guard belongs to
+it as well as to this playbook.
+
+Both copies of that assert default the derived values in their
+`success_msg`, and the defaults are load bearing. `assert` finalizes
+every argument before it evaluates a condition, so the failing path
+templates `success_msg` too -- and a `success_msg` naming the suite or
+the PVE major indexes the release table on exactly the image that is
+not in it. Undefended, the task dies with `object of type 'dict' has
+no attribute 'debian:11'` and the `fail_msg` listing the supported
+images never prints, which is the error the assert was added to
+replace. The same applies to any other message templated from a
+table-derived variable, and
+`test_the_refusal_message_survives_the_image_it_describes` holds it.
 
 **The guest bridge has no ports.** `vmbr0`, the bridge the smoke
 guest's NIC attaches to, is not bridged over the node's management
@@ -612,6 +689,71 @@ with a single routable address -- avoids both failure modes. NAT and
 DHCP for the guest network are put behind toggles that default off,
 because nothing on a console path needs the guest to have an address
 or egress of its own.
+
+**Guest DNS is checked when it is switched on.** `proxmox_enable_dhcp`
+installs a dnsmasq bound to the guest bridge, and that gives the
+guests a resolver whose chain is
+
+    guest -> dnsmasq on the bridge -> 127.0.0.53 -> systemd-resolved's
+    per-link upstreams
+
+`resolver-check.yml` covers the last hop, on the node, before the
+install and again after the kernel reboot. The two in the middle went
+unchecked ([#236](https://github.com/shakenfist/actions/issues/236)),
+and both fail quietly:
+
+- **dnsmasq with no forwarders at all.** Debian starts it expecting
+  its resolvconf hook to write `/run/dnsmasq/resolv.conf`; the hook
+  fails on this image, the file is never created, and dnsmasq has
+  nothing to forward to. DHCP is purely local and keeps working, so
+  the guest gets an address, a route and working NAT, and every name
+  lookup comes back `REFUSED`. From the node the deployment looks
+  entirely healthy.
+- **The libvirt black hole one hop further out.** If
+  `192.168.122.1` is in resolved's list, dnsmasq forwards to it and
+  the guest inherits the ~5 second timeout per cache miss, where it
+  reads as a slow guest rather than as the substrate defect
+  shakenfist/shakenfist#3300 is.
+
+`tasks/proxmox/guest-resolver-check.yml` refuses both, plus a resolver
+advertised to the guests that is not the bridge at all. It runs on the
+node and never touches the guest: the resolver under test is dnsmasq
+bound to the guest bridge, so a query from the node to that address
+goes through exactly the instance a guest would use, while logging into
+cirros would additionally test the guest's DHCP client, which is not
+what is in doubt.
+
+**It takes two names, and the second one is the one that proves
+anything.** The first is the node's own FQDN, which is the name that
+matters to a console client: one inside a guest is handed exactly that
+name in its ticket's `proxy` URL. But dnsmasq reads `/etc/hosts`
+unless told not to, and `install.yml` writes the node's FQDN there
+pointing at the management address -- so that query is answered
+locally, with precisely the expected address, by a dnsmasq with *no
+forwarders at all*. A check of that name alone passes the first of the
+two states above. The second name is the node's own Shaken Fist
+instance name, which is not the PVE node name: the fabric's
+per-network dnsmasq serves it (the network is created `dns: true`) and
+`install.yml` removes the image's `127.0.1.1` line for it on the way
+past, so only a forwarder can answer it. No internet egress either
+way, which matters with NAT off and keeps the lane off somebody else's
+outage.
+
+The forwarders are read as well as queried, because DNS caching is
+what makes #3300 intermittent and a check that only timed one query
+would pass on the second run of the day. The read covers the whole
+chain rather than dnsmasq's own files: `network.yml` writes
+`no-resolv` and `server=127.0.0.53` by design, so dnsmasq's `server=`
+lines can never hold the black hole, while the failure the check is
+named for sits in `resolvectl dns` -- which is where dnsmasq's one
+forwarder sends everything.
+
+It needs `dig`, so `bind9-dnsutils` is installed inside the same gate;
+a default deployment does not pay for it. In CI the check is reached by
+the bookworm entry of `proxmox-substrate.yml`, which sets
+`enable_guest_dhcp: "true"` for that purpose; see *Path-filtered lane
+-- `proxmox-substrate.yml`* in [ci.md](ci.md) for why it rides there
+rather than on a third matrix entry.
 
 **Three names for the node must agree, and the play asserts it.** A
 SPICE console ticket carries a `proxy` URL naming the node by FQDN and

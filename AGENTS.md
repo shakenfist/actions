@@ -38,12 +38,23 @@ checkout. An action that resolves its own files through
 `github.action_path` can be exercised at the pull request's version by
 a relative `uses:` here, but only where a workflow does so:
 `deploy-proxmox-on-shakenfist` is (see "Path-filtered lane --
-`proxmox-substrate.yml`" in [docs/ci.md](docs/ci.md)), while
-`review-pr-with-claude`, `pr-review-ref`, `require-ci-success`,
-`check-dist` and `mermaid-lint` are not. The last four are covered
-before merge only by `tests/test_pr_review_ref.py`,
-`tests/test_require_ci_success.py`, `tests/test_check_dist.py` and
-`tests/test_mermaid_lint.py` respectively.
+`proxmox-substrate.yml`" in [docs/ci.md](docs/ci.md)) and so is
+`mermaid-lint` (see "Path-filtered lane -- `mermaid-lint.yml`"),
+while `review-pr-with-claude`, `pr-review-ref`, `require-ci-success`
+and `check-dist` are not. Those four are covered before merge only by
+`tests/test_review_pr_with_claude.py`, `tests/test_pr_review_ref.py`,
+`tests/test_require_ci_success.py` and `tests/test_check_dist.py`
+respectively.
+
+A unit test is not a substitute where the action's work happens in a
+container or on a cluster. `tests/test_mermaid_lint.py` stubs docker,
+so it decides everything up to the `docker run` and nothing after it;
+`mermaid-lint.yml` is what reaches the rest, and it needs a diagram in
+the tree to do so (`tests/fixtures/mermaid/valid.md`) plus a broken
+one to reach the failure path (`tests/fixtures/mermaid/broken.md`,
+excluded from the tree walk and linted by name). If you are changing
+the half of a script that only a real container runs, check whether
+anything actually runs it before trusting a green suite.
 
 What you can do:
 
@@ -163,6 +174,15 @@ entry through `to_nice_json` is the same leak.
 `tests/test_ansible_log_hygiene.py` checks every task under `ansible/`
 whose arguments reach the log (`debug`, `fail`, `assert`, `shell`,
 `command`, `raw` and `set_stats`).
+
+**`assert` templates its `success_msg` even when it fails.** Every
+argument is finalized before a condition is evaluated, so a
+`success_msg` built from a variable the assertion is about -- a lookup
+whose key the condition is checking for -- raises an undefined error on
+the failing path and the `fail_msg` never prints. Default such a
+reference, or leave it out of the message. See *Which Proxmox* in
+[docs/ansible.md](docs/ansible.md#proxmox-node) for the case that cost
+this.
 
 **Some `tools/` scripts only ever run on a remote cluster node,** copied
 there and executed over ssh by `tools/run_remote`. They cannot be

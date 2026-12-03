@@ -6,27 +6,79 @@
 # Everything here is a plain variable file loaded with vars_files, so -e
 # extra-vars still outrank it: -e proxmox_smoke_enabled=false works.
 
-# WHICH PROXMOX. PVE 9.x is built on Debian 13 (trixie) and the two are not
-# interchangeable -- a trixie suite against a bookworm base (or the reverse)
-# resolves into a broken dependency set rather than failing cleanly. The suite
-# is therefore derived from the base image the playbook asked for, and both are
-# stated in one place.
-proxmox_suite: trixie
+# WHICH PROXMOX. A PVE release is built on one Debian release and the two are
+# not interchangeable -- a trixie suite against a bookworm base, or the
+# reverse, resolves into a broken dependency set rather than failing cleanly.
+# So everything that follows from the base image is derived from it here,
+# rather than set alongside it and kept in step by hand: that was the shape
+# this file had when it supported one image, and the comment claiming the
+# suite was derived was already aspirational.
+#
+# proxmox_base_image lives here, and only here. It is read in two plays -- the
+# first, against localhost, which creates the instance from it, and the third,
+# against the node, which indexes the table below -- and a play var does not
+# cross that boundary, so a default set in one play is undefined in the other.
+# Both plays load this file instead, which is a definition both can see. The
+# deploy path still overrides it: tools/proxmox-deploy.sh passes the action's
+# base_image input as an extra-var, and extra-vars outrank a vars_files entry.
+#
+# Each entry names the Debian suite, the keyring Proxmox publishes for it, and
+# the PVE major that pair installs. The major is asserted against what the
+# node actually reports at the end of install.yml, because otherwise a matrix
+# entry that silently installed the other major would pass: the whole value of
+# having two entries is that each one tests the release it says it does.
+#
+# Note the keyring URLs are not one templated name. Proxmox renamed the file
+# between these two releases -- proxmox-release-bookworm.gpg became
+# proxmox-archive-keyring-trixie.gpg -- and it publishes a different digest
+# algorithm for each on its own wiki page, sha512 for bookworm and sha256 for
+# trixie. Both are recorded as published rather than recomputed here, so what
+# is pinned is what the publisher said, and get_url verifies it on download:
+# a mirror serving something else fails at the download rather than at
+# signature-check time.
+proxmox_base_image: "debian:13"
+proxmox_release_by_image:
+  # https://pve.proxmox.com/wiki/Install_Proxmox_VE_on_Debian_13_Trixie
+  "debian:13":
+    suite: trixie
+    pve_major: 9
+    keyring_url: "https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg"
+    keyring_checksum: "sha256:136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45"
+  # https://pve.proxmox.com/wiki/Install_Proxmox_VE_on_Debian_12_Bookworm
+  #
+  # Here for the reason shakenfist/actions#235 gives: consumers of a console
+  # broker will meet PVE 8 for a while yet, and nothing here would have
+  # noticed a change that worked on 9 and not on 8. The wiki page for this
+  # one writes the keyring into /etc/apt/trusted.gpg.d/ and uses a one-line
+  # .list entry; this play keeps the deb822 form and the
+  # /usr/share/keyrings path for both, which bookworm's apt supports, so
+  # there is one code path rather than two.
+  "debian:12":
+    suite: bookworm
+    pve_major: 8
+    keyring_url: "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg"
+    keyring_checksum: "sha512:7da6fe34168adc6e479327ba517796d4702fa2f8b4f0a9833f5ea6e6b48f6507a6da403a274fe201595edc86a84463d50383d07f64bdde2e3658108db7d6dc87"
+
+# Indexed rather than looked up with a default, so an unsupported base image
+# is an undefined-key error naming the image. install.yml asserts the image is
+# in the table first, with a message that lists what is, because that error on
+# its own sends a reader to this file rather than to their own --base-image.
+proxmox_release: "{{ proxmox_release_by_image[proxmox_base_image] }}"
+proxmox_suite: "{{ proxmox_release.suite }}"
+proxmox_pve_major: "{{ proxmox_release.pve_major }}"
 
 # pve-no-subscription, never pve-enterprise. The enterprise repo requires a
 # subscription key and returns 401 without one, which does not merely skip that
-# repo -- it fails the whole "apt update" and every subsequent install. The
-# proxmox-ve package ships enterprise .sources files for both PVE and Ceph, so
-# the play disables those after install rather than leaving apt broken.
+# repo -- it fails the whole "apt update" and every subsequent install.
+# proxmox-ve pulls in pve-manager, which ships an enterprise repository
+# definition of its own -- deb822 on PVE 9, one-line on PVE 8 -- so the play
+# disables whatever format it finds after install rather than leaving apt
+# broken. See tasks/proxmox/disable-enterprise-repos.yml.
 proxmox_repo_component: pve-no-subscription
 proxmox_repo_uri: "http://download.proxmox.com/debian/pve"
 
-# The archive keyring, fetched with its published checksum. Proxmox publishes a
-# per-suite keyring; the checksum is from the "Install Proxmox VE on Debian 13
-# Trixie" wiki page and is verified on download, so a mirror serving something
-# else fails here rather than at signature-check time.
-proxmox_keyring_url: "https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg"
-proxmox_keyring_sha256: "136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45"
+proxmox_keyring_url: "{{ proxmox_release.keyring_url }}"
+proxmox_keyring_checksum: "{{ proxmox_release.keyring_checksum }}"
 proxmox_keyring_path: /usr/share/keyrings/proxmox-archive-keyring.gpg
 
 # The fleet's squid cache, the same address every other CI playbook here
@@ -80,8 +132,20 @@ proxmox_vm_dhcp_lease: "12h"
 # Both default OFF here. Nothing on a console path needs the guest to have an
 # address or egress: a SPICE console is served by qemu on the host and reached
 # through the host's spiceproxy, and the smoke guest paints its console whether
-# or not it ever gets a lease. Turning them on works, but nothing in CI checks
-# that the guest resolver actually resolves, so do not rely on guest DNS.
+# or not it ever gets a lease.
+#
+# Turning proxmox_enable_dhcp on is now checked rather than merely possible.
+# tasks/proxmox/guest-resolver-check.yml runs when it is set and refuses two
+# states a deployment reaches silently: dnsmasq with no forwarders at all
+# (addresses and routes work, every lookup comes back REFUSED -- see the
+# forwarder comment in tasks/proxmox/network.yml), and the leaked libvirt
+# resolver of shakenfist/shakenfist#3300 on the guest's path, where it costs
+# a ~5 second timeout per cache miss inside the guest. That check is
+# exercised in CI by the bookworm entry of proxmox-substrate.yml, which sets
+# this true for exactly that reason.
+#
+# NAT is a separate switch, and guest DNS does not need it: dnsmasq forwards
+# through the node's own egress.
 proxmox_enable_dhcp: false
 proxmox_enable_nat: false
 

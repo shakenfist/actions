@@ -6,6 +6,35 @@
 # so the deployment stays an ordinary Ansible run against an ordinary host
 # instead of a blind wait on an installer.
 
+# Before anything is downloaded, and with the supported list in the message:
+# indexing proxmox_release_by_image on an unknown image raises an
+# undefined-key error naming the image, which sends a reader to
+# vars/proxmox.yml rather than to the --base-image they passed.
+#
+# proxmox-single-node.yml makes the same assertion in its first play, so by
+# this playbook's path the image was already refused before the instance was
+# booked. This copy is for the task file itself: it is included by name, and
+# a caller that reached here another way gets the same message rather than
+# the undefined-key error.
+- name: Check the base image is one this play knows how to layer PVE onto
+  ansible.builtin.assert:
+    that:
+      - proxmox_base_image in proxmox_release_by_image
+    fail_msg: >-
+      This play does not know which Proxmox release goes with the base image
+      {{ proxmox_base_image }}. Supported:
+      {{ proxmox_release_by_image.keys() | list | join(', ') }}. A PVE release
+      is built on one Debian release and the two are not interchangeable, so
+      adding one means adding its suite, keyring and PVE major to
+      proxmox_release_by_image in vars/proxmox.yml, not just naming the image.
+    # Defaulted for the reason proxmox-single-node.yml's copy gives: assert
+    # finalizes success_msg even on the failing path, and both of these index
+    # the release table on the image, so without the defaults the fail_msg
+    # above is unreachable for exactly the image it describes.
+    success_msg: >-
+      {{ proxmox_base_image }} -> PVE {{ proxmox_pve_major | default('?') }}
+      on {{ proxmox_suite | default('?') }}
+
 # PVE records the node name in /etc/pve/nodes/<name>/ and hangs every VM, the
 # certificates and the storage config off it. Renaming a node afterwards is a
 # manual surgery, so pin the short name BEFORE pve-manager is installed.
@@ -71,7 +100,10 @@
   ansible.builtin.get_url:
     url: "{{ proxmox_keyring_url }}"
     dest: "{{ proxmox_keyring_path }}"
-    checksum: "sha256:{{ proxmox_keyring_sha256 }}"
+    # Carries its own algorithm prefix, because Proxmox publishes sha512 for
+    # the bookworm keyring and sha256 for the trixie one, and what is pinned
+    # here is what the publisher published.
+    checksum: "{{ proxmox_keyring_checksum }}"
     owner: root
     group: root
     mode: "0644"
@@ -225,3 +257,25 @@
 - name: Record the deployed version
   ansible.builtin.set_fact:
     proxmox_deployed_version: "{{ (_pve_version.stdout | from_json).version }}"
+
+# The matrix entry is only worth its runner if it tests the release it says it
+# does. Nothing above would notice a base image whose repository resolved to
+# the other PVE major -- a moved suite, a mirror serving the wrong tree, or an
+# entry added to proxmox_release_by_image with the major copied from its
+# neighbour -- and the deploy would go green having tested the release that is
+# already covered.
+- name: Confirm the node runs the PVE major this base image is meant to give
+  ansible.builtin.assert:
+    that:
+      - proxmox_deployed_version is version(proxmox_pve_major ~ '.0', '>=')
+      - proxmox_deployed_version is version((proxmox_pve_major | int + 1) ~ '.0', '<')
+    fail_msg: >-
+      {{ proxmox_base_image }} is recorded in vars/proxmox.yml as PVE
+      {{ proxmox_pve_major }} on {{ proxmox_suite }}, but the node reports
+      pve-manager {{ proxmox_deployed_version }}. Either the suite moved
+      under us or that table is wrong; the lane that books a runner for this
+      image is testing whichever release actually installed, not the one it
+      claims.
+    success_msg: >-
+      PVE {{ proxmox_deployed_version }} on {{ proxmox_suite }}, as
+      {{ proxmox_base_image }} is meant to give

@@ -1,0 +1,18 @@
+# Paths tools/mermaid-lint.sh must not pick up in its tree walk, one
+# per line. See "mermaid-lint" in docs/actions.md.
+#
+# The documented case for this file is a machine-synced import of
+# somebody else's documentation. This repository's use is the other
+# one: a fixture that is broken on purpose. The lane lints it by name
+# in a second step (tools/ci-check-mermaid-lint-fail.sh), because a
+# named file is linted whatever this file says -- so it is checked on
+# every run that matters, and the tree walk still passes.
+#
+# Note the one place this repository departs from the convention in
+# docs/actions.md, which says a line added here is added to the
+# caller's path filters as '!path'. Not here: the lane must run when
+# this fixture changes, since the second step lints it. The reason
+# behind that convention -- never skip the lane for a file the script
+# still lints -- is served the other way round, by running the lane on
+# the fixture rather than by excluding both.
+tests/fixtures/mermaid/broken.md

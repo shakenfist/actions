@@ -498,10 +498,15 @@ is shared between kerbside and kerbside-patches CI to avoid duplication.
 
 ## deploy-proxmox-on-shakenfist
 
-Stands up a single-node Proxmox VE 9 hypervisor as an instance in the
+Stands up a single-node Proxmox VE hypervisor as an instance in the
 runner's own Shaken Fist namespace: a booted SPICE smoke guest, an API
 token holding only the two privileges a console path needs, and a
-runner that can resolve and reach the node by its FQDN. Everything
+runner that can resolve and reach the node by its FQDN. Which PVE
+release follows from `base_image` -- PVE 9 on `debian:13` by default,
+PVE 8 on `debian:12` -- and the deploy asserts the node came up on the
+major that image is meant to give; see
+[ansible.md](ansible.md#proxmox-node) for the table and why the two
+are not interchangeable. Everything
 happens inside the calling job, because a Proxmox console ticket lasts
 only about 30 seconds and a client under test has to mint and connect
 within that window. The action's own
@@ -551,7 +556,9 @@ more keeps its plain size, as `proxmox-substrate.yml` does with `m`. See
 | Name | Required | Default | Description |
 |------|----------|---------|-------------|
 | `base_user` | No | `debian` | The user the Debian base image logs in as |
+| `base_image` | No | `debian:13` | The Shaken Fist image label for the node's base image, which decides the Proxmox release: `debian:13` gives PVE 9 on trixie, `debian:12` gives PVE 8 on bookworm. Not a free choice -- the suite, the archive keyring and the expected PVE major all follow from it, and an image outside that table is refused by the playbook's first play, before the network or the instance is booked. See *Which Proxmox* in [ansible.md](ansible.md#proxmox-node) |
 | `node_address` | No | `10.0.2.2` | The node's address on the `proxmox` network the playbook creates (`10.0.2.0/24`); must be a host address in that block other than the router at `.1`, and is refused before anything is booked otherwise |
+| `enable_guest_dhcp` | No | `'false'` | Exactly `'true'` or `'false'`. Whether to install a dnsmasq bound to the guest bridge, so a guest gets an address and a resolver. Off by default because a SPICE console is served by qemu on the host and needs neither. On, it also runs the guest resolver check, which refuses a dnsmasq with no forwarders and refuses the leaked libvirt resolver of shakenfist/shakenfist#3300 on the guest's path. NAT is a separate switch and is not needed for guest DNS. See *Guest DNS* in [ansible.md](ansible.md#proxmox-node) |
 | `smoke_vmid` | No | `100` | The VM id of the SPICE smoke guest. PVE requires 100 or more |
 | `workdir` | No | `''` | Runner directory, created `0700`, for the token secret, the node CA, the deployment facts and a shakenfist checkout. Empty means `$RUNNER_TEMP/proxmox` |
 
@@ -568,7 +575,8 @@ more keeps its plain size, as `proxmox-substrate.yml` does with `m`. See
 | `ca_file` | Path to the node's root CA (PEM), for verifying the API and SPICE TLS |
 | `vmid` | The VM id of the running SPICE smoke guest |
 | `kvm` | `"true"` if the node had `/dev/kvm`, `"false"` if the guest runs under TCG |
-| `pve_version` | The `pve-manager` version the node reports |
+| `pve_version` | The `pve-manager` version the node reports. The deploy has already asserted its major against the one `base_image` is meant to give, so this is a report rather than something a consumer has to check |
+| `base_image` | The Shaken Fist image label the node was built from, as passed in. A consumer running a matrix over this action reads it to say which entry a result belongs to, without threading its own input back through |
 | `mint_script` | Absolute path to `proxmox-mint-vv.sh`, which mints a `.vv` through the API token: `--api-url --node --vmid --token-id --token-file --ca-file --out`. Run it where it is: it sources `proxmox-api-lib.sh` from its own directory |
 
 **Side effects on the runner, for the rest of the job:** the node's
@@ -580,6 +588,14 @@ single-use. The same goes for the node itself: the Proxmox instance and
 its `proxmox` network live in the runner's own Shaken Fist namespace,
 which the CI provisioner deletes, with everything in it, when the runner
 finishes. A consumer needs no cleanup step of its own.
+
+**`tools/proxmox-deploy.sh` requires `--base-image`.** The default
+belongs to the action, which documents it; the script refuses to run
+without the flag rather than quietly deploying PVE 9 for a caller who
+meant to name a release and mistyped. That is a breaking change for
+anything outside this repository calling the script directly, and it is
+deliberate -- the alternative is a silent default on the one input that
+decides which Proxmox release a node gets.
 
 **Mint immediately before connecting.** A Proxmox console ticket is
 good for about 30 seconds from the mint, so a consumer should call
@@ -856,11 +872,19 @@ checkout, so a diagram reaching for a remote font fails loudly rather
 than rendering one way here and another way on a runner with a
 different egress path. The image is pinned to a tag *and* that tag's
 digest, and `tools/mermaid-lint.sh` is the fleet's only copy of that
-pin: Renovate's stock managers do not read a docker reference out of a
-shell script, so bump it deliberately when a mermaid feature is
-missing, taking the new digest from the pull, and re-run the lint over
-the repository afterwards, because a mermaid major version can reject
-a diagram its predecessor accepted.
+pin. Renovate's stock managers do not read a docker reference out of a
+shell script, so a custom regex manager in `renovate.json` does: it
+matches the tag line and the digest line together, which is what keeps
+a tag update from landing while the digest still pins the old image.
+Before it existed the pin moved only when somebody noticed a missing
+mermaid feature, chromium and puppeteer security fixes included. See
+*Dependency lane* in [ci.md](ci.md).
+
+A bump is still not a rubber stamp: a mermaid major version can reject
+a diagram its predecessor accepted, so re-run the lint over the
+repositories that carry real diagrams, not only the lane in this
+repository -- that lane renders two fixtures and is a sample, not the
+fleet.
 
 It lints the whole tracked tree on every run rather than the changed
 files. The run is about 1.4 seconds per file amortised inside a single
@@ -904,6 +928,40 @@ and the caller's path filter cannot, so a line added there is added to
 both of the caller's `paths` lists as `!path/**`, last, because a
 later pattern wins.
 
+The reason behind that last rule is that the lane must never skip a
+file the script still lints, so there is one case where following it
+would be wrong: a file excluded from the walk but linted deliberately
+by name in a step of its own, which is what this repository's
+`tests/fixtures/mermaid/broken.md` is. There the lane has to run when
+the file changes, so the path stays in the filter. Excluding it from
+the walk and from the filter would be the shape the rule is about,
+one step along: nothing would lint it at all.
+
+That divergence does not fail the fleet's own audit of this: the
+`mermaid-lint-ci` criterion in shakenfist/development checks that a
+repository with diagrams calls the shared action at `@main` and runs
+no local copy of the checker beside it, and nothing there reads
+`tools/mermaid-lint-exclude`. The rule above is a convention this
+documentation holds, and in this repository a test holds it
+(`test_the_broken_fixture_is_excluded_from_the_walk_but_not_the_lane`),
+rather than a mechanical check an adopter can fail.
+
+**This repository is expected to fail that criterion, though, for a
+different reason, and deliberately.** `tests/fixtures/mermaid/valid.md`
+is its first tracked `mermaid` fence, so it is no longer N/A for the
+audit, and `mermaid-lint.yml` calls the action as `uses:
+./mermaid-lint` rather than at `@main` -- which it has to, because
+running the pull request's own version of the action and the checker is
+the entire point of the lane. The audit reads `uses:` as a step and
+matches the action by name, so a relative ref is neither "at `@main`"
+nor "a local copy of `tools/mermaid-lint.sh`", and the check reports
+that nothing lints the diagrams here. The durable fix is an exception
+recorded against the criterion in shakenfist/development, the way
+`default-branch-naming` records its own
+([shakenfist/development#498](https://github.com/shakenfist/development/issues/498));
+until that lands, a `mermaid-lint-ci` consistency issue filed against
+this repository is this paragraph, not a lane to fix.
+
 The logic is `tools/mermaid-lint.sh`, resolved through
 `github.action_path`, so it comes from the same ref as the
 `action.yml`, and it runs over the caller's checkout rather than this
@@ -911,7 +969,21 @@ repository's -- it takes its repository root from
 `git rev-parse --show-toplevel`. `tests/test_mermaid_lint.py` runs it
 against throwaway repositories with a stub docker on PATH, which is
 what makes a checker whose failure mode is exiting zero testable in a
-suite with no docker. The criterion that requires repositories to run
+suite with no docker.
+
+That stub is also the limit of what the suite decides. Everything
+downstream of the `docker run` -- the entrypoint override, the mmdc
+path, the puppeteer config, chromium's uid, `--network none`, the
+file loop, the per-file timeout and the stack-trace trim -- is
+reached only by `.github/workflows/mermaid-lint.yml` in this
+repository, which runs this action at a pull request's own version
+over two fixtures, one that renders and one that does not. See
+*Path-filtered lane -- `mermaid-lint.yml`* in
+[ci.md](ci.md). That lane is a sample of two diagram types in one
+repository, so it is not a substitute for re-running the lint over a
+repository with real diagrams after a mermaid major bump.
+
+The criterion that requires repositories to run
 this is `mermaid-lint-ci` in
 [shakenfist/development](https://github.com/shakenfist/development),
 whose `docs/audits/mermaid-lint-ci.md` is the specification.

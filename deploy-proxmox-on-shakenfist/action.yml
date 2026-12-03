@@ -1,9 +1,10 @@
 name: 'Deploy Proxmox VE on Shaken Fist'
 description: >-
-  Stand up a single-node Proxmox VE 9 hypervisor as an instance in the
+  Stand up a single-node Proxmox VE hypervisor as an instance in the
   runner's own Shaken Fist namespace, with a booted SPICE guest and an API
   token holding only VM.Audit and VM.Console on /vms, and set the runner up
-  to reach it by name.
+  to reach it by name. Which PVE release follows from base_image: PVE 9 on
+  debian:13 by default, PVE 8 on debian:12.
   Everything happens inside the calling job, so a console client in a later
   step of that job can mint a ticket and connect within the ~30 seconds a
   Proxmox ticket lasts. The action's own files (playbook, task files and
@@ -27,6 +28,31 @@ inputs:
       otherwise.
     required: false
     default: '10.0.2.2'
+  base_image:
+    description: >-
+      The Shaken Fist image label for the node's base image, which decides
+      the Proxmox release: 'debian:13' gives PVE 9 on trixie and 'debian:12'
+      gives PVE 8 on bookworm. A PVE release is built on one Debian release
+      and the two are not interchangeable, so this is not a free choice --
+      the suite, the archive keyring and the expected PVE major all follow
+      from it, in proxmox_release_by_image in ansible/vars/proxmox.yml, and
+      an image that is not in that table is refused by the playbook's first
+      play, before the network or the instance is booked. The deploy asserts
+      the node really came up on the PVE major the table names.
+    required: false
+    default: 'debian:13'
+  enable_guest_dhcp:
+    description: >-
+      Exactly 'true' or 'false'. Whether to install a dnsmasq bound to the
+      guest bridge, so a guest on it gets an address and a resolver.
+      'false' by default, because nothing on a console path needs the guest
+      to have either: a SPICE console is served by qemu on the host. Turning
+      it on also runs the guest resolver check, which refuses a dnsmasq with
+      no forwarders and refuses the leaked libvirt resolver of
+      shakenfist/shakenfist#3300 on the guest's path. NAT is not implied and
+      is not needed for guest DNS.
+    required: false
+    default: 'false'
   smoke_vmid:
     description: 'The VM id of the SPICE smoke guest. PVE requires 100 or more.'
     required: false
@@ -75,6 +101,12 @@ outputs:
   pve_version:
     description: 'The pve-manager version the node reports.'
     value: ${{ steps.publish.outputs.pve_version }}
+  base_image:
+    description: >-
+      The Shaken Fist image label the node was built from, as passed in. A
+      consumer running a matrix over this action reads it to say which entry
+      a result belongs to without threading its own input back through.
+    value: ${{ steps.publish.outputs.base_image }}
   mint_script:
     description: >-
       Absolute path to proxmox-mint-vv.sh, which mints a .vv through the API
@@ -104,9 +136,13 @@ runs:
         BASE_USER: ${{ inputs.base_user }}
         NODE_ADDRESS: ${{ inputs.node_address }}
         SMOKE_VMID: ${{ inputs.smoke_vmid }}
+        BASE_IMAGE: ${{ inputs.base_image }}
+        ENABLE_GUEST_DHCP: ${{ inputs.enable_guest_dhcp }}
       run: |
         "${GITHUB_ACTION_PATH}/../tools/proxmox-deploy.sh" --workdir "${WORKDIR}" \
-            --base-user "${BASE_USER}" --node-address "${NODE_ADDRESS}" --smoke-vmid "${SMOKE_VMID}"
+            --base-user "${BASE_USER}" --node-address "${NODE_ADDRESS}" \
+            --smoke-vmid "${SMOKE_VMID}" --base-image "${BASE_IMAGE}" \
+            --enable-guest-dhcp "${ENABLE_GUEST_DHCP}"
 
     # Masks the token secret first, before anything else in the job reads
     # it, then takes the node's FQDN from a ticket minted through the API,

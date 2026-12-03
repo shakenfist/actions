@@ -380,6 +380,54 @@ tunnel with it -- proving the outputs are independently usable by a
 consumer, not merely internally consistent with the action's own
 self-check.
 
+It does that twice, as a matrix: PVE 9 on `debian:13` and PVE 8 on
+`debian:12`. The action picks the repository suite, the archive keyring
+and the kernel from the base image, so the two paths genuinely differ,
+and before the matrix a change that worked on 9 and not on 8 merged
+green here -- consumers of a console broker meet PVE 8 for a while yet
+([#235](https://github.com/shakenfist/actions/issues/235)). **That
+doubles what this lane costs**, on every Proxmox-touching pull request
+and not only on the weekly run, since each entry books an `m` runner
+and deploys a hypervisor for up to 75 minutes. It is bounded by the
+path filter rather than by the matrix. `fail-fast` is off, because the
+question each entry answers is its own and cancelling one because the
+other failed loses the comparison the matrix exists to make. The
+concurrency group is keyed on the base image as well as the ref, or
+the two entries of one pull request run would cancel each other.
+
+The bookworm entry also sets `enable_guest_dhcp: "true"`, which is
+what reaches `tasks/proxmox/guest-resolver-check.yml`
+([#236](https://github.com/shakenfist/actions/issues/236)): without a
+dnsmasq there is no guest resolver for it to be about, so that check
+could be written but not exercised. It costs a dnsmasq install and one
+`dig` on a runner the matrix has already booked, rather than a third
+entry. It rides on the bookworm row rather than the trixie one so that
+the entry consumers mirror keeps the default configuration -- if both
+rows turned something on, nothing here would deploy what a consumer
+deploys. The cost of that choice is that the bookworm row differs from
+its neighbour in two ways at once, so a failure there does not say by
+itself which one caused it; bisecting means flipping the value on a
+branch and dispatching the lane.
+
+The second cost is worth stating plainly, because it is a gap rather
+than an inconvenience: **guest DNS is covered on PVE 8 only.** The
+resolver chain `guest-resolver-check.yml` reads is the one the trixie
+image's `systemd-resolved` provides, and trixie is what consumers
+deploy, so a guest-DNS regression on the default release is invisible
+to this lane until somebody flips `enable_guest_dhcp` on the trixie
+row or a third entry is added. Turning it on for both rows is the
+one-line change; it was not made because then neither row deploys the
+default configuration, which is the other thing this matrix is for.
+
+The matrix only pays for itself because the deploy checks what it
+actually got: `install.yml` asserts the node's `pve-manager` major
+against the one `proxmox_release_by_image` says that image gives, so an
+entry whose suite had moved cannot deploy the release that is already
+covered and report success. `report-failure` fires when either entry
+fails and `report-recovery` only when both pass, which is the right way
+round for one issue per outage; the run URL in the issue is what names
+the entry.
+
 It runs on `pull_request`, path-filtered to the action, the playbook,
 its task and vars files, the `tools/proxmox-*` helpers and the shared
 files those reach, such as `install-collection.sh`;
@@ -411,6 +459,118 @@ this repository's own runners can create the node; that a *consumer's*
 runners can is proven by the consumer's own lane, such as ryll's
 `proxmox-functional.yml`, which deploys through this action from the
 other side.
+
+### Path-filtered lane -- `mermaid-lint.yml`
+
+The second lane where "assume you cannot test it before merge" does
+not hold, and the only pre-merge exercise of a container this
+repository ships. `mermaid-lint` resolves `tools/mermaid-lint.sh`
+through `github.action_path`, so a relative `uses: ./mermaid-lint`
+step run from here gets the pull request's version of both the action
+and the script.
+
+Two steps, one virtual machine, because the renderer has two halves
+and only one of them can be inferred from a green run.
+
+The first step is `uses: ./mermaid-lint` over this repository's whole
+tracked tree, which is also this repository's own adoption of the
+lint: its diagrams are checked like any other repository's. What it
+proves beyond that is everything downstream of the `docker run`, none
+of which `tests/test_mermaid_lint.py` can reach, because that suite
+stubs docker and a suite with no docker can do no better -- the
+`--entrypoint /bin/sh` override, the hardcoded
+`/home/mermaidcli/node_modules/.bin/mmdc`, `-p
+/puppeteer-config.json`, chromium under `-u $(id -u):$(id -g)` with no
+matching passwd entry inside the image, `--network none`, the
+`files.txt` loop and the per-file `timeout`. Before this lane existed
+the first run of all of that was a deploy to the whole fleet
+([#281](https://github.com/shakenfist/actions/issues/281)).
+
+It needs a diagram to reach any of it: with none in the tree the
+script exits at "No markdown files contain mermaid diagrams; nothing
+to lint" before docker is invoked, which is the state this repository
+was in. `tests/fixtures/mermaid/valid.md` is that diagram, and it
+carries a `flowchart` and a `stateDiagram-v2` because those are the
+two types mermaid's own `parse()` under plain node cannot handle --
+the reason the lint renders in a container in the first place.
+`test_this_repository_is_linted_as_a_fence_match_expects` in
+`tests/test_mermaid_lint.py` fails if the selection ever empties out
+again, so the lane cannot quietly go back to starting no container.
+
+After both, a third step resolves the pinned tag against the registry
+and fails if it no longer names the pinned digest
+(`tools/ci-check-mermaid-pin.sh`); see *Dependency lane* below for why
+that check lives here. Last rather than first, and with `if:
+always()`, because the two questions are unrelated and either answer
+is worth having on a run where both are wrong: the tag is moved by its
+publisher, not by the pull request under review, so as the first step
+its failure stopped a genuinely broken diagram being reported at all.
+It still fails the lane and is still named by its own step. Running
+last costs nothing either, since whenever the pin is correct the
+lint's pull by digest has already fetched the layers this step needs.
+`LaneStepOrderTest` in `tests/test_mermaid_lane.py` pins both halves
+of that independence.
+
+The second step is `tools/ci-check-mermaid-lint-fail.sh`, which lints
+`tests/fixtures/mermaid/broken.md` and holds the failure path: exit
+status exactly 1 rather than any non-zero (a 125 is docker failing to
+start the image, not a diagram failing to parse), the `FAIL` line
+naming the file, mmdc's own parse error, the `sed` that trims the
+puppeteer stack trace, the aligned caret, and the `      | ` prefix
+that keeps a line of diagram text out of the runner's workflow-command
+parser. That last check runs *before* the container's output is
+echoed, and the echo is fenced in `::stop-commands::` with a per-run
+token, because echoing is the act a `::`-prefixed line would be read
+by -- a guard ordered the other way round reports an injection the
+runner has already acted on. The output is echoed with `awk 1` rather
+than `cat`, because a fence whose resume token is concatenated onto an
+unterminated last line is never matched, and workflow commands then
+stay suppressed for the rest of the job.
+
+That fixture is named in `tools/mermaid-lint-exclude`, so the tree
+walk skips it and the first step stays green; a named file is linted
+whatever that file says, which is how the second step reaches it. This
+is the one place the repository departs from the convention in
+docs/actions.md that a line added to that file is also added to the
+caller's path filter as `!path`: the lane *must* run when this fixture
+changes, since the second step is the only thing that reads it.
+`MermaidLintScopeTest` in `tests/test_workflow_references.py` pins
+that, along with the filter covering both the machinery the lane runs
+and every markdown file the script will read.
+
+It runs on `pull_request`, path-filtered to `**.md` (less
+`REVIEWS.md`, last, because a later pattern wins) plus the lint
+machinery, and on `workflow_dispatch`. There is no schedule, unlike
+`proxmox-substrate.yml`: that lane watches for upstream drift because
+Proxmox moves under it, while this image is pinned by digest, so what
+it renders cannot change without a pull request editing
+`tools/mermaid-lint.sh` -- which the filter matches, so a Renovate
+bump is itself what runs the lane. It carries the same fork guard as
+`ci.yml`'s VM jobs, and it is advisory rather than required for the
+same reason `proxmox-substrate.yml` is.
+
+The guard is pinned for every pull-request-triggered VM lane in the
+repository, not just `ci.yml`'s, by
+`test_every_vm_lane_carries_the_fork_guard`: a self-hosted VM runner
+holds `/srv/github/id_ci`, so the lane the test does not walk is the
+one that matters. This lane also checks out with
+`persist-credentials: false`, which the other VM lanes do not need:
+its checkout is bind-mounted into a third-party container, and a
+read-only mount stops the image writing the tree rather than reading a
+token out of `.git/config`.
+
+The runner label is `[self-hosted, vm, debian-13-docker, s]`, not
+`static`: that pool is mixed and a job there cannot rely on having a
+docker daemon. This was the first job in this repository to ask for
+that class, so see "One operational note on runner labels" above --
+a job with no matching runner available queues rather than fails, and
+`timeout-minutes` does not cover queue time.
+
+What it does not prove is that a new image renders the *fleet's*
+diagrams. It renders this repository's two fixtures, which is a sample
+of two diagram types, and adopting repositories pin `@main` so their
+own lanes cannot be pointed at a pull request here. A mermaid major
+bump still wants a look at the repositories that carry real diagrams.
 
 ### Post-merge lane -- `prune-reviews.yml`
 
@@ -581,8 +741,9 @@ this repository's `renovate.json`, which extends the fleet preset; see
 [the Renovate audit](https://github.com/shakenfist/development/blob/main/docs/audits/renovate.md)
 for the runner, the cadence and the preset's contents. It opens pull
 requests for the github-actions manager (the third-party action pins in
-`.github/workflows/` and in the composite `action.yml` files) and the
-pre-commit manager (the hook revisions in `.pre-commit-config.yaml`).
+`.github/workflows/` and in the composite `action.yml` files), the
+pre-commit manager (the hook revisions in `.pre-commit-config.yaml`)
+and one custom regex manager, described below.
 The pre-commit hooks matter more here than the version numbers suggest:
 they are the *only* automated gate this repository has over the
 workflows and actions the whole fleet consumes, so an unwatched pin
@@ -601,6 +762,68 @@ dependency dashboard all come from `renovate-fleet.json` in
 repository's default branch on every run. Changing any of them is a
 fleet decision made there, and it reaches this repository with no diff
 here -- including the two settings the next section leans on.
+
+The custom manager is the mermaid-cli image pin in
+`tools/mermaid-lint.sh`, which is the fleet's only copy of it. A
+docker reference inside a shell script is read by none of Renovate's
+stock managers, so before that manager the pin moved only when
+somebody noticed a missing mermaid feature -- which in practice meant
+it did not move, including for a chromium or puppeteer security fix
+inside an image that runs on every runner with a docker daemon
+([#282](https://github.com/shakenfist/actions/issues/282)). One
+`matchStrings` entry spans the tag line and the digest line together,
+because the digest is only meaningful as the one that tag resolved to:
+matching the tag alone would allow a proposal that updated the tag and
+left the digest pinning the old image, which reads as current and is
+not.
+
+That manager is deliberately outside the preset's monthly *CI tooling*
+group. A mermaid major can reject a diagram its predecessor accepted,
+so the bump wants its own pull request and its own `mermaid-lint.yml`
+run rather than a line inside a batch of hook revisions -- and because
+that lane's path filter matches `tools/mermaid-lint.sh`, a Renovate
+bump is itself what runs it. What such a run proves is bounded: it
+renders this repository's two fixtures, and adopting repositories pin
+`@main`, so their own lanes cannot be pointed at the pull request. A
+major still wants a look at a repository with real diagrams in it.
+
+It also stays in this repository rather than in `renovate-fleet.json`,
+because an adopting repository's `tools/mermaid-lint.sh` is a wrapper
+that execs this one and holds no pin -- the shape exists here and
+nowhere else. If a second repository ever grows a docker reference in
+a shell script, the manager becomes a fleet concern and moves to the
+preset.
+
+The digest is what pins and the tag is for a human reading the
+script, so the two coming apart is invisible: the lint goes on
+rendering through the digest while the tag claims a version the image
+is not, and whoever next bumps from that pin reads it. Renovate cannot
+produce the mismatch -- its `matchStrings` spans both lines and it
+rewrites the whole thing -- but a hand edit can, and so can a config
+someone has loosened to match the tag alone. So
+`mermaid-lint.yml` resolves the tag against the registry and compares
+(`tools/ci-check-mermaid-pin.sh`). That step needs the network, which
+is why it is a lane step rather than a unit test; the lane cannot run
+without the registry anyway, since the lint pulls the image. It reads
+the digest back from `RepoDigests` after a pull by tag rather than
+through `docker buildx imagetools inspect`, because buildx is a plugin
+a runner image need not carry, and rather than through `docker
+manifest inspect`, which reports the per-platform manifests and not
+the index digest the pin uses.
+
+A regex manager that matches nothing looks exactly like one that
+works: no pull request arrives either way, and no pull request is the
+normal state for a dependency that has not moved.
+`renovate-config-validator` checks the shape of the config and not
+whether a pattern matches, so `tests/test_renovate_config.py` holds
+the patterns against the real script on every pull request -- and
+against what `ci-check-mermaid-pin.sh --print` reads out of it, so the
+three readers of those two lines cannot drift apart -- and its
+module docstring carries the `--platform=local --dry-run=extract`
+command for checking them against Renovate's own engine when the
+patterns themselves change. That was run at 44.227.4 when the manager
+landed: it extracted `ghcr.io/mermaid-js/mermaid-cli/mermaid-cli`,
+`11.4.2` and the pinned digest from `tools/mermaid-lint.sh`.
 
 Renovate pushes its branches to this repository rather than to a fork,
 so its pull requests are *not* skipped by the fork guard on `ci.yml` and
@@ -645,20 +868,24 @@ Closing that gap needs either a self-test workflow which duplicates
 `smoke-cluster.yml` using local `./` refs -- and can then drift from the
 thing it is standing in for -- or an end to `@main` pinning across the
 fleet. Neither is obviously worth it yet; the canary is the cheap 80%.
-`deploy-proxmox-on-shakenfist` is the one exception: because it
-resolves its own files through `github.action_path` rather than a
-checkout of this repository, `proxmox-substrate.yml`'s relative
-`uses:` step already exercises a pull request's version of it,
-pre-merge, without duplicating anything -- see *Path-filtered lane --
-`proxmox-substrate.yml`*, above.
+`deploy-proxmox-on-shakenfist` and `mermaid-lint` are the two
+exceptions: because they resolve their own files through
+`github.action_path` rather than a checkout of this repository, a
+relative `uses:` step from here exercises a pull request's version of
+them, pre-merge, without duplicating anything -- see *Path-filtered
+lane -- `proxmox-substrate.yml`* and *Path-filtered lane --
+`mermaid-lint.yml`*, above. The pattern generalises only that far: it
+works because the action's own files are the thing under test, so an
+action that needs a cluster, a token or a consumer's checkout gains
+nothing from it.
 
 **The composite `action.yml` files are not linted.** actionlint checks
 workflow files; the pre-commit hook restricts itself to
 `.github/workflows/`, and actionlint invoked with no arguments globs the
 same directory. So `pr-bot-trigger/`, `review-pr-with-claude/`,
 `setup-test-environment/`, `build-smoke-cluster/`,
-`deploy-kolla-ansible/`, `setup-kerbside-environment/` and
-`deploy-proxmox-on-shakenfist/`
+`deploy-kolla-ansible/`, `setup-kerbside-environment/`,
+`deploy-proxmox-on-shakenfist/` and `mermaid-lint/`
 are checked by nothing here -- lint and integration testing are
 separate gaps, and the paragraph above is about the latter only.
 Nearly all of that list also cannot be integration-tested pre-merge
@@ -927,6 +1154,21 @@ it answered with are refused unless they are a word and a run of digits
 respectively. That matters less than the input guards, because
 an attacker able to choose those strings already holds the node and its
 token, but it is the same injection a line later.
+
+`tests/test_proxmox_install_tasks.py` pins the two install-play checks
+whose worth depends entirely on what they look at, and which were both
+written against PVE 9 and `debian:13` alone.
+`tasks/proxmox/disable-enterprise-repos.yml` has to find a repository
+definition whose *format* follows the PVE major, so its two `contains`
+regexes are run -- with `find`'s own `re.match` semantics -- against
+the lines `pve-manager` 8.4.21 and 9.3.1 actually ship, and against
+`pve-no-subscription`, which must not match. `guest-resolver-check.yml`
+has to ask the guest resolver for a name the node cannot answer out of
+its own `/etc/hosts`, or a dnsmasq with no forwarders at all passes it;
+the tests hold that second query, the assertion over it, and the
+`add_host` that carries the fabric's name for the node into the install
+play. See the guest resolver discussion in
+[ansible.md](ansible.md#proxmox-node).
 
 `tests/test_proxmox_console_account.py` pins the console account
 `tasks/proxmox/api.yml` creates: the role holds exactly `VM.Audit` and

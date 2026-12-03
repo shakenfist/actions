@@ -1,29 +1,43 @@
 ---
-# Switch off any enterprise .sources files that are present.
+# Switch off any enterprise repository definitions that are present, in either
+# of the two formats Proxmox ships them in.
 #
-# proxmox-ve installs repository definitions pointing at enterprise.proxmox.com
-# for both PVE and Ceph. Without a subscription those return 401, and apt
-# treats that as a failure of the WHOLE "apt update" rather than of that one
-# repository -- so every later apt run on the box breaks. deb822 has an Enabled
-# field for exactly this.
+# proxmox-ve installs a repository definition pointing at enterprise.proxmox.com
+# (and the Ceph ones appear if ceph is ever installed). Without a subscription
+# those return 401, and apt treats that as a failure of the WHOLE "apt update"
+# rather than of that one repository -- so every later apt run on the box
+# breaks.
+#
+# BOTH formats, because the format follows the PVE major and this play
+# deploys two of them. pve-manager 9.3.1 ships
+# /etc/apt/sources.list.d/pve-enterprise.sources, deb822, which has an Enabled
+# field for exactly this; pve-manager 8.4.21 ships
+# /etc/apt/sources.list.d/pve-enterprise.list holding one line,
+# "deb https://enterprise.proxmox.com/debian/pve bookworm pve-enterprise",
+# which has no such field and is disabled by commenting it out. (Both read out
+# of the published packages; see the fixtures in
+# tests/test_proxmox_install_tasks.py.) Handling only the deb822 form is
+# what this file did when it was written against PVE 9 alone: on bookworm it
+# matched nothing, skipped silently, and left the 401 in place for every
+# later apt run on the node.
 #
 # Included twice, deliberately: once before install.yml's own apt work (where
 # it is a no-op on a fresh box, and the thing that lets a re-run get past the
 # repositories the previous run installed), and once immediately after
 # proxmox-ve is installed (where the files first appear).
 
-# The regex is anchored on purpose. ansible.builtin.find matches "contains"
+# The regexes are anchored on purpose. ansible.builtin.find matches "contains"
 # with re.match, not re.search, so a bare "enterprise.proxmox.com" silently
 # matches nothing at all and the whole task skips -- which is exactly the bug
 # that shipped the first time this was written.
-- name: Find the enterprise repository definitions
+- name: Find the deb822 enterprise repository definitions
   ansible.builtin.find:
     paths: /etc/apt/sources.list.d
     patterns: "*.sources"
     contains: '^URIs:.*enterprise\.proxmox\.com'
   register: _pve_enterprise_repos
 
-- name: Disable the enterprise repositories
+- name: Disable the deb822 enterprise repositories
   ansible.builtin.lineinfile:
     path: "{{ item.path }}"
     regexp: "^Enabled:"
@@ -32,3 +46,40 @@
   loop: "{{ _pve_enterprise_repos.files }}"
   loop_control:
     label: "{{ item.path }}"
+
+- name: Find the one-line enterprise repository definitions
+  ansible.builtin.find:
+    paths: /etc/apt/sources.list.d
+    patterns: "*.list"
+    contains: '^deb\s.*enterprise\.proxmox\.com'
+  register: _pve_enterprise_lists
+
+# Commented rather than deleted: the file is a dpkg conffile, so a removal is
+# recorded as a local deletion, while a comment is a local modification apt
+# keeps. Idempotent because a commented line no longer matches "^deb".
+- name: Disable the one-line enterprise repositories
+  ansible.builtin.replace:
+    path: "{{ item.path }}"
+    regexp: '^(deb\s.*enterprise\.proxmox\.com.*)$'
+    replace: '# \1'
+  loop: "{{ _pve_enterprise_lists.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# The point of all of the above is that apt still works, and nothing else in
+# the play asserts that: install.yml runs no further "apt update" after
+# proxmox-ve is installed, so a repository this file failed to find would
+# leave the deploy green and every later apt run on the node broken. Part of
+# this file rather than of its callers, so the property holds wherever it is
+# included. The cost is one extra apt-get update per inclusion, through the
+# fleet squid like the rest of apt.
+- name: Confirm apt is still usable, with no enterprise 401 left behind
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 0
+  # A cache refresh is not a change to the node, and this one runs on every
+  # inclusion by design, so without this the play can never converge on a
+  # rerun -- and "changed" stops meaning anything on a file whose whole job is
+  # to report a state. What is being tested is apt's exit status, which an
+  # unchanged result reports just as well.
+  changed_when: false
