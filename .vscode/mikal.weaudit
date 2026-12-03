@@ -655,6 +655,134 @@
     {
       "path": "tools/ci-apply-deploy-profile.py",
       "author": "mikal"
+    },
+    {
+      "path": "tools/report-canary-outage.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/ci.md",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_workflow_references.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_smoke_cluster_runner.py",
+      "author": "mikal"
+    },
+    {
+      "path": "AGENTS.md",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/report-proxmox-substrate-outage.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_mermaid_lint.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/mermaid-lint.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/consuming.md",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/export-repo-config.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/ansible.md",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/report-ci-outage.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "ARCHITECTURE.md",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/probe-await-placement.py",
+      "author": "mikal"
+    },
+    {
+      "path": "README.md",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/actionlint.yaml",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/actions.md",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/proxmox-substrate.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_ci_apply_deploy_profile.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_probe_await_placement.py",
+      "author": "mikal"
+    },
+    {
+      "path": "mermaid-lint/action.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "mermaid-lint",
+      "author": "mikal"
+    },
+    {
+      "path": ".pre-commit-config.yaml",
+      "author": "mikal"
+    },
+    {
+      "path": "PUSH-AUDIT.md",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/smoke-cluster.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows",
+      "author": "mikal"
+    },
+    {
+      "path": ".github",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/proxmox-deploy.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_export_repo_config.py",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/create-topology-node.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
