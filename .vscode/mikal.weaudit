@@ -631,6 +631,30 @@
     {
       "path": "renovate.json",
       "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/canary.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "build-smoke-cluster/action.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "build-smoke-cluster",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_report_ci_outage.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_capacity_wait.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci-apply-deploy-profile.py",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
