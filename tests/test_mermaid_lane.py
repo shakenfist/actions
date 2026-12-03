@@ -149,7 +149,6 @@ class FailPathCheckerTest(unittest.TestCase):
                       'diagram failing to parse', result.stderr)
 
 
-
 class LaneStepOrderTest(unittest.TestCase):
     """What the lane reports when one of its steps is upstream's fault.
 
