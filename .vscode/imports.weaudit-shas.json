@@ -1,6 +1,17 @@
 {
   "version": 1,
   "files": {
+    ".github/workflows/pr-re-review.yml": {
+      "sha": "0f38d90143c93506f8c823ca6baf6ed2c7eef132",
+      "date": "2026-11-16",
+      "imported": {
+        "repo": "shakenfist/development",
+        "reviewer": "mikal",
+        "path": ".github/workflows/pr-re-review.yml",
+        "commit": "28ebac12ef1aa4d9a05d6400e073602aa8f4ecdf",
+        "verified": true
+      }
+    },
     "tools/ci-prune-reviews.sh": {
       "sha": "3c00a9489c0b571bfdd0d1f1170344cfc33b44ff",
       "date": "2026-11-01",
