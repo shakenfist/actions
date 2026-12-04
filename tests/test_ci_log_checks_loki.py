@@ -37,6 +37,7 @@ ordinary startup churn, with a query text that still looked right.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -119,12 +120,19 @@ class LokiQueryHarness(unittest.TestCase):
     MARKER_NS = None
     EARLIEST_NS = None
 
-    @classmethod
-    def setUpClass(cls):
-        if shutil.which('jq') is None:
-            raise unittest.SkipTest('ci_log_checks_loki.sh needs jq')
-
     def setUp(self):
+        if shutil.which('jq') is None:
+            # A skip would hide this whole file, and CI is where it
+            # matters: this suite is the only thing that pins the LogQL
+            # and the time anchors before a canary run, so a runner image
+            # that lost jq would leave the gate unchecked and green. Under
+            # CI that is a failure; on a developer host it stays a skip.
+            # Same reasoning, and same shape, as
+            # tests/test_export_repo_config.py.
+            if os.environ.get('CI'):
+                self.fail('jq is not installed, so the Loki queries were not checked')
+            self.skipTest('ci_log_checks_loki.sh needs jq')
+
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
 
@@ -309,6 +317,35 @@ class LokiAnchorNoLogsTest(LokiQueryHarness):
                          % (self.result.stdout, self.result.stderr))
         self.assertIn('no SF logs found at all', self.result.stdout)
         self.assert_once_stable_anchor(self.window_start())
+
+
+class NotReadySiblingPatternTest(unittest.TestCase):
+    """No sibling once-stable check may re-flag the exempted entry.
+
+    On the syslog side that is structural: "ERROR sf" is a flat-text
+    pattern and a JSON line never puts the level next to the logger name.
+    Here it is not. level_msg_query restructures the same pattern into
+    parsed fields -- level == "ERROR" and message containing "sf" -- so
+    the only thing keeping it off the exempted entry is that the message
+    text happens to contain no "sf" substring. That is a contingent
+    property of a string chosen in another repository, so pin it: a
+    rewording that named an sf-* daemon would, for an event emitted at
+    ERROR, hand the Loki gate back the line the carve-out just dropped.
+    """
+
+    PATTERN = re.compile(r'^NOT_READY_MSG="(.*)"$', re.MULTILINE)
+
+    def test_the_exempted_message_cannot_match_the_error_level_check(self):
+        # Read the literal out of the script rather than asserting against
+        # this module's copy of it: the property belongs to the message the
+        # gate actually exempts, and a test that checked its own constant
+        # could not fail.
+        with open(SCRIPT) as f:
+            found = self.PATTERN.findall(f.read())
+        self.assertEqual(1, len(found),
+                         'expected one NOT_READY_MSG in the script, got %s'
+                         % found)
+        self.assertNotIn('sf', found[0].lower())
 
 
 if __name__ == '__main__':

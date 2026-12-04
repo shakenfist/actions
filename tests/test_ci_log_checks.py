@@ -65,6 +65,11 @@ def not_ready_line(extra=None, level='INFO'):
 
 
 ERROR_STATE = '"node_state": "error", "degraded_daemons": ["sf-queues"]'
+# The same extras without json.dumps' ': ' separator. The exclusion pattern
+# allows for either spacing, and this is the fixture for the branch the
+# daemons do not currently render -- a separators= argument, another
+# formatter, or a re-serialising relay would all produce it.
+ERROR_STATE_COMPACT = '"node_state":"error", "degraded_daemons": ["sf-queues"]'
 MISSING_STATE = '"node_state": "missing", "degraded_daemons": ["sf-queues"]'
 NO_STATE = '"degraded_daemons": ["sf-queues"]'
 
@@ -79,9 +84,10 @@ class LogChecksOnceStableTest(unittest.TestCase):
 
         stable_lines land at or after line 1,000 so the once-stable checks
         see them; unstable_lines land before it. prev_lines, when given,
-        become a syslog.1 fixture; when not, SYSLOG_PREV points at a path
-        that does not exist, which is what a freshly rotated CI node looks
-        like.
+        become a syslog.1 fixture, which is what a node whose syslog has
+        rotated looks like; when not, the rotated path is pointed at a file
+        that does not exist, which is a node that has not rotated yet.
+        test_rotated_syslog_is_searched_and_named covers the first.
         """
         unstable_lines = list(unstable_lines or [])
         padding = STABLE_FROM_LINE - 1 - len(unstable_lines)
@@ -98,8 +104,8 @@ class LogChecksOnceStableTest(unittest.TestCase):
                 f.write('\n'.join(prev_lines) + '\n')
 
         environment = dict(os.environ,
-                           SYSLOG=self.syslog,
-                           SYSLOG_PREV=self.syslog_prev)
+                           CI_LOG_CHECKS_SYSLOG=self.syslog,
+                           CI_LOG_CHECKS_SYSLOG_PREV=self.syslog_prev)
         result = subprocess.run(['bash', SCRIPT, 'develop', 'smoke'],
                                 capture_output=True, text=True, env=environment)
 
@@ -110,17 +116,17 @@ class LogChecksOnceStableTest(unittest.TestCase):
         # make every assertion below mean something different. The script
         # names each target it opens, so the check is cheap and specific.
         self.assertIn('LENGTH: %s is ' % self.syslog, result.stdout,
-                      'the SYSLOG override did not take effect:\n%s'
-                      % result.stdout)
+                      'the CI_LOG_CHECKS_SYSLOG override did not take '
+                      'effect:\n%s' % result.stdout)
         if prev_lines is None:
             self.assertIn('MISSING: %s does not exist.' % self.syslog_prev,
                           result.stdout,
-                          'the SYSLOG_PREV override did not take effect:\n%s'
-                          % result.stdout)
+                          'the CI_LOG_CHECKS_SYSLOG_PREV override did not '
+                          'take effect:\n%s' % result.stdout)
         else:
             self.assertIn('LENGTH: %s is ' % self.syslog_prev, result.stdout,
-                          'the SYSLOG_PREV override did not take effect:\n%s'
-                          % result.stdout)
+                          'the CI_LOG_CHECKS_SYSLOG_PREV override did not '
+                          'take effect:\n%s' % result.stdout)
         return result
 
     def assert_clean(self, result):
@@ -141,6 +147,16 @@ class LogChecksOnceStableTest(unittest.TestCase):
     def test_error_state_is_exempt_many_times(self):
         """Repeats are exempt too; the tests drive several placements."""
         self.assert_clean(self.run_script([not_ready_line(ERROR_STATE)] * 5))
+
+    def test_error_state_is_exempt_without_the_separator_space(self):
+        """Both renderings are exempt, which is what the ' ?' is for.
+
+        Every other fixture here carries json.dumps' default ': ', so
+        without this one a tightening of the pattern to require the space
+        would pass the whole suite and fail only against a compact
+        renderer, in a canary.
+        """
+        self.assert_clean(self.run_script([not_ready_line(ERROR_STATE_COMPACT)]))
 
     def test_other_state_still_fails(self):
         """A node that was merely 'missing' is still a finding."""
@@ -208,7 +224,7 @@ class LogChecksOnceStableTest(unittest.TestCase):
     def test_rotated_syslog_is_searched_and_named(self):
         """The syslog.1 path is read, and failures say which file matched.
 
-        Every other test here points SYSLOG_PREV at a file that does not
+        Every other test here points the rotated path at a file that does not
         exist, so without this one the only covered branch of the four
         rotated-file readers is the missing one.
         """
@@ -237,8 +253,11 @@ class LogChecksOnceStableTest(unittest.TestCase):
         self.assertIn('sigterms: 0 from syslog, 1 from syslog.1', result.stdout)
 
 
-class NotReadyMessageAgreementTest(unittest.TestCase):
-    """The two scripts' copies of the message must stay byte-identical.
+class NotReadyCarveOutAgreementTest(unittest.TestCase):
+    """The two scripts' copies of the carve-out must stay in step.
+
+    The carve-out is two literals -- the message and the exempted state --
+    and both are spelled twice.
 
     tools/ci_log_checks.sh greps syslog and tools/ci_log_checks_loki.sh
     queries Loki, and each carries its own NOT_READY_MSG literal because
@@ -252,16 +271,40 @@ class NotReadyMessageAgreementTest(unittest.TestCase):
 
     PATTERN = re.compile(r'^NOT_READY_MSG="(.*)"$', re.MULTILINE)
 
-    def literal(self, path):
+    # The exempted state, as each side spells it: the quoted value inside
+    # the syslog exclusion pattern, and the second argument to
+    # msg_query_except_state at the Loki call site. The second is matched
+    # through the ${NOT_READY_MSG} argument so neither the function
+    # definition nor its header comment can satisfy it.
+    SYSLOG_STATE = re.compile(r"""grep -v -E '"node_state": \?"([^"]+)"'""")
+    LOKI_STATE = re.compile(
+        r'msg_query_except_state "\$\{NOT_READY_MSG\}" "([^"]+)"')
+
+    def extract(self, pattern, path, what):
         with open(path) as f:
-            found = self.PATTERN.findall(f.read())
+            found = pattern.findall(f.read())
         self.assertEqual(1, len(found),
-                         'expected exactly one NOT_READY_MSG in %s, got %s'
-                         % (path, found))
+                         'expected exactly one %s in %s, got %s'
+                         % (what, path, found))
         return found[0]
 
-    def test_the_two_scripts_agree(self):
+    def literal(self, path):
+        return self.extract(self.PATTERN, path, 'NOT_READY_MSG')
+
+    def test_the_two_scripts_agree_on_the_message(self):
         self.assertEqual(self.literal(SCRIPT), self.literal(LOKI_SCRIPT))
+
+    def test_the_two_scripts_agree_on_the_exempted_state(self):
+        """The state value is the other half, and it diverges just as quietly.
+
+        One side exempting a state the other still counts means the two
+        gates disagree about what CI tolerates, with nothing saying so --
+        the same failure the message test exists to prevent.
+        """
+        self.assertEqual(
+            self.extract(self.SYSLOG_STATE, SCRIPT, 'node_state exclusion'),
+            self.extract(self.LOKI_STATE, LOKI_SCRIPT,
+                         'msg_query_except_state call'))
 
 
 if __name__ == '__main__':

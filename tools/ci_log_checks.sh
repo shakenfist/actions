@@ -4,8 +4,14 @@
 # against a captured fixture off a cluster primary -- see
 # tests/test_ci_log_checks.py, which is the only exercise this script gets
 # before a canary run. CI sets neither and gets the real paths.
-SYSLOG="${SYSLOG:-/var/log/syslog}"
-SYSLOG_PREV="${SYSLOG_PREV:-/var/log/syslog.1}"
+#
+# The override names are prefixed because a bare SYSLOG is generic enough
+# to be exported by a wrapper, a profile or a runner environment for its
+# own reasons, and this gate would then read whatever file that chose
+# while still reporting a length and a clean run. Nothing in this
+# repository exports either name; the prefix is what keeps it that way.
+SYSLOG="${CI_LOG_CHECKS_SYSLOG:-/var/log/syslog}"
+SYSLOG_PREV="${CI_LOG_CHECKS_SYSLOG_PREV:-/var/log/syslog.1}"
 
 failures=0
 
@@ -16,7 +22,7 @@ for target in "${SYSLOG}" "${SYSLOG_PREV}"; do
     if [ ! -e "${target}" ]; then
         echo "MISSING: ${target} does not exist."
     else
-        echo "LENGTH: ${target} is "$(wc -l < "${target}")" lines long."
+        echo "LENGTH: ${target} is $(wc -l < "${target}") lines long."
     fi
 done
 
@@ -173,6 +179,13 @@ FORBIDDEN_ONCE_STABLE=("ERROR sf"
 # property that matters: the exempted line stays clean even rendered at
 # ERROR. If "ERROR sf" is ever restructured to match parsed fields the way
 # the Loki script's level_msg_query does, that test is what fails.
+#
+# That structural argument is this script's alone, and does not carry over
+# to ci_log_checks_loki.sh: there the same pattern is already field-parsed
+# (level == "ERROR" and message containing "sf"), so what keeps it off the
+# exempted entry is only that this message holds no "sf" substring.
+# NotReadySiblingPatternTest in tests/test_ci_log_checks_loki.py pins that,
+# because it is a property of a string chosen in the shakenfist repository.
 #
 # Second, the filter is line-wide where the Loki one tests the parsed field,
 # so a line that ever carried two nodes' states would be exempted here and
