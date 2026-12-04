@@ -469,14 +469,6 @@
       "sha": "7a47cf36cae0e8ad650709becea7f2776578d73e",
       "date": "2026-10-16"
     },
-    "tools/ci_log_checks.sh": {
-      "sha": "87a9e0998e4fe62dfb79e041639c37afc7f70e66",
-      "date": "2026-09-10"
-    },
-    "tools/ci_log_checks_loki.sh": {
-      "sha": "7030896ac07c3bc7ff0d905ee4f4ef46fd1e97bf",
-      "date": "2026-11-20"
-    },
     "tools/ci_loki_dump.py": {
       "sha": "da0c391434cab5219ece4bccd37ed44a117b6684",
       "date": "2026-09-28"

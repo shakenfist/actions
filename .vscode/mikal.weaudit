@@ -97,10 +97,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci_log_checks.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tools/ci-make-inventory.py",
       "author": "mikal"
     },
@@ -518,10 +514,6 @@
     },
     {
       "path": "tools/proxmox-self-check.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/ci_log_checks_loki.sh",
       "author": "mikal"
     },
     {
