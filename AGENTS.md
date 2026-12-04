@@ -167,7 +167,11 @@ whose arguments reach the log (`debug`, `fail`, `assert`, `shell`,
 **Some `tools/` scripts only ever run on a remote cluster node,** copied
 there and executed over ssh by `tools/run_remote`. They cannot be
 exercised locally or in CI, so changes to them are effectively untested
-until the canary runs. Be correspondingly careful.
+until the canary runs. Be correspondingly careful. The exceptions are
+`ci_log_checks.sh`, `ci_log_checks_loki.sh` and `ci_node_checks.sh`,
+which have unit tests under `tests/` that run them against fixtures or a
+stubbed `curl`; adding a test seam to one of the others is usually
+cheaper than waiting for a canary.
 
 **A script with no caller in this repository is usually still live.**
 Consumers check this repository out as `actions/` and run scripts

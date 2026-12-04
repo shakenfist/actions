@@ -19,6 +19,7 @@ object. See the field-contract note in tools/ci_log_checks_loki.sh.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -28,6 +29,7 @@ from tests.helpers import REPO_ROOT
 
 
 SCRIPT = os.path.join(REPO_ROOT, 'tools', 'ci_log_checks.sh')
+LOKI_SCRIPT = os.path.join(REPO_ROOT, 'tools', 'ci_log_checks_loki.sh')
 
 # "Once stable" is defined by the script as from line 1,000 of the syslog
 # onwards (`tail -n +1000`), so a fixture has to be padded past that before
@@ -39,11 +41,15 @@ FILLER = ('{"logger_name": "sf/api", "ts": "2026-12-04T00:00:00.000Z", '
           '"level": "INFO", "message": "Starting", "module": "main"}')
 
 
-def not_ready_line(extra=None):
-    """One "told node not ready" event echo, as the daemons render it."""
+def not_ready_line(extra=None, level='INFO'):
+    """One "told node not ready" event echo, as the daemons render it.
+
+    The level is a parameter because this repository does not pin it --
+    see test_error_level_line_is_still_exempt.
+    """
     fields = ['"logger_name": "sf/external_api"',
               '"ts": "2026-12-04T00:00:00.000Z"',
-              '"level": "INFO"',
+              '"level": "%s"' % level,
               '"thread_name": "MainThread"',
               '"pid": 1234',
               '"module": "instance"',
@@ -68,29 +74,54 @@ class LogChecksOnceStableTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
 
-    def run_script(self, stable_lines, unstable_lines=None):
+    def run_script(self, stable_lines, unstable_lines=None, prev_lines=None):
         """Run the checks over a fixture syslog, returning the process.
 
         stable_lines land at or after line 1,000 so the once-stable checks
-        see them; unstable_lines land before it.
+        see them; unstable_lines land before it. prev_lines, when given,
+        become a syslog.1 fixture; when not, SYSLOG_PREV points at a path
+        that does not exist, which is what a freshly rotated CI node looks
+        like.
         """
         unstable_lines = list(unstable_lines or [])
         padding = STABLE_FROM_LINE - 1 - len(unstable_lines)
         self.assertGreater(padding, 0, 'too many unstable lines for the fixture')
         body = unstable_lines + [FILLER] * padding + list(stable_lines)
 
-        syslog = os.path.join(self.tmp, 'syslog')
-        with open(syslog, 'w') as f:
+        self.syslog = os.path.join(self.tmp, 'syslog')
+        with open(self.syslog, 'w') as f:
             f.write('\n'.join(body) + '\n')
 
+        self.syslog_prev = os.path.join(self.tmp, 'syslog.1')
+        if prev_lines is not None:
+            with open(self.syslog_prev, 'w') as f:
+                f.write('\n'.join(prev_lines) + '\n')
+
         environment = dict(os.environ,
-                           SYSLOG=syslog,
-                           # Deliberately absent: the script reports it
-                           # missing and carries on, which is what a
-                           # freshly rotated CI node looks like.
-                           SYSLOG_PREV=os.path.join(self.tmp, 'syslog.1'))
-        return subprocess.run(['bash', SCRIPT, 'develop', 'smoke'],
-                              capture_output=True, text=True, env=environment)
+                           SYSLOG=self.syslog,
+                           SYSLOG_PREV=self.syslog_prev)
+        result = subprocess.run(['bash', SCRIPT, 'develop', 'smoke'],
+                                capture_output=True, text=True, env=environment)
+
+        # Prove the seam took effect before anything else is asserted. The
+        # env overrides exist only for these tests, so nothing else would
+        # notice them being renamed or dropped -- and a script that had
+        # silently fallen back to the runner's real /var/log/syslog would
+        # make every assertion below mean something different. The script
+        # names each target it opens, so the check is cheap and specific.
+        self.assertIn('LENGTH: %s is ' % self.syslog, result.stdout,
+                      'the SYSLOG override did not take effect:\n%s'
+                      % result.stdout)
+        if prev_lines is None:
+            self.assertIn('MISSING: %s does not exist.' % self.syslog_prev,
+                          result.stdout,
+                          'the SYSLOG_PREV override did not take effect:\n%s'
+                          % result.stdout)
+        else:
+            self.assertIn('LENGTH: %s is ' % self.syslog_prev, result.stdout,
+                          'the SYSLOG_PREV override did not take effect:\n%s'
+                          % result.stdout)
+        return result
 
     def assert_clean(self, result):
         self.assertEqual(0, result.returncode,
@@ -156,18 +187,81 @@ class LogChecksOnceStableTest(unittest.TestCase):
         self.assert_clean(
             self.run_script([], unstable_lines=[not_ready_line(MISSING_STATE)]))
 
-    def test_message_is_not_error_level(self):
-        """The exempted line must not be caught by "ERROR sf" instead.
+    def test_error_level_line_is_still_exempt(self):
+        """No other once-stable pattern may re-flag the exempted line.
 
-        eventlog.add_event_multi logs the echo at INFO unless the caller
-        asks otherwise, and this call site does not, so the level column
-        cannot re-flag the line through the "ERROR sf" once-stable pattern
-        and defeat the carve-out. If the emitting side ever promoted this
-        event to error, this test is what notices.
+        The one that could is "ERROR sf", and the level of this event is
+        not pinned from this repository -- eventlog.add_event_multi
+        chooses it, in shakenfist. So rather than assert the level, render
+        the exempted line at ERROR and assert the run is still clean: the
+        property that matters is that the carve-out cannot be defeated by
+        a sibling pattern, whatever level the emitting side picks.
+
+        "ERROR sf" is a flat-text pattern and a JSON line never puts the
+        level next to the logger name, so this holds today. If it is ever
+        restructured to match parsed fields the way the Loki script's
+        level_msg_query does, this test is what fails.
         """
-        result = self.run_script([not_ready_line(ERROR_STATE)])
+        self.assert_clean(
+            self.run_script([not_ready_line(ERROR_STATE, level='ERROR')]))
+
+    def test_rotated_syslog_is_searched_and_named(self):
+        """The syslog.1 path is read, and failures say which file matched.
+
+        Every other test here points SYSLOG_PREV at a file that does not
+        exist, so without this one the only covered branch of the four
+        rotated-file readers is the missing one.
+        """
+        result = self.run_script(
+            [], prev_lines=[FILLER, 'Dumping thread traces', FILLER])
+        self.assertEqual(1, result.returncode,
+                         'expected a failure, got:\n%s' % result.stdout)
+        self.assertIn('FAILURE: Forbidden string found in %s 1 times.'
+                      % self.syslog_prev, result.stdout)
+
+    def test_rotated_syslog_counts_reach_the_summary(self):
+        """Both halves of the etcd and SIGTERM summaries are reported.
+
+        The summary lines interpolate a per-file count each, and a
+        mis-spelled variable there prints as empty rather than failing,
+        so only an assertion on the rendered text catches it.
+        """
+        result = self.run_script(
+            ['Building new etcd connection'],
+            prev_lines=['Building new etcd connection'] * 2
+            + ['Sent SIGTERM to 1234'])
         self.assert_clean(result)
-        self.assertIn('"level": "INFO"', not_ready_line(ERROR_STATE))
+        self.assertIn('etcd connections: 1 from syslog, 2 from syslog.1',
+                      result.stdout)
+        self.assertIn('This CI run created 3 etcd connections.', result.stdout)
+        self.assertIn('sigterms: 0 from syslog, 1 from syslog.1', result.stdout)
+
+
+class NotReadyMessageAgreementTest(unittest.TestCase):
+    """The two scripts' copies of the message must stay byte-identical.
+
+    tools/ci_log_checks.sh greps syslog and tools/ci_log_checks_loki.sh
+    queries Loki, and each carries its own NOT_READY_MSG literal because
+    run_remote copies the scripts to a node one at a time, so there is
+    nowhere to source a shared definition from. Only a comment holds them
+    in step, and a divergence is silent in both directions: the syslog
+    side would stop exempting the expected line (red CI on the case the
+    carve-out exists for) while the Loki side carried on exempting a
+    message the forbidden list no longer named.
+    """
+
+    PATTERN = re.compile(r'^NOT_READY_MSG="(.*)"$', re.MULTILINE)
+
+    def literal(self, path):
+        with open(path) as f:
+            found = self.PATTERN.findall(f.read())
+        self.assertEqual(1, len(found),
+                         'expected exactly one NOT_READY_MSG in %s, got %s'
+                         % (path, found))
+        return found[0]
+
+    def test_the_two_scripts_agree(self):
+        self.assertEqual(self.literal(SCRIPT), self.literal(LOKI_SCRIPT))
 
 
 if __name__ == '__main__':

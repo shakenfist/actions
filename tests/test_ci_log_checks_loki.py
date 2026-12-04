@@ -22,9 +22,18 @@ pins -- confirms `| json | extra_node_state != "error"` drops it while
 live Loki and so is not reproduced here; the script's header note records
 it.
 
-curl is stubbed rather than a Loki stood up: it records the LogQL of every
-query_range call and answers each with an empty result set, which is
-enough to read back every query the script would issue for a clean run.
+curl is stubbed rather than a Loki stood up: it records the LogQL and the
+start timestamp of every query_range call, and answers each with an empty
+result set unless the test asked for a steady-state marker or an earliest
+log entry. That is enough to read back every query the script would issue
+for a clean run, which window each one ran over, and which of the three
+time-anchor branches it took.
+
+The start timestamp is recorded because it is as load-bearing as the query
+text and fails just as quietly: "not ready" is entirely expected during
+cluster startup, so a once-stable check accidentally issued from the window
+start rather than the steady-state anchor would turn the gate red on
+ordinary startup churn, with a query text that still looked right.
 """
 
 import os
@@ -40,24 +49,76 @@ SCRIPT = os.path.join(REPO_ROOT, 'tools', 'ci_log_checks_loki.sh')
 
 NOT_READY_MSG = 'API query for node told node not ready'
 
+# The steady-state marker's timestamp, as the stub reports it. Any value
+# inside the query window would do; this one is a plausible mid-run ns
+# timestamp, and what matters is that it is nowhere near the window start
+# so the two anchors cannot be confused.
+MARKER_TS_NS = 1796342400000000000
+
+# What the fallback branch sees instead: the earliest SF log entry, from
+# which the anchor is (earliest + STABLE_GRACE_SECONDS). Deliberately a
+# different value from the marker, so a test cannot pass by reading the
+# wrong one. STABLE_GRACE_SECONDS mirrors the script's own default.
+EARLIEST_TS_NS = 1796342000000000000
+STABLE_GRACE_SECONDS = 60
+
 CURL = """#!/bin/bash
 # Stub curl for ci_log_checks_loki.sh: answer the readiness probe, record
-# each query_range LogQL to STUB_QUERY_LOG, and return no matches.
+# each query_range call's LogQL and start timestamp to STUB_QUERY_LOG, and
+# answer with no matches -- so no check can fail and a clean run's whole
+# query list is readable.
+#
+# Two queries are answered with an entry instead, when the test asks for
+# one: STUB_MARKER_NS is the timestamp the steady-state marker query
+# reports, and STUB_EARLIEST_NS is what the bare {job="shakenfist"}
+# fallback query reports. Leaving both unset is the no-logs-at-all branch.
 for arg in "$@"; do
     case "${arg}" in
         */ready) exit 0 ;;
     esac
 done
+
+query=""
+start=""
 for arg in "$@"; do
     case "${arg}" in
-        query=*) printf '%s\\n' "${arg#query=}" >> "${STUB_QUERY_LOG}" ;;
+        query=*) query="${arg#query=}" ;;
+        start=*) start="${arg#start=}" ;;
     esac
 done
-printf '%s' '{"status":"success","data":{"resultType":"streams","result":[]}}'
+printf '%s\\t%s\\n' "${query}" "${start}" >> "${STUB_QUERY_LOG}"
+
+entry_ns=""
+case "${query}" in
+    *'daemon="cluster"'*'Running cluster maintenance'*)
+        entry_ns="${STUB_MARKER_NS:-}" ;;
+    '{job="shakenfist"}')
+        entry_ns="${STUB_EARLIEST_NS:-}" ;;
+esac
+
+if [ -n "${entry_ns}" ]; then
+    printf '%s' '{"status":"success","data":{"resultType":"streams","result":'
+    printf '%s' '[{"stream":{"daemon":"cluster","host":"node1"},'
+    printf '"values":[["%s","{}"]]}]}}' "${entry_ns}"
+else
+    printf '%s' '{"status":"success","data":{"resultType":"streams","result":[]}}'
+fi
 """
 
+MARKER_QUERY_FRAGMENT = 'Running cluster maintenance'
+SIGTERM_FRAGMENT = 'Sent SIGTERM to '
+ALWAYS_FORBIDDEN_FRAGMENT = 'Dumping thread traces'
+ONCE_STABLE_FRAGMENT = 'Cluster not yet stable'
 
-class LokiLogChecksQueryTest(unittest.TestCase):
+
+class LokiQueryHarness(unittest.TestCase):
+    """Runs the script once under the stub and reads back the calls made."""
+
+    # Which time-anchor branch the subclass wants. Both None is the
+    # no-logs-at-all branch.
+    MARKER_NS = None
+    EARLIEST_NS = None
+
     @classmethod
     def setUpClass(cls):
         if shutil.which('jq') is None:
@@ -78,11 +139,55 @@ class LokiLogChecksQueryTest(unittest.TestCase):
         environment = dict(os.environ,
                            PATH='%s:%s' % (self.tmp, os.environ['PATH']),
                            STUB_QUERY_LOG=self.query_log)
+        if self.MARKER_NS is not None:
+            environment['STUB_MARKER_NS'] = str(self.MARKER_NS)
+        if self.EARLIEST_NS is not None:
+            environment['STUB_EARLIEST_NS'] = str(self.EARLIEST_NS)
+
         self.result = subprocess.run(['bash', SCRIPT, 'develop', 'smoke'],
                                      capture_output=True, text=True,
                                      env=environment)
+        self.calls = []
         with open(self.query_log) as f:
-            self.queries = [line for line in f.read().splitlines() if line]
+            for line in f.read().splitlines():
+                if not line:
+                    continue
+                query, _, start = line.partition('\t')
+                self.calls.append((query, start))
+        self.queries = [query for query, _ in self.calls]
+
+    def start_for(self, fragment):
+        """The start timestamp of the one query containing fragment."""
+        starts = [start for query, start in self.calls if fragment in query]
+        self.assertEqual(1, len(starts),
+                         'expected one query containing %r, got %d'
+                         % (fragment, len(starts)))
+        return starts[0]
+
+    def window_start(self):
+        """START_NS, read off a query that is not once-stable gated."""
+        return self.start_for(SIGTERM_FRAGMENT)
+
+    def not_ready_queries(self):
+        return [q for q in self.queries if NOT_READY_MSG in q]
+
+    def assert_once_stable_anchor(self, expected):
+        """Every once-stable check ran from the anchor, and no other did."""
+        self.assertEqual(expected, self.start_for(NOT_READY_MSG))
+        self.assertEqual(expected, self.start_for(ONCE_STABLE_FRAGMENT))
+        self.assertEqual(self.window_start(),
+                         self.start_for(ALWAYS_FORBIDDEN_FRAGMENT))
+        # The anchor cannot be derived from a query issued after it is
+        # chosen, so the marker query itself runs over the full window.
+        self.assertEqual(self.window_start(),
+                         self.start_for(MARKER_QUERY_FRAGMENT))
+        for query, start in self.calls:
+            self.assertIn(start, (self.window_start(), expected),
+                          'unexpected start %s for: %s' % (start, query))
+
+
+class LokiLogChecksQueryTest(LokiQueryHarness):
+    MARKER_NS = MARKER_TS_NS
 
     def test_clean_run_passes(self):
         """With no matches anywhere, the gate passes and queried Loki."""
@@ -90,9 +195,6 @@ class LokiLogChecksQueryTest(unittest.TestCase):
                          'expected a pass, got:\n%s\n%s'
                          % (self.result.stdout, self.result.stderr))
         self.assertTrue(self.queries, 'no Loki queries were issued')
-
-    def not_ready_queries(self):
-        return [q for q in self.queries if NOT_READY_MSG in q]
 
     def test_not_ready_is_checked_exactly_once(self):
         """One check, so the exemption cannot be bypassed by a sibling.
@@ -157,6 +259,56 @@ class LokiLogChecksQueryTest(unittest.TestCase):
         """
         query = self.not_ready_queries()[0]
         self.assertNotIn('|= ', query)
+
+    def test_not_ready_check_runs_from_the_steady_state_anchor(self):
+        """The window matters as much as the query text.
+
+        "not ready" is normal while a cluster is coming up, so this check
+        has to start at the steady-state anchor and not at the start of
+        the query window. Passing START_NS instead would leave every
+        query-text assertion in this file passing while the gate went red
+        on ordinary startup churn.
+        """
+        self.assertNotEqual(str(MARKER_TS_NS), self.window_start(),
+                            'the two anchors must differ for this to mean '
+                            'anything')
+        self.assert_once_stable_anchor(str(MARKER_TS_NS))
+
+    def test_marker_timestamp_is_reported(self):
+        """The chosen anchor is printed, so a canary log can be read."""
+        self.assertIn('Using steady-state marker', self.result.stdout)
+        self.assertIn('%d ns as the once-stable anchor' % MARKER_TS_NS,
+                      self.result.stdout)
+
+
+class LokiAnchorFallbackTest(LokiQueryHarness):
+    """Marker missing, logs present: anchor is earliest + grace."""
+
+    EARLIEST_NS = EARLIEST_TS_NS
+
+    def test_anchor_falls_back_to_earliest_plus_grace(self):
+        expected = EARLIEST_TS_NS + STABLE_GRACE_SECONDS * 1000000000
+        self.assertEqual(0, self.result.returncode,
+                         'expected a pass, got:\n%s\n%s'
+                         % (self.result.stdout, self.result.stderr))
+        self.assertIn('steady-state marker not found', self.result.stdout)
+        self.assert_once_stable_anchor(str(expected))
+
+
+class LokiAnchorNoLogsTest(LokiQueryHarness):
+    """Nothing in Loki at all: the once-stable checks span the window.
+
+    This is the branch every other test in this file used to run under,
+    and it is the one where the two anchors are indistinguishable -- which
+    is why the marker cases above exist.
+    """
+
+    def test_anchor_is_the_window_start(self):
+        self.assertEqual(0, self.result.returncode,
+                         'expected a pass, got:\n%s\n%s'
+                         % (self.result.stdout, self.result.stderr))
+        self.assertIn('no SF logs found at all', self.result.stdout)
+        self.assert_once_stable_anchor(self.window_start())
 
 
 if __name__ == '__main__':

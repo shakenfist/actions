@@ -66,10 +66,13 @@ set -euo pipefail
 # here. (ci_event_checks.sh, which was entirely etcd-centric, likewise
 # gets no Loki successor.)
 #
-# This script only ever runs on a cluster primary, so the only automated
-# check it gets is pre-commit's shellcheck, gated at error severity. A
-# smoke cluster run against a live Loki is the only thing that exercises
-# it fully.
+# This script only ever runs on a cluster primary, so what can be checked
+# off one is limited. The LogQL it builds, and the time anchor each query
+# runs from, are pinned by tests/test_ci_log_checks_loki.py (curl stubbed,
+# no Loki), and pre-commit's shellcheck gates the shell at error severity.
+# Everything downstream of the query -- that Loki parses and filters the
+# way these queries assume -- is only exercised by a smoke cluster run
+# against a live Loki.
 
 BRANCH="${1:-}"
 JOB_NAME="${2:-}"

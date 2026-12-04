@@ -13,10 +13,10 @@ echo
 echo "Running log checks for branch ${1} and job ${2}."
 echo
 for target in "${SYSLOG}" "${SYSLOG_PREV}"; do
-    if [ ! -e ${target} ]; then
+    if [ ! -e "${target}" ]; then
         echo "MISSING: ${target} does not exist."
     else
-        echo "LENGTH: ${target} is "$(cat ${target} | wc -l)" lines long."
+        echo "LENGTH: ${target} is "$(wc -l < "${target}")" lines long."
     fi
 done
 
@@ -37,7 +37,7 @@ else
 fi
 
 echo
-echo "etcd connections: ${etcd_conns_a} from syslog, ${etcd_conn_b} from syslog.1"
+echo "etcd connections: ${etcd_conns_a} from syslog, ${etcd_conns_b} from syslog.1"
 etcd_conns=$(( ${etcd_conns_a} + ${etcd_conns_b} ))
 echo "This CI run created ${etcd_conns} etcd connections."
 if [ ${etcd_conns} -gt 5000 ]; then
@@ -111,7 +111,7 @@ do
     echo "    Check for >>${forbid}<< in logs."
 
     for target in "${SYSLOG}" "${SYSLOG_PREV}"; do
-        if [ ! -e ${target} ]; then
+        if [ ! -e "${target}" ]; then
             continue
         fi
 
@@ -159,12 +159,25 @@ FORBIDDEN_ONCE_STABLE=("ERROR sf"
 #
 # so the key and value are JSON double-quoted and json.dumps' ": " separator
 # is what the optional space in the pattern allows for. Two consequences
-# worth knowing. The message is logged at INFO (eventlog.add_event_multi
-# calls log.info unless the caller asks for error), so the "ERROR sf" pattern
-# above does not re-flag the same line and defeat this carve-out. And the
-# filter is line-wide where the Loki one tests the parsed field, so a line
-# that ever carried two nodes' states would be exempted here and counted
-# there; no caller does that today -- the extras come from a single Node.
+# worth knowing.
+#
+# First, no other once-stable pattern can re-flag the exempted line and
+# defeat the carve-out. The one that could in principle is "ERROR sf", and
+# it cannot for a structural reason rather than a contingent one: it is a
+# flat-text pattern from the days of "LEVEL message" syslog lines, and in a
+# JSON-rendered line the level and the logger name are never adjacent
+# (`"level": "ERROR", "logger_name": "sf/..."` holds no literal "ERROR sf").
+# So the level this event is logged at does not matter here, and nothing in
+# this repository pins it -- that is eventlog.add_event_multi's choice, in
+# the shakenfist repository. test_error_level_line_is_still_exempt pins the
+# property that matters: the exempted line stays clean even rendered at
+# ERROR. If "ERROR sf" is ever restructured to match parsed fields the way
+# the Loki script's level_msg_query does, that test is what fails.
+#
+# Second, the filter is line-wide where the Loki one tests the parsed field,
+# so a line that ever carried two nodes' states would be exempted here and
+# counted there; no caller does that today -- the extras come from a single
+# Node.
 once_stable_matches() {
     local forbid="${1}"
     local matches
