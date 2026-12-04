@@ -17,6 +17,30 @@ set -euo pipefail
 # plus any .with_fields(...) keys (instance_uuid, network_uuid,
 # request_id, ...).
 #
+# Where those .with_fields(...) keys land, and therefore what `| json`
+# names them, is worth stating precisely, because the obvious reading of
+# the line above is wrong for event echoes.
+# shakenfist_utilities.logs.JsonFormatter.format() does
+# `obj.update(extra_fields)`, so each with_fields key becomes a TOP-LEVEL
+# JSON key -- and, because the update runs last, one named `message`
+# overwrites the formatter's own. That is why the event echo lines, whose
+# LogRecord message is the constant "Added event", are matchable here on
+# `message` at all.
+#
+# But a with_fields value that is itself a dict stays a NESTED object, and
+# eventlog.add_event_multi() passes the caller's `extra` dict under a key
+# literally named `extra`. Loki's `json` stage flattens nested objects with
+# an underscore, so an event's extra.node_state is the label
+# `extra_node_state`, NOT `node_state`. Verified, not assumed: the record
+# emitted through the real formatter is
+#     {..., "message": "API query for node told node not ready", ...,
+#      "extra": {"node_state": "error", "degraded_daemons": ["sf-queues"]}}
+# and pushing that line into Loki 3.4.2 (the version tools/ci-install-loki.sh
+# pins) shows `| json | extra_node_state != "error"` dropping it while
+# `| json | node_state != "error"` drops nothing, because `node_state` does
+# not exist. tests/test_ci_log_checks_loki.py pins the field name on this
+# side so a rename cannot pass silently.
+#
 # Because the lines are JSON, we DO NOT raw-grep the line with `|=`
 # (which is brittle against JSON-escaped quotes). Instead we parse with
 # `| json` and match the structured fields, e.g.
@@ -42,10 +66,13 @@ set -euo pipefail
 # here. (ci_event_checks.sh, which was entirely etcd-centric, likewise
 # gets no Loki successor.)
 #
-# This script only ever runs on a cluster primary, so the only automated
-# check it gets is pre-commit's shellcheck, gated at error severity. A
-# smoke cluster run against a live Loki is the only thing that exercises
-# it fully.
+# This script only ever runs on a cluster primary, so what can be checked
+# off one is limited. The LogQL it builds, and the time anchor each query
+# runs from, are pinned by tests/test_ci_log_checks_loki.py (curl stubbed,
+# no Loki), and pre-commit's shellcheck gates the shell at error severity.
+# Everything downstream of the query -- that Loki parses and filters the
+# way these queries assume -- is only exercised by a smoke cluster run
+# against a live Loki.
 
 BRANCH="${1:-}"
 JOB_NAME="${2:-}"
@@ -203,6 +230,19 @@ msg_query() {
     local pat
     pat=$(regex_escape "${1}")
     printf '%s' '{job="shakenfist"} | json | message =~ `(?i)'"${pat}"'`'
+}
+
+# msg_query_except_state <pattern> <node_state> -- as msg_query, but drop
+# entries whose structured extra.node_state is exactly <node_state>. Loki's
+# `json` stage flattens the nested `extra` object to the label
+# `extra_node_state` -- see the field-contract note in this script's header
+# for why that, and not `node_state`, is the name. The filter is `!=` rather
+# than a positive match on purpose: an entry with no such field (or a
+# renamed one) compares as the empty string, so it is NOT exempted and is
+# still counted. A wrong guess about the field name therefore fails closed
+# (the check stays red) rather than silently disabling the check.
+msg_query_except_state() {
+    printf '%s | extra_node_state != "%s"' "$(msg_query "${1}")" "${2}"
 }
 
 # level_msg_query <level> <pattern> -- restructured query for the old
@@ -386,13 +426,24 @@ FORBIDDEN_ONCE_STABLE_MSG=(
     # NOTE: the systemd "Failed with result 'exit-code'." line is NOT
     # checked here (systemd-origin, not in Loki); the per-node
     # systemctl/journald check (ci_node_checks.sh) gates it instead.
-    "API query for node told node not ready"
     "Not processing queues as dependencies are unhealthy"
 )
 for forbid in "${FORBIDDEN_ONCE_STABLE_MSG[@]}"; do
     check_forbidden "$(msg_query "${forbid}")" \
         "${forbid} (once stable)" "${STABLE_START_NS}" "${END_NS}"
 done
+
+# A node that is not in the 'created' state correctly tells the API it is not
+# ready, and the API says so with an audit event carrying extra.node_state.
+# Node resource health tests (shakenfist/deploy/noderesourcehealthtests.py,
+# issue 5089) deliberately drive a node into 'error' and assert placement on
+# it is refused, so that event with node_state "error" is expected and is
+# exempted. Any other node_state (e.g. a node that was merely 'missing' or
+# 'stopped'), or an event with no node_state at all, still fails the job.
+NOT_READY_MSG="API query for node told node not ready"
+check_forbidden "$(msg_query_except_state "${NOT_READY_MSG}" "error")" \
+    "${NOT_READY_MSG} unless node_state is error (once stable)" \
+    "${STABLE_START_NS}" "${END_NS}"
 
 echo
 if [ "${failures}" -gt 0 ]; then
