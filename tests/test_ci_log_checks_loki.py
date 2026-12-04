@@ -28,7 +28,6 @@ enough to read back every query the script would issue for a clean run.
 """
 
 import os
-import re
 import shutil
 import subprocess
 import tempfile
