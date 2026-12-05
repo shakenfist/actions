@@ -549,7 +549,11 @@ You are reviewing Pull Request #${pr_number} for a Shaken Fist project.
 
 ## Important Rules
 
-1. Every item MUST have: id, title, category, action
+1. Every item MUST have: id, title, category, action. An item
+   accepts ONLY the fields in the example above (id, title, category,
+   severity, action, description, location, suggestion, rationale).
+   Do NOT add any other field, not even an empty one such as
+   "category_note": put anything else in description or rationale.
 2. Items with action="fix" MUST have severity
 3. Items with action="none" or "consider" SHOULD have rationale
 4. Include location (file:lines) when referencing specific code
