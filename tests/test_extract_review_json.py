@@ -686,6 +686,19 @@ class MainTest(unittest.TestCase):
         with open(path) as f:
             self.assertEqual(json.load(f), REVIEW)
 
+    def test_an_undeclared_item_key_is_dropped_and_logged(self):
+        review = {'summary': 's', 'items': [
+            item(1), dict(item(2), category_note='')]}
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code, output, path = self.run_main(fenced(json.dumps(review)))
+        self.assertEqual(code, 0)
+        self.assertEqual(output, 'status=ok')
+        with open(path) as f:
+            self.assertEqual(json.load(f)['items'], [item(1), item(2)])
+        self.assertIn('dropped undeclared field "category_note" from '
+                      'item 2', stderr.getvalue())
+
     def test_a_salvaged_review_is_written_with_its_caveat(self):
         text = json.dumps(REVIEW)
         code, output, path = self.run_main(
@@ -727,6 +740,50 @@ class MainTest(unittest.TestCase):
                     extract.main()
         self.assertEqual(caught.exception.code, 1)
         self.assertIn('Usage:', stdout.getvalue())
+
+
+class StripUndeclaredItemFieldsTest(unittest.TestCase):
+    """An unknown key on an item costs that key, not the review.
+
+    review-schema.json closes the item object, and the reviewer has
+    twice added "category_note": "" to a finding, which failed
+    validation and discarded the whole review (actions#289).
+    """
+
+    def test_an_undeclared_key_is_dropped_and_reported(self):
+        data = {'summary': 's', 'items': [
+            dict(item(1), category_note=''),
+            dict(item(2), severity='low', rationale='r')]}
+        data, stripped = extract.strip_undeclared_item_fields(data)
+        self.assertEqual(stripped, [(1, 'category_note', '')])
+        self.assertEqual(data['items'], [
+            item(1), dict(item(2), severity='low', rationale='r')])
+
+    def test_the_value_is_kept_in_the_report(self):
+        _, stripped = extract.strip_undeclared_item_fields(
+            {'items': [dict(item(4), note='something to say')]})
+        lines = extract.describe_stripped(stripped)
+        self.assertEqual(len(lines), 1)
+        self.assertIn('"note"', lines[0])
+        self.assertIn('something to say', lines[0])
+
+    def test_nothing_else_is_touched(self):
+        # A wrong type or enum is left for validation to reject, and
+        # keys outside items are not this function's business.
+        data = {'summary': 's', 'extra': 1, 'items': [
+            dict(item(1), severity='urgent', category='bug')],
+            'positive_feedback': [{'title': 't', 'description': 'd',
+                                   'more': 1}]}
+        before = json.loads(json.dumps(data))
+        data, stripped = extract.strip_undeclared_item_fields(data)
+        self.assertEqual(stripped, [])
+        self.assertEqual(data, before)
+
+    def test_every_declared_field_is_allowed(self):
+        self.assertEqual(
+            extract.ITEM_FIELDS,
+            {'id', 'title', 'category', 'severity', 'action',
+             'description', 'location', 'suggestion', 'rationale'})
 
 
 class SalvagedReviewIsUsableTest(unittest.TestCase):

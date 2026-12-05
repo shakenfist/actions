@@ -137,6 +137,22 @@ REVIEW_REQUIRED_FIELDS = tuple(SCHEMA.get('required', []))
 ITEM_RULES = item_rules(SCHEMA)
 
 
+def closed_item_fields(schema):
+    """Return the set of fields an item may carry, or None if it is open.
+
+    Read from the schema, not restated: review-schema.json closes the
+    item object with additionalProperties false and lists the fields it
+    allows, and this follows whatever it says.
+    """
+    item_schema = schema['properties']['items']['items']
+    if item_schema.get('additionalProperties') is not False:
+        return None
+    return set(item_schema.get('properties', {}))
+
+
+ITEM_FIELDS = closed_item_fields(SCHEMA)
+
+
 # What may follow a JSON value, which is how a quote that ends a string
 # is told apart from one quoted inside it. See _closes_string().
 VALUE_STARTS = '"{[-0123456789'
@@ -624,6 +640,47 @@ def extract(text):
     raise ExtractionError('no JSON block held anything shaped like a review')
 
 
+def strip_undeclared_item_fields(data):
+    """Drop keys from each item that the schema does not declare.
+
+    Returns (data, stripped), where stripped is a list of
+    (item id, key, value) for what was removed. The schema closes the
+    item object, so a model that adds a field of its own ("category_note"
+    is the one seen, twice, both times an empty string) would otherwise
+    fail validation and cost the whole review. Only an unknown key is
+    dropped: a wrong type, a bad enum or a missing required field still
+    reaches validation and fails it, exactly as before, so this does not
+    make the validator more permissive about what a finding says.
+
+    An unknown key can be the model reaching for somewhere to put
+    something the schema has no room for, so the caller reports each
+    one with its value rather than discarding it silently.
+    """
+    stripped = []
+    if ITEM_FIELDS is None:
+        return data, stripped
+    for index, item in enumerate(data.get('items', [])):
+        if not isinstance(item, dict):
+            continue
+        for key in [k for k in item if k not in ITEM_FIELDS]:
+            stripped.append((item.get('id', index), key, item.pop(key)))
+    return data, stripped
+
+
+def describe_stripped(stripped):
+    """One log line per stripped key, with a bounded copy of its value."""
+    lines = []
+    for item_id, key, value in stripped:
+        shown = json.dumps(value)
+        if len(shown) > 200:
+            shown = shown[:200] + '...'
+        # json.dumps() leaves no newline in either, so the line cannot
+        # start another log command.
+        lines.append(f'Note: dropped undeclared field {json.dumps(key)[:80]}'
+                     f' from item {json.dumps(item_id)[:20]}: {shown}')
+    return lines
+
+
 def main():
     if len(sys.argv) != 3:
         print(__doc__)
@@ -639,6 +696,12 @@ def main():
     except ExtractionError as e:
         print(f'status={e.status} reason={e}')
         sys.exit(e.exit_code)
+
+    data, stripped = strip_undeclared_item_fields(data)
+    for line in describe_stripped(stripped):
+        # Stderr, so it reaches the step log without disturbing the
+        # status line the shell reads from stdout.
+        print(line, file=sys.stderr)
 
     output_path.write_text(json.dumps(data, indent=2))
     print(f'status={status}')
