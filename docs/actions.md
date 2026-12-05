@@ -335,6 +335,24 @@ the summary fails or no finding is left the outcome is the cut-off
 comment instead. A review that was not truncated is never pruned: it
 fails validation red, as the table says.
 
+One narrow thing is forgiven in every review, whole or salvaged: a key
+on a finding that the schema does not declare. The schema closes the
+finding object, and the model has twice added `"category_note": ""` to
+one, which used to discard an otherwise complete review (actions#289).
+`extract-review-json.py` removes undeclared keys from each item before
+writing the review, reading the allowed set from `review-schema.json`,
+and logs each one it removed to the step log with the item id and the
+value, as `Note: dropped undeclared field ...`, so a model that is
+trying to say something the schema has no room for stays visible there.
+Only unknown keys go: a wrong type, a bad enum or a missing required
+field still fails validation and, in a whole review, goes red. The
+prompt also tells the model that a finding takes only the listed
+fields, which lowers how often the key is added at all.
+
+Whether a validation failure can ever report a green job: it cannot.
+Every path out of the script that is not an explicit green outcome
+above goes through `review_failed()`, which exits 1.
+
 A truncated response can carry the same stray quote, and there it does
 more damage: the salvage walk-back tracks strings to find where it can
 safely cut, and an unescaped quote puts every cut after it in the wrong

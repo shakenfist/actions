@@ -485,6 +485,38 @@ class ReviewOutcomeTest(unittest.TestCase):
         self.assertIn('Extraction: status=ok', result.stdout)
         self.assertIn('failed schema validation', summary)
 
+    def test_a_whole_review_with_a_stray_empty_key_is_posted_green(self):
+        # actions#289: "category_note": "" on one finding, which the
+        # closed item schema rejected, costing the whole review.
+        items = [dict(self.ITEMS[1], id=1),
+                 dict(self.ITEMS[1], id=2, action='consider',
+                      category_note='')]
+        result, summary = self.run_reviewer(
+            '```json\n' + json.dumps({'summary': 's', 'items': items})
+            + '\n```\n')
+        self.assertEqual(result.returncode, 0,
+                         result.stdout + result.stderr)
+        self.assertIn('Extraction: status=ok', result.stdout)
+        self.assertIn('dropped undeclared field "category_note" from '
+                      'item 2', result.stdout + result.stderr)
+        review = self.posted_review()
+        self.assertEqual([i['id'] for i in review['items']], [1, 2])
+        self.assertNotIn('category_note', review['items'][1])
+        self.assertNotIn('caveat', review)
+
+    def test_a_stray_key_does_not_excuse_an_item_that_is_wrong(self):
+        # Only the unknown key is forgiven. The bad severity beside it
+        # still fails the whole review, as actions#174 intends.
+        items = [dict(self.ITEMS[1], id=1, category_note=''),
+                 dict(self.ITEMS[0], id=2, category_note='')]
+        result, summary = self.run_reviewer(
+            '```json\n' + json.dumps({'summary': 's', 'items': items})
+            + '\n```\n')
+        self.assertEqual(result.returncode, 1,
+                         result.stdout + result.stderr)
+        self.assertIn('failed schema validation', summary)
+        self.assertNotIn('review', self.posted)
+
     @property
     def posted(self):
         """{'review' or 'comment': body} for what the run posted."""
