@@ -377,19 +377,11 @@
       "author": "mikal"
     },
     {
-      "path": "review-pr-with-claude/extract-review-json.py",
-      "author": "mikal"
-    },
-    {
       "path": "review-pr-with-claude/render-review.py",
       "author": "mikal"
     },
     {
       "path": "review-pr-with-claude/render-unparsed-review.py",
-      "author": "mikal"
-    },
-    {
-      "path": "review-pr-with-claude/review-pr-with-claude.sh",
       "author": "mikal"
     },
     {
@@ -429,10 +421,6 @@
       "author": "mikal"
     },
     {
-      "path": "tests/test_extract_review_json.py",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_pr_review_ref.py",
       "author": "mikal"
     },
@@ -442,10 +430,6 @@
     },
     {
       "path": "tests/test_require_ci_success.py",
-      "author": "mikal"
-    },
-    {
-      "path": "tests/test_review_pr_with_claude.py",
       "author": "mikal"
     },
     {
@@ -626,10 +610,6 @@
     },
     {
       "path": "tools/ci-check-mermaid-pin.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "docs/actions.md",
       "author": "mikal"
     },
     {

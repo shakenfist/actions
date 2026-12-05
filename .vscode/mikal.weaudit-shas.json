@@ -253,10 +253,6 @@
       "sha": "116f874cb8207836eef1ea481969f6320027bae5",
       "date": "2026-12-05"
     },
-    "docs/actions.md": {
-      "sha": "40d4d47032ebec286e131b8b104742e355d4b59f",
-      "date": "2026-12-05"
-    },
     "docs/ansible.md": {
       "sha": "5e232ec0f2d298d664beb5bc280e5abbe6e95694",
       "date": "2026-12-05"
@@ -309,20 +305,12 @@
       "sha": "d2dd7596f1fc9d4727ab239130eeb5572d38c72a",
       "date": "2026-10-21"
     },
-    "review-pr-with-claude/extract-review-json.py": {
-      "sha": "176a5207fd544e94474a24a256080ad912ddb850",
-      "date": "2026-10-21"
-    },
     "review-pr-with-claude/render-review.py": {
       "sha": "390ef753cb5a8fc218ba730a4ed374e73d7337b0",
       "date": "2026-10-21"
     },
     "review-pr-with-claude/render-unparsed-review.py": {
       "sha": "0807b924d442ef0ddb0468a2abaf74fd370d65c8",
-      "date": "2026-10-21"
-    },
-    "review-pr-with-claude/review-pr-with-claude.sh": {
-      "sha": "518f5f8000d9a2a2fb8ee9e583a82383c1f381d0",
       "date": "2026-10-21"
     },
     "review-pr-with-claude/review-schema.json": {
@@ -441,10 +429,6 @@
       "sha": "9ecf438779c53da602d259c92f91560dc777952c",
       "date": "2026-12-04"
     },
-    "tests/test_extract_review_json.py": {
-      "sha": "210664aec585ac56c308837e2d4de5b324f76e89",
-      "date": "2026-10-22"
-    },
     "tests/test_mermaid_lane.py": {
       "sha": "8d80bdb08a010283c3086f060f96ff5d52a38a3f",
       "date": "2026-12-05"
@@ -503,10 +487,6 @@
     },
     "tests/test_require_ci_success.py": {
       "sha": "31f31aaaa4740c5699886c04686f73629a22dcd2",
-      "date": "2026-10-22"
-    },
-    "tests/test_review_pr_with_claude.py": {
-      "sha": "e9c00cc0c82ee9c59568818764cf3ab8fb98ddd5",
       "date": "2026-10-22"
     },
     "tests/test_run_remote.py": {
