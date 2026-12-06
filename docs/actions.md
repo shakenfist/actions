@@ -259,6 +259,14 @@ of not producing a review finish green. `pr-auto-review.yml` does not
 pass these on, so they are available only to a job that uses the
 action directly.
 
+Each finding in a review carries an action -- `fix`, `document`,
+`consider` or `none` -- that says what it asks of the pull request.
+The model is given their definitions in the prompt in
+`review-pr-with-claude.sh`; what each means for whoever triages the
+review is in shakenfist/development's
+[automated-pr-review.md](https://github.com/shakenfist/development/blob/main/docs/automated-pr-review.md),
+the fleet's account of the reviewer, which follows that prompt.
+
 ### When the reviewer cannot produce a review
 
 The reviewer is not a required check anywhere in the fleet, so a red
