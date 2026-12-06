@@ -43,7 +43,7 @@
           "action": {
             "type": "string",
             "enum": ["fix", "document", "consider", "none"],
-            "description": "Required action: fix=must fix, document=add docs, consider=optional, none=informational"
+            "description": "Required action: fix=must fix, document=add or correct docs or a missing or wrong comment (not lengthening a correct one), consider=optional, none=informational"
           },
           "description": {
             "type": "string",

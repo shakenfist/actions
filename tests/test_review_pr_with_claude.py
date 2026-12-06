@@ -101,7 +101,7 @@ FAKE_GH = textwrap.dedent('''\
     ''')
 
 # Records its arguments, whether either GitHub token reached it, and the
-# size of the prompt on stdin, then answers as the CLI does for a run
+# prompt on stdin with its size, then answers as the CLI does for a run
 # that produced nothing.
 FAKE_CLAUDE = textwrap.dedent('''\
     #!/usr/bin/env python3
@@ -113,6 +113,7 @@ FAKE_CLAUDE = textwrap.dedent('''\
             'tokens': sorted(k for k in ('GH_TOKEN', 'GITHUB_TOKEN')
                              if k in os.environ),
             'prompt_bytes': len(prompt),
+            'prompt': prompt,
         }, f)
     print(json.dumps({'type': 'result', 'subtype': 'success',
                       'result': '', 'num_turns': 1}))
@@ -198,6 +199,14 @@ class ReviewerLaunchTest(unittest.TestCase):
 
     def test_the_prompt_reaches_the_reviewer(self):
         self.assertGreater(self.record['prompt_bytes'], 0)
+
+    def test_the_prompt_carries_the_document_definition_and_append_rule(self):
+        """Nothing else stops an edit dropping either rule from every review."""
+        prompt = ' '.join(self.record['prompt'].split())
+        self.assertIn('or a code comment is missing or wrong', prompt)
+        self.assertIn('not a request to lengthen a comment that is already correct', prompt)
+        self.assertIn('lengthened by appending history', prompt)
+        self.assertIn('is a **consider** item in category `style`', prompt)
 
     def test_no_github_token_reaches_the_reviewer(self):
         self.assertEqual(self.record['tokens'], [])

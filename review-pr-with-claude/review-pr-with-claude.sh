@@ -543,9 +543,15 @@ You are reviewing Pull Request #${pr_number} for a Shaken Fist project.
 ## Action Types
 
 - **fix**: This MUST be fixed before merging (security issues, bugs, etc.)
-- **document**: Documentation should be added or updated
+- **document**: Documentation in docs/ should be added or corrected, or a
+  code comment is missing or wrong. This is not a request to lengthen a
+  comment that is already correct.
 - **consider**: Optional improvement, reviewer's suggestion but not required
 - **none**: Informational observation only, no action needed
+
+A comment block that this pull request lengthened by appending history, or a
+narrative of the change, instead of rewriting it, is a **consider** item in
+category `style`.
 
 ## Important Rules
 
