@@ -101,8 +101,8 @@ FAKE_GH = textwrap.dedent('''\
     ''')
 
 # Records its arguments, whether either GitHub token reached it, and the
-# prompt on stdin with its size, then answers as the CLI does for a run
-# that produced nothing.
+# prompt on stdin, then answers as the CLI does for a run that produced
+# nothing.
 FAKE_CLAUDE = textwrap.dedent('''\
     #!/usr/bin/env python3
     import json, os, sys
@@ -112,7 +112,6 @@ FAKE_CLAUDE = textwrap.dedent('''\
             'argv': sys.argv[1:],
             'tokens': sorted(k for k in ('GH_TOKEN', 'GITHUB_TOKEN')
                              if k in os.environ),
-            'prompt_bytes': len(prompt),
             'prompt': prompt,
         }, f)
     print(json.dumps({'type': 'result', 'subtype': 'success',
@@ -198,7 +197,7 @@ class ReviewerLaunchTest(unittest.TestCase):
         self.argv = self.record['argv']
 
     def test_the_prompt_reaches_the_reviewer(self):
-        self.assertGreater(self.record['prompt_bytes'], 0)
+        self.assertGreater(len(self.record['prompt']), 0)
 
     def test_the_prompt_carries_the_document_definition_and_append_rule(self):
         """Nothing else stops an edit dropping either rule from every review."""
