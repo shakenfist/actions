@@ -996,10 +996,15 @@ once those have been worked through.
 `tools/source-size-ratchet.py` is copied byte for byte from
 `templates/source-size-ratchet/` in `shakenfist/development`, and runs
 as a pre-commit hook, which means the Lint job runs it on every pull
-request that is not documentation only. It measures every tracked
-source file -- the extensions the script lists, which here is Python
-and shell -- against `tools/source-size-baseline`, which holds one
-`<lines> <path>` line for each file over 1,500 lines.
+request that is not documentation only. It ratchets two things, each
+against its own baseline, and they have different scopes. File length
+covers tracked source files -- here, Python and shell -- in
+`tools/source-size-baseline`, one `<lines> <path>` line for each file
+over 1,500 lines. Comment blocks cover those files and every tracked
+`.yml`, `.yaml`, `.toml`, `.cfg` and `.bash` file too, in
+`tools/comment-block-baseline`; about half of its entries here are
+workflows, `action.yml` files and Ansible playbooks, so a comment in a
+workflow is the likeliest way to fail the hook.
 
 The point is growth rather than length. A file that is already too
 long never got there in one pull request: it grows a few dozen lines
@@ -1011,25 +1016,46 @@ pull request that does it also raises or adds that file's entry by
 hand and says in its description why the file should grow rather than
 split.
 
-Shrinking needs no edit: an entry higher than its file is a note, not
-a failure. `python3 -I tools/source-size-ratchet.py --update` lowers
-entries that have shrunk and drops files that fell under the
-threshold; it never raises one. `--init` is for adoption only -- run
-later it silently accepts whatever has grown since, which is the
-drift the tool exists to stop.
+A comment block is a run of `#` (or C-family `//`) lines with no code
+line between them; a blank line neither ends one nor counts towards
+it, so deleting the code between two blocks can fail the hook with no
+comment line added. A file with a block over 15 lines has a
+`<total> <longest> <path>` entry -- the summed length of its oversize
+blocks and the longest of them -- and either number rising fails, so
+one block cannot grow on another's savings. The detector matches line
+starts and parses nothing, so a `#` line inside a heredoc or a YAML
+block scalar counts; the baseline was written by the same detector and
+already holds those. `python3 -I tools/source-size-ratchet.py
+--report` lists every oversize block as `<path>:<line> <length>`,
+longest first. What to cut a long block to is the
+`comment-proportion` block in `PUSH-AUDIT.md`; the policy half of the
+length ratchet -- what to ask of a long file, and why splitting at a
+line number rather than a seam is worse than not splitting -- is its
+`source-file-size` block.
 
-The baseline is excluded from whole-file human review in
-`.vscode/review-scope.toml`, because `--update` rewrites the file
+Shrinking needs no edit: an entry higher than its file is a note, not
+a failure. `--update` lowers entries in both baselines that have
+shrunk and drops files that fell under a threshold; it never raises
+one. `--init` (or `--init length`, `--init comments` for one baseline)
+is for adoption only -- run later it silently accepts whatever has
+grown since, which is the drift the tool exists to stop. Exclusions
+are globs in `tools/source-size-exclude` and
+`tools/comment-block-exclude`, neither of which exists here; each
+applies to its own half alone, so a generated tree needs a pattern in
+both.
+
+Both baselines are excluded from whole-file human review in
+`.vscode/review-scope.toml`, because `--update` rewrites each file
 whole and no review mark on it would survive. Nothing here forces a
 split: the ratchet only stops the numbers getting worse while the
-split waits for a seam worth splitting at. The policy half of this --
-what to ask of a long file, and why splitting at a line number rather
-than a seam is worse than not splitting -- is the `source-file-size`
-block in `PUSH-AUDIT.md`.
+split waits for a seam worth splitting at.
 
-Changes belong in the template, not in the copy here: the threshold is
-a constant rather than a flag so that one review of the template is a
-review of every copy in the fleet.
+Changes belong in the template, not in the copy here: the thresholds
+are constants rather than flags so that one review of the template is
+a review of every copy in the fleet. The template's README holds the
+mechanism and its tests live beside it, and the `source-size-ratchet`
+consistency audit in `shakenfist/development` compares this copy with
+the template as bytes, so drift here is filed as an issue.
 
 ## What the unit tests cover
 
