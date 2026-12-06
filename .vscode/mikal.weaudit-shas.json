@@ -313,10 +313,6 @@
       "sha": "0807b924d442ef0ddb0468a2abaf74fd370d65c8",
       "date": "2026-10-21"
     },
-    "review-pr-with-claude/review-schema.json": {
-      "sha": "c277f514d08cdedf88671c6a520e107b9529a1e7",
-      "date": "2026-10-21"
-    },
     "setup-kerbside-environment/action.yml": {
       "sha": "b1b77d8cd70babcccbe2fa83a6d7f98bb22652cb",
       "date": "2026-12-05"

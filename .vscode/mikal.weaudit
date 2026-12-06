@@ -385,10 +385,6 @@
       "author": "mikal"
     },
     {
-      "path": "review-pr-with-claude/review-schema.json",
-      "author": "mikal"
-    },
-    {
       "path": "tools/check-dist.py",
       "author": "mikal"
     },
