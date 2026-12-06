@@ -1027,6 +1027,11 @@ what to ask of a long file, and why splitting at a line number rather
 than a seam is worse than not splitting -- is the `source-file-size`
 block in `PUSH-AUDIT.md`.
 
+Comment blocks over 15 lines are ratcheted the same way, per file as
+a total and a longest, in `tools/comment-block-baseline`; that file is
+excluded from review for the same reason. The mechanism is in
+`templates/source-size-ratchet/README.md` in `shakenfist/development`.
+
 Changes belong in the template, not in the copy here: the threshold is
 a constant rather than a flag so that one review of the template is a
 review of every copy in the fleet.
