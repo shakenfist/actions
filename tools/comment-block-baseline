@@ -71,7 +71,7 @@
 37 37 tools/deploy-collection.sh
 26 26 tools/gitleaks-scan.sh
 21 21 tools/install-collection.sh
-284 50 tools/mermaid-lint.sh
+79 23 tools/mermaid-lint.sh
 42 22 tools/ovirt-enable-el9-spice.sh
 21 21 tools/ovirt-gather-artifacts.sh
 22 22 tools/ovirt-install-base.sh

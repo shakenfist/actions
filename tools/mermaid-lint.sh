@@ -1,39 +1,19 @@
 #!/bin/bash
 #
-# Render every mermaid diagram in the repository's markdown and fail on
-# any that does not parse.
-#
-# This is the checker itself, and the only copy of it in the fleet. It
-# is reached two ways, and both resolve to this file: the mermaid-lint
-# composite action runs it through github.action_path, and an adopting
-# repository's tools/mermaid-lint.sh is a wrapper that finds a clone of
-# this repository and execs it. Editing this file changes the lint for
-# every repository at once, as everything here does.
-#
-# It is location independent: repo_root comes from
-# `git rev-parse --show-toplevel`, so it lints whichever checkout it is
-# invoked from rather than this one, and tools/mermaid-lint-exclude
-# resolves against that checkout. Do not cd before invoking it -- a
-# named file is resolved against the caller's directory on purpose.
-#
-# Mermaid fails at render time, not at commit time, so a diagram with a
-# syntax error is a silently broken documentation page: GitHub shows an
-# error box and mkdocs shows nothing. Nothing else in CI reads a
-# diagram, which is why this exists as its own lane.
-#
-# Rendering is what mermaid-cli does, and rendering needs a browser, so
-# this runs in the upstream container rather than installing
-# chromium onto a runner. A DOM-free checker is still ruled out:
-# mermaid's own parse() under plain node throws "DOMPurify.addHook is
-# not a function" for flowchart and stateDiagram-v2 -- the two most
-# common types here -- so it reports false failures on exactly the
-# diagrams that matter. Supplying a DOM with jsdom is no longer ruled
-# out now that the static runners carry node, but nobody has tried it;
-# see templates/mermaid-lint/README.md in shakenfist/development.
-#
-# Usage:
+# Render the repository's mermaid diagrams; fail on any that does not parse:
 #   tools/mermaid-lint.sh            # every tracked markdown file
 #   tools/mermaid-lint.sh a.md b.md  # just these
+#
+# This is the checker itself, the fleet's only copy: the mermaid-lint action
+# runs it via github.action_path and adopters' wrappers exec it from a clone,
+# so an edit here changes the lint for every repository at once.
+#
+# It lints the checkout it is invoked from (git rev-parse --show-toplevel),
+# and tools/mermaid-lint-exclude resolves against that. Do not cd before
+# invoking it: a named file is resolved against the caller's directory. It
+# renders in the upstream mermaid-cli container because a DOM-free parse()
+# fails on flowchart and stateDiagram-v2, the commonest types here; see
+# docs/actions.md, "mermaid-lint".
 
 set -euo pipefail
 
@@ -105,48 +85,19 @@ else
     # contain diagrams that are not ours to fix.
     cd "${repo_root}"
 
-    # Repository-local exclusions, one path per line, whole-line '#'
-    # comments and blank lines ignored. Optional: a repository with
-    # nothing to exclude does not carry the file, which is why a
-    # missing one is silence rather than an error.
+    # Repository-local exclusions: one path per line, whole-line '#'
+    # comments and blank lines ignored. Optional, so a missing file is
+    # silence. Each line becomes a ':(exclude,literal)' pathspec, the path
+    # it reads as: without 'literal' a pathspec or glob line fails open (an
+    # only-negative pathspec lists the whole tree and excludes nothing),
+    # where with it such a line names no file and stops the run.
     #
-    # Each line is turned into a ':(exclude,literal)' pathspec, so it
-    # is the path it reads as and nothing else. Without the literal
-    # magic a line saying ':(exclude)docs' would be a pathspec rather
-    # than a path, and would fail open in exactly the direction this
-    # file is dangerous: an only-negative pathspec makes git list the
-    # whole tree, so the match check below passes, and the exclusion
-    # becomes ':(exclude):(exclude)docs', which excludes nothing. A
-    # glob is the same shape -- 'docs/*.md' crosses a '/' -- and
-    # neither is supported. Under ':(literal)' both name no tracked
-    # file and stop the run, which is the loud half of the same rule.
-    # A directory name still excludes everything beneath it, the same
-    # way naming one to git ls-files includes everything beneath it.
-    #
-    # The workflow's path filter is the other half and does not read this
-    # file -- GitHub Actions has no way to. A repository that adds a line
-    # here adds the matching '!path/**' (or '!path' for a single file) to
-    # both of the workflow's paths lists, last, because a later pattern
-    # wins. The two must agree for the reason the REVIEWS.md comment
-    # below gives: this script reads the whole tree on every run, so a
-    # path the workflow skips but the script still lints fails somebody
-    # else's pull request over a diagram they did not write.
-    #
-    # A line that drops no tracked markdown file is an error rather
-    # than a no-op, and what is excluded is printed before the run
-    # rather than left implicit. Both for the same reason: an
-    # exclusion is a statement about what was not looked at, and the
-    # way this mechanism fails is silently. A misspelled path excludes
-    # nothing and reads, in a green run, exactly like one that
-    # excluded a tree -- so the run says what it dropped, and a name
-    # that drops nothing stops the run instead of being believed.
-    #
-    # That is deliberately stricter than the REVIEWS.md pathspec built
-    # in above, which a repository keeps whether or not the file
-    # exists so that the exclusion is in force from the first commit
-    # of one. This file is for excluding a tree that is already here
-    # -- an imported one -- so an anticipatory line does not belong in
-    # it; add it when the tree lands.
+    # A line that drops no tracked markdown stops the run, and what is
+    # dropped is printed, because a misspelled exclusion otherwise reads in
+    # a green run exactly like a real one. Add a line when its tree lands,
+    # never in anticipation. The workflow's path filter cannot read this
+    # file, so the same path goes into both of its paths lists as
+    # '!path/**' (or '!path'), last; the REVIEWS.md comment below says why.
     repo_excludes=()
     exclude_file='tools/mermaid-lint-exclude'
     # Tracked, not merely present, because everything else this script
@@ -222,47 +173,20 @@ else
         exit 1
     fi
 
-    # NUL-delimited, because git C-quotes a path it cannot print
-    # literally: a non-ASCII byte unless core.quotePath is off, and a
-    # double quote, a backslash or a control character whatever that
-    # setting says. A quoted string names no file that exists and is
-    # dropped by the -f test below -- another diagram unlinted behind
-    # a green run. -z quotes nothing at all, so it subsumes the
-    # setting rather than covering one more case than it did.
+    # NUL-delimited, because git C-quotes a path it cannot print literally,
+    # whatever core.quotePath says, and a quoted name matches no file, so
+    # the -f test below would drop it unlinted behind a green run.
     #
-    # REVIEWS.md is excluded to match the workflow's path filter, which
-    # excludes it so that a review session or a bot prune does not cost
-    # a virtual machine. The two have to agree: a lane that never runs
-    # on the file that changed, but lints it on every other pull
-    # request, reports a broken diagram to whoever next touched an
-    # unrelated markdown file, and to every developer running the
-    # pre-push audit. Excluded here rather than un-excluded there
-    # because a diagram in generated review tracking is not what this
-    # lane is for; name the file on the command line to lint it anyway.
+    # REVIEWS.md is excluded because the workflow's path filter excludes it,
+    # and the two must agree: a path the lane never runs on but the script
+    # lints fails somebody else's pull request over a diagram they did not
+    # write. The literal pathspec matches the root file only, as
+    # '!REVIEWS.md' does. Name it on the command line to lint it anyway.
     #
-    # The pathspec is a literal, so it matches the file at the
-    # repository root and not a docs/REVIEWS.md -- the same scope the
-    # workflow's '!REVIEWS.md' has.
-    #
-    # tools/mermaid-lint-exclude adds to that list, and is how a
-    # repository excludes a tree of its own without editing this file.
-    # The case it exists for is a machine-synced import of somebody
-    # else's documentation -- shakenfist/shakenfist's docs/components,
-    # refreshed hourly from the sibling repositories and forbidden to
-    # edit locally. A diagram broken upstream would otherwise fail this
-    # lane here, naming a file the author cannot fix, which is the
-    # same complaint the REVIEWS.md exclusion answers. Lint it where
-    # it can be fixed: in the repository it came from.
-    #
-    # Into a file with the status checked, rather than through a
-    # process substitution. A process substitution does not trip
-    # set -e, so an ls-files that failed after rev-parse had
-    # succeeded -- a corrupt index, or a pathspec a future git
-    # rejects -- would leave the list empty, print "nothing to lint"
-    # and exit 0. That is the fail-open this script exists to
-    # prevent, and the awk scan below is already handled this way for
-    # the same reason. A file rather than a variable because the
-    # listing is NUL delimited and a bash variable cannot hold a NUL.
+    # Into a file with the status checked, not a process substitution, which
+    # does not trip set -e: a failed ls-files would otherwise print "nothing
+    # to lint" and exit 0. A file, not a variable, because a bash variable
+    # cannot hold a NUL.
     if ! git ls-files -z '*.md' ':(exclude)REVIEWS.md' \
             "${repo_excludes[@]}" > "${workdir}/candidates"; then
         echo "mermaid-lint: could not list tracked markdown files" >&2
@@ -271,56 +195,20 @@ else
     mapfile -d '' -t candidates < "${workdir}/candidates"
 fi
 
-# Exactly three backticks, then "mermaid", then nothing: that is what
-# mmdc recognises. Anything else renders nothing and exits zero, which
-# is why the mermaid-lint-ci criterion in shakenfist/development
-# matches the same narrow form -- the audit must not call a repository
-# covered for a diagram this script cannot see.
+# Exactly three backticks, then "mermaid", then nothing: the one form mmdc
+# reads, and the form the mermaid-lint-ci criterion in shakenfist/development
+# matches, so the audit never calls a repository covered for a diagram this
+# cannot see. GitHub also renders a tilde fence, a space before the
+# language, four or more backticks and anything after the language. Refuse
+# each with its remedy. Do not select one: mmdc finds no chart in it, and
+# the file is counted in "Linting N file(s)" and reported ok.
 #
-# There are four ways to miss it, and GitHub renders all four as
-# diagrams: a tilde fence, a space between the fence and the language,
-# four or more backticks, and anything after the language in the info
-# string. Any of them would otherwise ship unlinted through the exact
-# gap this script exists to close. Rather than fail open, refuse the
-# file and say what to change: the narrow mmdc-compatible form stays
-# the only one that can be committed unnoticed.
-#
-# Selecting such a fence rather than refusing it is worse than
-# skipping it, which is what the two length and info-string cases used
-# to do. The file reaches the renderer, mmdc finds no chart in it,
-# the run prints "ok" and counts the file in "Linting N file(s)" --
-# a diagram nobody rendered, reported as one that rendered cleanly.
-#
-# Which means the scan has to track fence state rather than match bare
-# lines. A fence shown inside a longer fence is an example being
-# written about, not a diagram to render, and the page most likely to
-# contain one is the page explaining this very rule -- so a line
-# match would fail the repository for documenting its own linter. The
-# rules are CommonMark's: a fence opens on three or more backticks or
-# tildes and closes on the same character, at least as long, with no
-# info string, and only fences that open at the top level are
-# classified. mmdc reads nested examples too, so a file selected for
-# some other diagram is still rendered whole; what this decides is
-# which files are worth starting a container for, and which are
-# refused outright.
-#
-# Indented code blocks are deliberately not modelled. Four spaces
-# before a fence is far more often a fence inside a list item, which
-# must still be linted, than a fence being quoted -- so treating the
-# indent as a code block would fail open on real diagrams to spare a
-# rarer false positive. Quote a fence inside a longer fence instead;
-# the template README says so.
-#
-# Blockquotes are not modelled either, and that one does fail open: a
-# leading "> " leaves ch=">" and run=0, so the fence is neither
-# selected nor refused, while GitHub renders it and mmdc reports "No
-# mermaid charts found" -- measured against the pinned image, not
-# assumed. It is left that way because the audit's regex does not see
-# such a fence either, so the two halves agree and no repository is
-# called covered for a diagram nothing renders; and because refusing
-# one means deciding what a fence nested inside a blockquoted fence
-# is, which is a new rule with a new blind spot. Put a diagram at the
-# top level.
+# The scan tracks CommonMark fence state and classifies only top-level
+# fences, because a fence quoted inside a longer one is an example, most
+# likely on the page documenting this rule; mmdc still renders a selected
+# file whole. Indented code blocks and blockquotes are not modelled, so a
+# blockquoted diagram fails open, as it does in the audit: put diagrams at
+# the top level. docs/actions.md, "mermaid-lint", has the reasoning.
 existing=()
 newline_named=()
 for candidate in "${candidates[@]}"; do
@@ -346,22 +234,12 @@ for candidate in "${candidates[@]}"; do
     fi
 done
 
-# Into a file rather than through a process substitution, so that an
-# awk that dies takes the script with it under set -e. A scan that
-# failed silently would report no diagrams and exit zero, which is the
-# shape of failure this whole lane exists to prevent.
-#
-# A file rather than a variable because the records are NUL delimited
-# and a bash variable cannot hold a NUL byte. NUL is what makes the
-# name unambiguous: a tracked path may begin or end with a space, and
-# a whitespace-delimited protocol here would undo the NUL-delimited
-# listing above one step later, handing the renderer a name that
-# matches no file.
-#
-# stdin is closed for the same reason the status is checked. awk with
-# no file operands reads stdin, so a list that somehow reduced to none
-# would not fail -- it would block forever waiting on a terminal, or
-# read whatever CI happened to hand it.
+# Into a file, not a process substitution, so that an awk that dies takes
+# the script with it under set -e rather than reporting no diagrams. NUL
+# delimited, and so a file rather than a variable, because a tracked path
+# may begin or end with a space. stdin is closed because awk with no file
+# operands reads it, and would block on a terminal or read whatever CI
+# handed it.
 : > "${workdir}/scan"
 if [ "${#existing[@]}" -ne 0 ]; then
     awk '
@@ -672,27 +550,18 @@ printf '%s\n' "${files[@]}" > "${workdir}/files.txt"
 
 echo "Linting ${#files[@]} file(s) containing mermaid diagrams."
 
-# One container for the whole run: startup dominates, so a container
-# per file roughly doubles the cost. The image's entrypoint supplies
-# -p /puppeteer-config.json, which the sandbox needs, so overriding
-# the entrypoint means passing it back by hand.
+# One container for the whole run, as startup dominates. Overriding the
+# entrypoint drops its -p /puppeteer-config.json, which the sandbox needs,
+# so it is passed back by hand.
 #
-# The exit status of docker run is the inner shell's, and it is the
-# whole point of this script. Do not pipe this into tail or grep: the
-# pipeline would report the filter's status and turn every failure
-# green. Its status is captured rather than left to set -e, which
-# would abort here and lose the refusals already counted; taking $?
-# rather than a flat 1 keeps a 125 from a failed image pull
-# distinguishable from a diagram that does not parse.
-#
-# --network none because rendering a diagram is a local operation and
-# this is a third-party container driving a browser over repository
-# content. Chromium and mmdc talk over loopback, which a none network
-# still provides, so the sandbox is unaffected; what goes away is the
-# ability to fetch a remote font or icon pack, and a diagram that
-# needs one should fail loudly here rather than render differently on
-# a runner with a different egress path. The daemon pulls a missing
-# image before the container starts, so the pin still works.
+# Do not pipe this into tail or grep: the exit status is the inner shell's,
+# which is the point of this script, and a pipeline reports the filter's.
+# It is captured rather than left to set -e, which would lose the refusals
+# already counted, and kept as $? so that a 125 from a failed image pull
+# stays distinguishable from a diagram that does not parse. --network none
+# leaves chromium and mmdc the loopback they need and the daemon its pull,
+# and makes a diagram that fetches a remote font fail here rather than
+# render differently on a runner with another egress path.
 docker run --rm --network none -u "$(id -u):$(id -g)" \
     -v "${repo_root}":/src:ro \
     -v "${workdir}":/work \
