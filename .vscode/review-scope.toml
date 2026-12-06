@@ -11,8 +11,8 @@
 # gather bundle, the .patch (written here, not vendored) and everything
 # under ansible/files/ -- and docs/ci.md, "Whole-file human review",
 # says why each matters. A genuinely vendored third-party diff belongs
-# in the exclude list by name. run_remote has no extension, so it is
-# named explicitly.
+# in the exclude list by name. run_remote and mermaid-lint-exclude (it
+# decides which markdown the diagram lint skips) have no extension.
 include = [
     '*.py',
     '*.sh',
@@ -25,6 +25,7 @@ include = [
     '*.cwd',
     '*.patch',
     'tools/run_remote',
+    'tools/mermaid-lint-exclude',
     'ansible/files/*',
 ]
 
