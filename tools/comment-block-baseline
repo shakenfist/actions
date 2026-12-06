@@ -62,7 +62,6 @@
 70 39 tools/ci-prune-reviews.sh
 23 23 tools/ci-ship-test-env.sh
 17 17 tools/ci_drain_check.sh
-112 112 tools/ci_headroom_collect.sh
 27 27 tools/ci_headroom_launch.sh
 54 54 tools/ci_headroom_verdict.sh
 44 44 tools/ci_log_checks.sh

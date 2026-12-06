@@ -2,116 +2,19 @@
 
 # Copyright 2019 Michael Still and contributors
 #
-# Stop the CI headroom probe, take the refusal census, bring those and the
-# suite's capacity wait log back to the runner and print the summary.
+# Run on the CI runner: stop the headroom probe on the primary, take the
+# refusal census from Loki there (the only node with Loki), copy those and the
+# suite's capacity waits back and print the summary. The label is free text,
+# written verbatim, so a harvest reads the whole label file.
 #
-# Two separate instruments, deliberately not merged into one number. The
-# headroom SERIES is what tools/ci_headroom_launch.sh started: a poll of
-# /admin/resources every few seconds, which shows a cloud sitting half empty
-# but cannot see a scheduler refusal, since a refusal begins and ends between
-# samples. The refusal CENSUS is the converse: a filtered Loki query counting
-# every candidate node the scheduler dropped, per stage, including on runs that
-# pass. Reporting one number derived from both would hide which of them
-# produced it. The census reads Loki rather than the REST events API because
-# those routes are per object with no time filter, and because an instance
-# refused with a 507 is queued for deletion and its events are hard deleted an
-# hour later -- so the instances whose events matter most are the ones the API
-# can no longer list.
+# NOTHING here may fail the job: an instrument that can fail the job changes
+# what it measures. The one exception is the band verdict, a statement about
+# the cloud, which tools/ci_headroom_verdict.sh owns and this execs at its foot.
 #
-# A third instrument rides along, and this script does not produce it. The
-# functional suite's BaseTestCase.create_instance() wrapper appends one JSON
-# object per waited-out capacity refusal to
-# /srv/ci/traces/instance-waits.jsonl, one line per wait so that concurrent
-# stestr workers never have to coordinate. That file already reaches the 90
-# day bundle without any help from here, because the workflow's "Gather logs"
-# step scp's the whole of /srv/ci/traces. All this script adds is a local
-# copy, so the wait summary is printed in the job log beside the other two
-# rather than only being readable by downloading the artifact afterwards.
-#
-# The filter is a regex, not a substring, because the scheduler emits TWO
-# message forms and the important one is the second: 'schedule at stage X'
-# when candidates survived, and 'schedule has no candidates at stage X,
-# aborting' when the stage exhausted them. The latter does not contain the
-# substring 'schedule at stage', so a plain |= filter on that phrase would
-# capture refusals on healthy runs and silently drop every event behind a
-# 507 -- exactly backwards.
-#
-# The regex also matches the capacity guard's own two audit messages, below
-# the stage layer: 'instance placement denied' (shakenfist/instance.py) is
-# the ledger refusing a write, and 'placement admitted over namespace
-# capacity claim' is a placement admitted over an advisory claim. The three
-# guard forms are added as top-level alternatives beside the scheduler's own
-# group, since none of them is a substring of the stage phrases or of each
-# other. Without them the query sees only the scheduler's per-candidate stage
-# events, and the guard's own refusals -- which sit one layer below the stage
-# check -- never appear at all. That produced a *Capacity guard census*
-# section with nothing to count on every run since the stage-event filter
-# was fixed, even though the guard fired.
-#
-# The third guard message, 'placement recorded despite exceeding capacity
-# guard' (also shakenfist/instance.py), is the forced ground-truth write: a
-# placement which has already happened, recorded with the guard's enforcement
-# off even though the guard would have refused it. It matters more than its
-# rarity suggests. Measured across 204 CI job-runs, a cluster's first 135 to
-# 210 seconds (median 165) admit every placement unguarded, because
-# scheduler_node_capacity has no rows until the reconciler's first pass, and
-# the reconciler then records the result as a node holding more than its own
-# limit. That mechanism and the forced write leave the *same* end state, and
-# this event is the only thing which tells them apart -- so a census
-# collecting the other two but not this one cannot distinguish the defect from
-# its lookalike.
-#
-# The census cannot reuse the Loki dump that ansible/ci-gather-logs-loki.yml
-# puts in every bundle. That one is taken later, by the "Gather logs" step,
-# and is an unfiltered {job="shakenfist"} which tools/ci_loki_dump.py caps
-# at its newest 200000 entries, so on a busy run it need not hold every
-# refusal. (Until shakenfist/actions#16 it was a single forward query which
-# could only ever have returned the first 5000 lines of the DEPLOY -- and
-# which ran on the runner, where it collected nothing.) Filtered to the
-# scheduler's stage events and the guard's three audit messages, the
-# census_limit below is still comfortable for a smoke run. The guard
-# messages do not change that much: all three are emitted once per placement
-# (shakenfist/instance.py), whereas the stage events are emitted once per
-# candidate node considered, so a placement which evaluates many candidates
-# logs many stage events and at most one guard event. A census holding
-# exactly census_limit entries is reported as possibly truncated rather than
-# as a complete count, which is the honest reading if this ever stops being
-# true.
-#
-# Loki is installed only on the primary, in every topology
-# (build-smoke-cluster/action.yml), and the census runs on the primary, so
-# http://localhost:3100 is correct here -- as it is for tools/ci_loki_dump.py,
-# which the gather playbook runs on the primary for the same reason.
-#
-# Usage:
-#   tools/ci_headroom_collect.sh <primary> <ssh-user> [label]
-#
-# The label is free text describing the run, and smoke-cluster.yml passes the
-# topology and the stestr config separated by a single space. It is written
-# verbatim to /srv/ci/traces/headroom-label, followed by a newline. A harvest
-# should read the whole file rather than its first line: the label is free
-# text and nothing collapses a newline inside it, though no caller can
-# produce one today. An absent label writes no file at all rather than an
-# empty one, so the two cases stay distinguishable. It reaches the primary base64 encoded -- see the ssh call
-# below, which explains why.
-#
-# NOTHING in this script may fail the job, with one exception named below: the
-# probe exists to observe CI's failure surface, and an instrument that can
-# fail the job changes the thing being measured. Every step tolerates a dead
-# poller, a missing file and an unreachable Loki. It runs on the CI runner,
-# not on a cluster node.
-#
-# The exception is the band verdict, and it is not really an exception to that
-# reasoning so much as a different subject. That reasoning is about the
-# instrument's own failures; the verdict is a statement about the cloud the
-# suite just ran on. A mis-sized cloud otherwise surfaces only as a flake in
-# whichever unrelated test drew the short straw, so that statement may stop a
-# merge.
-# It is handled entirely in tools/ci_headroom_verdict.sh, which this script
-# execs at the foot and which is the authority on the contract -- including
-# the two guards that make it inert against a report which does not implement
-# it, and against an operator who needs the gate off in a hurry. Everything
-# above that exec still exits 0 whatever happens.
+# Keep all five census filter alternatives: the scheduler's refusal form lacks
+# "schedule at stage", and the capacity guard's three messages sit below the
+# stage layer, so dropping one undercounts silently. docs/consuming.md, "What
+# the headroom summary measures", says why, and why the census is its own query.
 
 primary="${1:-}"
 ssh_user="${2:-debian}"
