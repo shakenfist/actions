@@ -22,7 +22,6 @@
 18 18 .github/workflows/pr-retest.yml
 38 22 .github/workflows/proxmox-substrate.yml
 37 21 .github/workflows/prune-reviews.yml
-239 63 .github/workflows/smoke-cluster.yml
 23 23 .gitleaks.toml
 37 21 .pre-commit-config.yaml
 34 34 .vscode/review-scope.toml

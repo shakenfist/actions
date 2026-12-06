@@ -163,6 +163,28 @@ cloud-building jobs, which still pool. Binding one of those is
 documented in shakenfist/private-ci `docs/capacity-claims.md`,
 "Binding a job to its runner".
 
+That job needs `s` because it builds wheels, installs a collection and
+drives a whole ansible deploy from the runner. Its measured demand is
+2.54-2.72 GB when it lands on a larger runner by accident. On `xs` it is
+clamped to about 1.85 GB of 1927 MB usable, with no swap device: about
+110 MB of headroom and no elasticity at all. The conductor's sizing
+recommender cannot see that, because both its upsize triggers are
+swap-based
+([shakenfist/shakenfist#3696](https://github.com/shakenfist/shakenfist/issues/3696)).
+`s`, two vCPU and 4096 MB, covers the 2.72 GB worst case with about a
+third of the runner still free, and it is the recommender's own answer
+rather than a guess: the same suites' accidental landings on `xl` all
+generate downsize recommendations, and they all say `s`.
+
+One footprint covers all three topologies because the widest deploy is
+not the one it looks like. `slim-tier` is three nodes and `slim-primary`
+five, and the measurements agree: the `slim-primary` jobs peak at
+2678-2714 MB, while `slim-tier` sits at 2618 MB, below even some
+single-node runs. The ceiling among the jobs routed through
+`smoke-cluster.yml` is 2714 MB, the Ansible module tests. shakenfist's
+node lifecycle job peaks slightly higher, at 2719 MB, but binds its own
+runner, so it is sized in shakenfist's `functional-lanes.yml`.
+
 The tokens exist only at `s`'s footprint: a cloud-building job whose
 runner needs more than `s`, such as `proxmox-substrate.yml` on `m`,
 keeps its plain size.
