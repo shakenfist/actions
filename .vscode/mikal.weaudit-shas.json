@@ -53,21 +53,9 @@
       "sha": "3356d24cc9173f00903be688807febacdff3838d",
       "date": "2026-09-25"
     },
-    ".pre-commit-config.yaml": {
-      "sha": "3dc8051ff10a87b09c6386a41409e009d35a15b0",
-      "date": "2026-12-04"
-    },
-    "AGENTS.md": {
-      "sha": "92e87ddd5c33828afb6a7b62b02c7c76b9b30f8f",
-      "date": "2026-12-05"
-    },
     "ARCHITECTURE.md": {
       "sha": "4abc3d9b2e6394b058b2b4fda89ecd8d1e432aa6",
       "date": "2026-12-05"
-    },
-    "PUSH-AUDIT.md": {
-      "sha": "cdaddd5e967082a567c0d88358f2ee0d807e6908",
-      "date": "2026-12-04"
     },
     "README.md": {
       "sha": "2c87ed53750886f56dd4c165050d59bea8bba364",
@@ -255,10 +243,6 @@
     },
     "docs/ansible.md": {
       "sha": "5e232ec0f2d298d664beb5bc280e5abbe6e95694",
-      "date": "2026-12-05"
-    },
-    "docs/ci.md": {
-      "sha": "4c06fdaf323bbd0ceded267e8fcd24fd3221c6bc",
       "date": "2026-12-05"
     },
     "docs/component-docs.md": {
