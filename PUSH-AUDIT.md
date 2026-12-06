@@ -337,6 +337,13 @@ copy lives in shakenfist/development at
   entry with a reason in the pull request, not a shorter comment.
 <!-- shared-block-end -->
 
+In this project: the last bullet does not apply. This repository's
+ratchet counts whole files as `wc -l` does
+(`count_lines` in `tools/source-size-ratchet.py`) and has no
+per-comment-block baseline, so a comment block cannot fail the hook on
+its own length. A long block here is judged on the proportionality
+test above and nothing else, and needs no baseline entry.
+
 <!-- shared-block: source-file-size v2 -->
 Source file size (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
