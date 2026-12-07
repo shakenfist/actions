@@ -207,10 +207,11 @@ instance lifecycle.
 
 `tools/` holds helper scripts. Some run on the CI runner
 (`ci-make-inventory.py`, `install-collection.sh`, `clone_with_depends.py`),
-and some are copied to and executed on cluster nodes over ssh via
-`tools/run_remote` (`ci_drain_check.sh`, `ci_log_checks*.sh`,
-`ci_node_checks.sh`). A few are inherited from the `shakenfist`
-repository and are not called from anywhere here.
+and some are copied to and executed on cluster nodes, over ssh via
+`tools/run_remote` (`ci_drain_check.sh`, `ci_log_checks*.sh`) or by an
+Ansible play (`ci_node_checks.sh`, from `ansible/ci-node-checks.yml`).
+A few are inherited from the `shakenfist` repository and are not
+called from anywhere here.
 
 `etc/` holds oVirt answer file templates and patches used by the
 Kerbside interoperability lane.

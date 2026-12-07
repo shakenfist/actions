@@ -2,12 +2,13 @@
 
 """Tests for tools/ansible-syntax-check.sh.
 
-The script is the only gate ansible/ has, and is run by hand rather than
-from CI, so the failure worth pinning is a verdict that is not
-ansible-playbook's: a failing check reported as anything but its own
-status, or a passing check failed because the warning filter removed
-every line of its output. ansible-playbook is stubbed on PATH, so these
-run without ansible or its collections installed.
+The script is ansible/'s only dedicated syntax check -- pre-commit's
+check-yaml only parses YAML -- and is run by hand rather than from CI, so
+the failure worth pinning is a verdict that is not ansible-playbook's: a
+failing check reported as anything but its own status, or a passing check
+failed because the warning filter removed every line of its output.
+ansible-playbook is stubbed on PATH, so these run without ansible or its
+collections installed.
 """
 
 import os

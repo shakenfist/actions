@@ -431,20 +431,21 @@ older run builds that run's original merge commit. If that commit
 predates the option, the re-run fails as shown above. Pushing to the
 pull request again builds a new merge commit, which fixes it.
 
-**Installing the collection reaches galaxy.ansible.com.** The tarball is
-local, but its dependencies are not: `shakenfist.kerbside` among them
-comes from Galaxy on every install. Galaxy answers HTTP 500 often enough
-to have failed merge groups on changes that could not cause it
-(shakenfist/shakenfist#4632). So `install-collection.sh` and
-`deploy-collection.sh` install through `tools/ansible-galaxy-retry.sh`,
-which retries a failure whose output looks like the network or the
-server, up to four attempts 15, 30 and 60 seconds apart. Anything else
-fails at once with ansible-galaxy's own status. That covers a bad
-requirements file, a missing tarball and an unresolvable dependency.
-`tests/test_ansible_galaxy_retry.py` holds that line with a fake
-`ansible-galaxy`. One install is not wrapped yet: smoke-cluster.yml's
-ansible module tests install the collection on the primary node, where
-the wrapper is not shipped (#206).
+## Installing the collection reaches galaxy.ansible.com
+
+The collection tarball is local, but its dependencies are not:
+`shakenfist.kerbside` among them comes from Galaxy on every install.
+Galaxy answers HTTP 500 often enough to have failed merge groups on
+changes that could not cause it (shakenfist/shakenfist#4632). So
+`install-collection.sh` and `deploy-collection.sh` install through
+`tools/ansible-galaxy-retry.sh`, which retries a failure whose output
+looks like the network or the server, up to four attempts 15, 30 and 60
+seconds apart. Anything else fails at once with ansible-galaxy's own
+status. That covers a bad requirements file, a missing tarball and an
+unresolvable dependency. `tests/test_ansible_galaxy_retry.py` holds that
+line with a fake `ansible-galaxy`. One install is not wrapped yet:
+smoke-cluster.yml's ansible module tests install the collection on the
+primary node, where the wrapper is not shipped (#206).
 
 ## The mesh interface
 
@@ -1618,10 +1619,13 @@ yet. Both report large backlogs -- 191 and 732 findings respectively --
 that are mostly stylistic, and the reasoning for leaving them off is in
 [ci.md](ci.md).
 
-What does run is `check-yaml`, in pre-commit. That is only a parse, but
-until it was added these files had no gate whatsoever: nothing in this
-repository calls them, conductor runs them out of band, so the first
-execution of a change was a nightly image build on the CI cluster.
+What does run is `check-yaml`, in pre-commit. That is only a parse.
+Some playbooks are run from here -- by `build-smoke-cluster`,
+`setup-kerbside-environment`, `smoke-cluster.yml` and
+`tools/proxmox-deploy.sh` -- but others, the image builds among them,
+are run only by the conductor out of band, so without a check the first
+execution of a change to one is a nightly image build on the CI
+cluster.
 
 The fuller check is `tools/ansible-syntax-check.sh`, which runs
 `ansible-playbook --syntax-check` over every file in `ansible/` that
