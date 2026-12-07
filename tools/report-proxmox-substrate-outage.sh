@@ -4,19 +4,16 @@
 #
 # Usage: report-proxmox-substrate-outage.sh <failed|recovered>
 #
-# Only the weekly schedule calls this: a pull request or a manual
-# dispatch failure is the author's problem and shows up as a red check
-# on their own run, but a scheduled failure has no author to notify, and
-# a broken deploy-proxmox-on-shakenfist would otherwise first be noticed
-# as a red lane in a client repository (ryll's proxmox-functional.yml,
-# for one).
+# Only the weekly schedule calls this. A pull request or dispatch failure
+# shows as a red check on its author's own run; a scheduled failure has no
+# author to notify, and a broken deploy-proxmox-on-shakenfist would otherwise
+# first be noticed as a red lane in a client repository.
 #
 # tools/report-ci-outage.sh holds the mechanism, including why the
-# retraction matters as much as the report; this file is the lane's
-# prose and nothing else.
+# retraction matters as much as the report; this file is the lane's prose
+# and nothing else.
 #
-# Expects GH_TOKEN, RUN_URL, SHA and GITHUB_REPOSITORY in the
-# environment.
+# Expects GH_TOKEN, RUN_URL, SHA and GITHUB_REPOSITORY in the environment.
 
 set -o errexit
 set -o nounset

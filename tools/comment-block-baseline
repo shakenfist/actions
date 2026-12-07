@@ -17,5 +17,4 @@
 16 16 ansible/tasks/proxmox/network.yml
 70 39 tools/ci-prune-reviews.sh
 16 16 tools/ovirt-patch-ovn.sh
-17 17 tools/report-proxmox-substrate-outage.sh
 35 35 tools/review-tracking.sh
