@@ -14,7 +14,6 @@
 47 31 .github/workflows/pr-re-review.yml
 18 18 .github/workflows/pr-retest.yml
 37 21 .github/workflows/prune-reviews.yml
-37 21 .pre-commit-config.yaml
 138 40 ansible/ci-dependencies.yml
 27 27 ansible/ci-gather-logs-loki.yml
 54 33 ansible/ci-image-desktop.yml
