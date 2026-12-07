@@ -257,6 +257,10 @@
       "sha": "963f139fe8f25ef20bb0a02ab6142d9002475219",
       "date": "2026-12-04"
     },
+    "pr-bot-trigger/action.yml": {
+      "sha": "de712894eafb540a5cf35f09c4ac34817af6d7dc",
+      "date": "2026-12-08"
+    },
     "pr-review-ref/action.yml": {
       "sha": "eeb08c4578bad758d4b154e1580af1d7eb39aac5",
       "date": "2026-10-21"
@@ -273,6 +277,10 @@
       "sha": "d2dd7596f1fc9d4727ab239130eeb5572d38c72a",
       "date": "2026-10-21"
     },
+    "review-pr-with-claude/extract-review-json.py": {
+      "sha": "bffe7451e2e92812222d937143b4be0c1304db47",
+      "date": "2026-12-08"
+    },
     "review-pr-with-claude/render-review.py": {
       "sha": "390ef753cb5a8fc218ba730a4ed374e73d7337b0",
       "date": "2026-10-21"
@@ -280,6 +288,14 @@
     "review-pr-with-claude/render-unparsed-review.py": {
       "sha": "0807b924d442ef0ddb0468a2abaf74fd370d65c8",
       "date": "2026-10-21"
+    },
+    "review-pr-with-claude/review-pr-with-claude.sh": {
+      "sha": "bef1f4ca09743b5bd3ba6dcb20627acff49f29e5",
+      "date": "2026-12-08"
+    },
+    "review-pr-with-claude/review-schema.json": {
+      "sha": "dd58b84b2814e65409beeece854a416eee6ab267",
+      "date": "2026-12-08"
     },
     "setup-kerbside-environment/action.yml": {
       "sha": "b1b77d8cd70babcccbe2fa83a6d7f98bb22652cb",
