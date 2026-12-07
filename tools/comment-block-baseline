@@ -53,7 +53,6 @@
 21 21 tools/ovirt-gather-artifacts.sh
 22 22 tools/ovirt-install-base.sh
 16 16 tools/ovirt-patch-ovn.sh
-23 23 tools/ovirt-prepare-host.sh
 23 23 tools/proxmox-self-check.sh
 18 18 tools/report-canary-outage.sh
 17 17 tools/report-proxmox-substrate-outage.sh

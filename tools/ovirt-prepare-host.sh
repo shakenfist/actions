@@ -1,27 +1,16 @@
 #!/bin/bash
-# Prepare an oVirt node for its role in a deployment.
+# Prepare an oVirt node for its role in a deployment. Runs on the oVirt target
+# node, not the CI runner: kerbside's functional tests copy it there.
 #
-# This script runs on an oVirt target node (not the CI runner / controller).
-# It accepts a single role argument so the same script serves both the
-# all-in-one single-node deployments (4.4/4.5, kerbside CI) and the split
-# engine + hypervisor two-node deployments (4.3):
+#   ovirt-prepare-host.sh [engine|hypervisor|all]
 #
-#   engine      Engine-side prep only:
-#                 1. Restart ovirt-engine and wait for it to be healthy
-#                 2. Install the oVirt Python SDK (used by the smoke test,
-#                    which runs on the engine)
-#   hypervisor  Hypervisor-side prep only:
-#                 1. Enable root SSH login (so the engine can deploy VDSM)
-#                 2. Verify KVM is available for nested virtualization
-#                 3. Create the local storage directory
-#                 4. Install netaddr (the host-deploy Ansible role needs it)
-#   all         Both of the above, for a single node that is engine AND
-#               hypervisor (the default when no argument is given, which is
-#               what every existing single-node caller passes).
-#
-# Splitting engine vs hypervisor matters because on a two-node deployment
-# registering the engine's *own* machine as a host would tear down the
-# engine API's network mid-deploy; a dedicated hypervisor avoids that.
+# engine restarts ovirt-engine, waits for it and installs the Python SDK the
+# smoke test uses; hypervisor opens root SSH so the engine can deploy VDSM,
+# checks KVM, creates the storage directory and installs netaddr. all, the
+# default and what every single-node caller passes, does both, for the
+# all-in-one deployments (4.4/4.5, kerbside CI). The two-node deployments
+# (4.3) need the roles apart: registering the engine's own machine as a host
+# tears down the engine API's network mid-deploy.
 
 set -xe
 export PS4='=======================\n+ '
