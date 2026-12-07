@@ -26,7 +26,6 @@
 77 48 ansible/tasks/install-ci-log-shipper.yml
 49 49 ansible/tasks/install-kolla-prerequisites.yml
 77 53 ansible/tasks/proxmox/guest-resolver-check.yml
-16 16 ansible/tasks/proxmox/install.yml
 16 16 ansible/tasks/proxmox/network.yml
 31 31 ansible/tasks/reserve-deployment-vip.yml
 129 54 ansible/tasks/wait-for-cloud-init.yml
