@@ -15,7 +15,6 @@
 18 18 .github/workflows/pr-retest.yml
 37 21 .github/workflows/prune-reviews.yml
 16 16 ansible/tasks/proxmox/network.yml
-19 19 tools/ansible-syntax-check.sh
 70 39 tools/ci-prune-reviews.sh
 17 17 tools/ci_drain_check.sh
 16 16 tools/ovirt-patch-ovn.sh
