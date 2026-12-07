@@ -511,6 +511,118 @@
     {
       "path": ".github/workflows/pr-auto-review.yml",
       "author": "mikal"
+    },
+    {
+      "path": "ansible/ci-image-desktop.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/proxmox/guest-resolver-check.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/proxmox/disable-enterprise-repos.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/ci-topology-slim-primary.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/ci-node-checks.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/vars/desktop-release.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/ci-dependencies.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/proxmox-single-node.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/ci-include-common-localhost.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/install-kolla-prerequisites.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/vars/proxmox.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/vars",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/proxmox/network.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/install-ci-log-shipper.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/wait-for-cloud-init.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/reserve-deployment-vip.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/ci-instar-testdata.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/proxmox/install.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/ci-gather-logs-loki.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/create-topology-node.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/proxmox/resolver-check.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/proxmox",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/ci-image.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/ci-topology-slim-tier.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks/wait-for-ssh-with-refloat.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/tasks",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/ci-topology-slim-primary-released.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
