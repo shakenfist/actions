@@ -1,45 +1,18 @@
-# Reusable smoke-cluster CI workflow.
+# Reusable smoke-cluster CI workflow: deploys a Shaken Fist cluster with the
+# shakenfist.shakenfist collection, runs a test suite and gathers logs. The
+# deploy is the build-smoke-cluster action, which a repository with its own
+# tests can use directly; docs/consuming.md describes calling either.
 #
-# Deploys a single-node Shaken Fist smoke cluster via the
-# shakenfist.shakenfist ansible collection (examples/_shared/site.yml) instead
-# of getsf, runs the smoke functional test suite, and gathers logs. Callers
-# (this repository's own canary.yml, by relative path; shakenfist's
-# functional-lanes.yml, which its functional-tests.yml and
-# scheduled-tests.yml both call, and functional-tests.yml again directly
-# for its single-node pull-request lane; client-python's
-# functional-tests.yml) invoke it with a few-line `uses:`.
+# Callers must not pass "secrets: inherit": this reads no secret (nodes are
+# reached with the on-disk /srv/github/id_ci key), and at a moving @main an
+# inherit hands every caller secret to whatever lands here next. A secret it
+# comes to need goes under on.workflow_call.secrets and is passed by name.
 #
-#   jobs:
-#     smoke:
-#       uses: shakenfist/actions/.github/workflows/smoke-cluster.yml@main
-#       with:
-#         component: shakenfist
-#         component_ref: ${{ github.sha }}
-#         tier: smoke
-#
-# Without "secrets: inherit". This workflow reads no secret -- it
-# authenticates to cluster nodes with the on-disk /srv/github/id_ci key
-# -- so inheriting would only hand every secret the caller holds to a
-# workflow in another repository, called at a moving @main. If it ever
-# needs one, declare it under on.workflow_call.secrets and have callers
-# pass it by name. The development repository's
-# reusable-workflow-secrets consistency audit reports a caller that
-# inherits.
-#
-# Component selection: setup-test-environment checks out shakenfist,
-# client-python and agent-python; the checkout of the repository that
-# TRIGGERED the workflow is at the triggering ref (for a pull request,
-# the PR merge ref) and the others are at their default branches, and
-# the collection deploy builds the server and client wheels from those
-# checkouts. So a client-python PR is deployed
-# into the cluster against a develop server, and vice versa. The
-# component / component_ref inputs are used for logging and concurrency
-# grouping, not checkout control; cross-repo changes land in dependency
-# order.
-#
-# The deploy itself lives in the build-smoke-cluster composite action,
-# which repositories with their own test content can use directly to get
-# a live cluster inside their own job.
+# component and component_ref are logged, and component keys the concurrency
+# group; neither chooses what is deployed. The triggering repository is
+# checked out at its ref and the other components at their default branches,
+# and the deploy builds from those, so cross-repository changes land in
+# dependency order.
 
 name: Smoke cluster
 
@@ -117,25 +90,18 @@ on:
         type: number
         default: 45
       concurrency_key:
-        # Disambiguates the concurrency group when one caller invokes this
-        # workflow several times on the same ref (e.g. a matrix of topologies).
-        # Without it every matrix entry shares component+tier+ref and they
+        # Tells apart the calls one caller makes on the same ref (a matrix of
+        # topologies, say), which otherwise share a concurrency group and
         # cancel each other. Callers pass a per-entry slug (their job_name).
         #
-        # Keep it to LOWER CASE letters, digits and dashes. The slug is
-        # embedded in two places with different rules, and the stricter
-        # one wins. The bundle artifact name forbids characters like
-        # / \ : " ; this job's "bind-" runner label must match
-        # ^bind-[0-9]+-[0-9]+-[a-z0-9-]+$, which the conductor applies
-        # before it starts anything. A key with an upper-case letter is
-        # therefore a worse failure than a key with a slash: the label
-        # is a malformed binding, the conductor logs it and starts no
-        # runner, and the job waits for GitHub's 24 hour queue
-        # cancellation rather than failing a step. The "Validate inputs"
-        # step cannot catch it -- that step runs on the runner, which by
-        # then will never exist -- so the constraint is documented here,
-        # mirrored in docs/consuming.md, and nothing downstream of a bad
-        # key can report it.
+        # Keep it to LOWER CASE letters, digits and dashes. It is embedded in
+        # the bundle artifact name, which forbids / \ : " and the like, and in
+        # this job's "bind-" runner label, which the conductor matches against
+        # ^bind-[0-9]+-[0-9]+-[a-z0-9-]+$ before it starts anything. A key
+        # breaking that rule starts no runner, so the job waits for GitHub's
+        # 24 hour queue cancellation and nothing reports why: "Validate
+        # inputs" runs on the runner that never exists. docs/consuming.md
+        # says the same to consumers.
         type: string
         default: ''
       deploy_profile:
@@ -161,99 +127,37 @@ permissions:
 jobs:
   smoke_cluster:
     name: "Smoke tests (collection)"
-    # The size element matters. A runs-on without one leaves the
-    # conductor no size to match, so it falls back to the first entry
-    # in CI_SIZES -- xs, one vCPU and 2048 MB. This job builds wheels,
-    # installs a collection and drives a whole ansible deploy from the
-    # runner, and measured demand for it is 2.54-2.72 GB when it lands
-    # on a larger runner by accident. On xs it is clamped to ~1.85 GB
-    # of 1927 MB usable with no swap device, so ~110 MB of headroom and
-    # no elasticity at all. The conductor's sizing recommender cannot
-    # see this: both its upsize triggers are swap-based and there is no
-    # swap. See shakenfist/shakenfist#3696.
+    # bound-s is the s footprint, two vCPU and 4096 MB, which covers the
+    # measured peak of all three topologies. Without a size the conductor
+    # falls back to xs, too small to drive the deploy, and its recommender
+    # cannot see the shortfall: its upsize triggers are swap-based and the
+    # runner has no swap (shakenfist/shakenfist#3696). The figures are in
+    # docs/consuming.md, "Runner sizes for jobs that build a cloud".
     #
-    # s is two vCPU and 4096 MB, so it covers the 2.72 GB worst case with
-    # about a third of the runner still free. It is also the recommender's
-    # own answer rather than a guess: the same suites' accidental landings
-    # on xl all generate downsize recommendations, and they all say s.
-    #
-    # One footprint covers all three topologies because the biggest deploy is
-    # not the one it looks like. slim-tier is three nodes, slim-primary is
-    # five, so slim-primary is the wide one, and the measurements agree --
-    # the slim-primary jobs peak at 2678-2714 MB while slim-tier sits at
-    # 2618 MB, below even some single-node runs. The ceiling among the
-    # jobs routed through here is 2714 MB (Ansible modules); node
-    # lifecycle peaks slightly higher at 2719 MB but binds its own
-    # runner, so it is sized in shakenfist's functional-lanes.yml.
-    #
-    # bound-s IS that s footprint, in bound form, so every word above
-    # still applies unchanged: the runner is the same two vCPU and
-    # 4096 MB machine it was under s-cloud. What binding changes is the
-    # capacity claim, not the footprint. A pooled runner is claimed for
-    # the per-dimension maximum of every job pending in its combination,
-    # so a cloud-building job set the claim of every job sharing its
-    # image and size; the s-cloud and s-cluster tokens narrowed that
-    # pool but did not remove it. A bound runner is started for this job
-    # alone and claimed at this job's own observed peak, which is why
-    # those tokens, the topology expression that chose between them, and
-    # the vm-runner-size audit-ok marker that excused that expression
-    # are all gone.
-    #
-    # The labels are prefixed "bound-" so that no unbound job's labels
-    # can be a subset of the runner's -- an unbound [self-hosted,
-    # debian-13, s] job could otherwise take it -- and a bound job
-    # therefore names no plain image, no plain size and no "vm" label.
-    #
-    # The "bind-" token identifies the call, and run_id and run_attempt
-    # alone do not: this workflow is reusable, so both are its CALLER's,
-    # and shakenfist's functional-lanes.yml builds slim-primary in four
-    # of its six lanes. So the token keys on concurrency_key, which such
-    # callers already pass to tell their calls apart on one ref, and
-    # falls back to the topology only for a caller that makes one call.
-    # Two jobs sharing a token are not stalled: the conductor treats
-    # them as one combination of two jobs and claims each at the larger,
-    # so a collision degrades to a pool of two calls of this same
-    # workflow -- still a far tighter claim than the s-cloud pool this
-    # replaces, and still worth avoiding. The key must be lower case,
-    # for the reason given on the input above.
-    #
-    # A run cancelled before it claims its runner leaves one no job will
-    # ask for again; the conductor's idle reap collects it, which is its
-    # responsibility and not this workflow's. See shakenfist/private-ci
-    # docs/capacity-claims.md, "Binding a job to its runner", for the
-    # form, the collision rule and the reap. The invariants of the
-    # runs-on below are pinned by tests/test_smoke_cluster_runner.py,
-    # because actionlint cannot read a label built by an expression.
+    # "bound-" keeps any unbound job's labels from being a subset of the
+    # runner's, so a bound job names no plain image, plain size or "vm".
+    # run_id and run_attempt are the caller's, so the "bind-" token keys on
+    # concurrency_key, falls back to the topology, and must be lower case (see
+    # that input). A shared token degrades to a pool of two, not a stall; the
+    # conductor's idle reap owns a runner nothing claims: shakenfist/private-ci
+    # docs/capacity-claims.md, "Binding a job to its runner". actionlint cannot
+    # read the token, so tests/test_smoke_cluster_runner.py pins its invariants.
     runs-on: [self-hosted, bound-debian-13, bound-s, "bind-${{ github.run_id }}-${{ github.run_attempt }}-smoke-cluster-${{ inputs.concurrency_key || inputs.topology }}"]
-    # NOTE: inside a reusable workflow `github.workflow` resolves to the
-    # CALLER's workflow name, so it cannot disambiguate this job from the
-    # caller's own jobs. Use a literal prefix plus the component so this never
-    # shares a group with the caller's getsf smoke job (which is
-    # "<caller workflow>-<ref>-smoke") and so different components calling this
-    # workflow on the same ref do not cancel each other.
+    # Inside a reusable workflow `github.workflow` is the CALLER's name, so it
+    # cannot keep this group apart from the caller's own jobs: hence the
+    # literal prefix, and the component, so that components calling this on
+    # one ref do not cancel each other.
     #
-    # The ref tail is merge-group aware. This workflow inherits the caller's
-    # event, and on merge_group the caller's github.ref is the per-attempt
-    # queue branch gh-readonly-queue/<base>/pr-<N>-<SHA>, whose SHA GitHub
-    # mints afresh every time it rebuilds the group -- which it does on every
-    # push to the base branch. Keyed on that, every rebuild landed in a group
-    # of its own, cancel-in-progress never matched, and superseded merge
-    # groups ran to completion: shakenfist runs four nested clusters through
-    # this workflow per merge group, on the under-cloud every other repository
-    # shares. See shakenfist/kerbside#284 and
-    # shakenfist/development docs/audits/merge-group-cancellation.md.
-    #
-    # Cancelling is safe because the fleet's merge queues are serial
-    # (max_entries_to_build: 1), so any other first attempt of a merge_group
-    # run is by definition superseded and its queue branch already abandoned.
-    # A re-run is not a queue build, though. It keeps its original event, so
-    # with the base-branch key a "Re-run jobs" on an old queue run -- which is
-    # how a caller recovers a release from a flaky queue run, since the
-    # require-ci-success gate counts only queue and push runs -- would cancel
-    # the live queue entry or be cancelled by it. Re-runs therefore keep their
-    # own queue branch's group. The merge_group- prefix keeps a queue run from
-    # sharing a group with a workflow_dispatch run on the base branch, whose
-    # github.ref is the same string.
+    # Do not key a merge_group run on github.ref: it is the per-attempt queue
+    # branch, re-minted on every rebuild, so superseded merge groups are never
+    # cancelled (shakenfist/kerbside#284). The base ref is safe to share only
+    # because the fleet's merge queues are serial (max_entries_to_build: 1).
+    # Only a first attempt takes it: a "Re-run jobs" on an old queue run --
+    # how a release is recovered from a flaky one, since require-ci-success
+    # counts only queue and push runs -- would otherwise cancel the live queue
+    # entry or be cancelled by it. The merge_group- prefix keeps a queue run
+    # apart from a workflow_dispatch run on the base branch. docs/consuming.md
+    # explains the pattern.
     concurrency:
       group: >-
         smoke-cluster-${{ inputs.component }}-${{ inputs.tier }}-${{
@@ -397,22 +301,17 @@ jobs:
           fi
           bash "${script}" ${{ inputs.base_image_user }}
 
-      # The federated exchange tests above fake the provider, which is right
-      # for testing validation but cannot test a login flow: discovery, the
-      # token exchange and the device grant are a conversation with a
-      # provider the test does not control. This stands a real OpenID Connect
-      # provider (Keycloak, in one container) up on the primary, with a
-      # certificate issued from the authority the previous step installed --
-      # which is why it must run after that step -- and leaves a descriptor
-      # on the primary for the tests to read.
+      # The federated exchange tests above fake the provider, so they cannot
+      # test a login flow. This stands a real OpenID Connect provider
+      # (Keycloak, in one container) up on the primary, with a certificate
+      # from the authority the previous step installed -- so it must run after
+      # that step -- and leaves a descriptor there for the tests to read.
       #
-      # slim-tier only. The primary is 4096 MiB in
-      # ansible/ci-topology-slim-primary.yml and 12288 MiB in
-      # ansible/ci-topology-slim-tier.yml, and a provider has to fit beside
-      # the suite on whichever primary runs it; only the larger one has the
-      # room. On this lane the tests fail rather than skip if this step did
-      # not run, so a silent skip cannot hide a missing provider. The script
-      # tolerates being absent from older component refs.
+      # slim-tier only: the provider has to fit beside the suite on the
+      # primary, and only slim-tier's, the larger in ansible/ci-topology-*.yml,
+      # has the room. On this lane the tests fail rather than skip if this step
+      # did not run, so a silent skip cannot hide a missing provider. The
+      # script tolerates being absent from older component refs.
       - name: Stand up an identity provider
         if: >-
           inputs.test_kind == 'functional'
@@ -430,36 +329,21 @@ jobs:
           fi
           bash "${script}" ${{ inputs.base_image_user }}
 
-      # Sample cluster headroom through the test step -- the functional suite
-      # or the ansible-modules one, both of which are probed -- so that CI
-      # cloud sizing is eventually decided from a distribution rather than from
-      # the handful of hand-collected data points it was guessed from. The
-      # probe itself, and the tool that summarises what it writes, both live in
-      # shakenfist's tools/ -- that is where the JSONL format contract has both
-      # of its halves and is unit tested on an ordinary pull request, which a
-      # change here cannot be. This is only the launcher.
+      # Samples cluster headroom through whichever test step runs, so that CI
+      # cloud sizing is decided from a distribution. This is only the launcher:
+      # the probe and its summariser live in shakenfist's tools/, where the
+      # JSONL contract has both its halves and a pull request can test it.
       #
-      # continue-on-error, and ci_headroom_launch.sh itself always exits 0:
-      # the point of the instrument is to observe CI's failure surface, and
-      # one that can fail the job changes the thing being measured.
-      # That holds without exception for this step. The collection step below
-      # carries one, for the verdict rather than for the instrument.
+      # continue-on-error, and ci_headroom_launch.sh always exits 0: an
+      # instrument that can fail the job changes what it measures. The
+      # collection step below may fail the job, for the verdict alone.
       #
-      # The cap is derived from the timeout of whichever test step will run,
-      # rather than hardcoded, plus five minutes. For 'functional' that is
-      # test_timeout_minutes, which callers pass as 45 through 70. For
-      # 'ansible-modules' the caller has no reason to set that input -- it is
-      # documented as the functional step's budget -- so the cap tracks the
-      # timeout-minutes on "Run ansible module tests" instead. Keep the two in
-      # step if that value changes; a cap below the step's timeout stops the
-      # probe sampling exactly the slow, contended tail it exists to record.
-      #
-      # The probe starts in the step immediately before the timed test step, so
-      # the only time not covered by the timeout itself is the step transition;
-      # the margin keeps it sampling through the suite's teardown, while still
-      # bounding how long it would poll a cancelled job's leaked cluster. It
-      # caps itself because cancel-in-progress means the stop step below is not
-      # guaranteed to run.
+      # The cap is the test step's timeout plus five minutes: long enough to
+      # sample the suite's teardown, short enough to bound a cancelled job's
+      # leaked cluster, whose stop step cancel-in-progress may never run. For
+      # ansible-modules it tracks the 60 on "Run ansible module tests"; keep
+      # them in step, since a cap below the timeout loses the contended tail
+      # the probe exists to record.
       - name: Start the cluster headroom probe
         if: inputs.test_kind == 'functional' || inputs.test_kind == 'ansible-modules'
         continue-on-error: true
@@ -584,46 +468,21 @@ jobs:
           ssh -i /srv/github/id_ci -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
               ${{ inputs.base_image_user }}@${primary} "${script}"
 
-      # Stop the headroom probe, take the scheduler refusal census, and print
-      # the summary. Two separate instruments, reported separately: a poll
-      # every few seconds cannot see a refusal, which begins and ends between
-      # samples, and a refusal census cannot see a cloud sitting half empty for
-      # an hour, so a single number derived from both would hide which of
-      # them produced it. The census is its own filtered Loki query rather
-      # than the unfiltered dump ci-gather-logs-loki.yml puts in the bundle,
-      # which is taken later by "Gather logs" and capped at its newest 200000
-      # entries, so on a busy run it need not hold every refusal. A third
-      # instrument is reported beside them but not produced here: the
-      # capacity waits the functional suite itself recorded. See the header
-      # of tools/ci_headroom_collect.sh.
+      # Stops the headroom probe, takes the scheduler refusal census and prints
+      # the summary beside the capacity waits the suite recorded: three
+      # instruments, reported apart because each misses what another sees
+      # (tools/ci_headroom_collect.sh). Their files stay in /srv/ci/traces,
+      # which "Gather logs" bundles, and always(), because the runs worth
+      # measuring are the ones whose tests failed.
       #
-      # All three outputs stay in /srv/ci/traces on the primary, which the
-      # "Gather logs" step below already collects into the 90 day bundle, so
-      # this adds no artifact upload of its own. always(), because the runs
-      # worth measuring are the ones whose tests failed.
-      #
-      # Unlike the start step, this one carries no continue-on-error. The
-      # collection is still fail-safe in every other respect --
-      # ci_headroom_collect.sh swallows each instrument error it meets --
-      # but it now propagates exactly one status, 3, which
-      # ci_headroom_report.py returns when the cluster's headroom sits outside
-      # the band CI sizing is held to. That is a statement about the cloud
-      # rather than about the instrument, and it is allowed to fail the job.
-      #
-      # The contract, the two guards which make it inert against a report that
-      # does not implement it and against an operator who needs the gate off,
-      # and the tests for all of that, are in tools/ci_headroom_verdict.sh.
-      # headroom_gate above is the off switch; it reaches the script as
-      # CI_HEADROOM_GATE.
-      #
-      # The gate is anded with the test kind, not passed straight through. The
-      # band is fitted in shakenfist against the job shapes its warn window
-      # measured, and that window has only ever seen 'functional' runs; the
-      # ansible-modules suite commits a very different amount of vCPU, so its
-      # own band cannot be assumed. An armed caller would otherwise start
-      # failing that job the moment this merges -- and because this workflow is
-      # consumed @main with no pin, fleet-wide and untestable beforehand.
-      # Widen this once a warn window has measured the ansible-modules shape.
+      # No continue-on-error: ci_headroom_collect.sh swallows every instrument
+      # error but propagates status 3, which ci_headroom_report.py returns for
+      # headroom outside the band CI sizing is held to. That is about the
+      # cloud, not the instrument, so it may fail the job; the contract and its
+      # guards are tools/ci_headroom_verdict.sh, and headroom_gate, reaching it
+      # as CI_HEADROOM_GATE, is the off switch. The gate is anded with
+      # test_kind because the band was fitted on functional runs only: widen it
+      # once a warn window has measured the ansible-modules shape.
       - name: Collect the cluster headroom series, refusal census and capacity waits
         if: always() && (inputs.test_kind == 'functional' || inputs.test_kind == 'ansible-modules')
         env:

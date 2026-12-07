@@ -906,6 +906,14 @@ Before it existed the pin moved only when somebody noticed a missing
 mermaid feature, chromium and puppeteer security fixes included. See
 *Dependency lane* in [ci.md](ci.md).
 
+A DOM-free checker is ruled out. mermaid's own `parse()` under plain
+node throws "DOMPurify.addHook is not a function" for `flowchart` and
+`stateDiagram-v2`, the two most common diagram types in the fleet, so
+it would report false failures on exactly the diagrams that matter.
+Supplying a DOM with jsdom is not ruled out now that the static runners
+carry node, but nobody has tried it; see `templates/mermaid-lint/README.md`
+in shakenfist/development.
+
 A bump is still not a rubber stamp: a mermaid major version can reject
 a diagram its predecessor accepted, so re-run the lint over the
 repositories that carry real diagrams, not only the lane in this
@@ -940,6 +948,31 @@ inside the "Linting N file(s)" count. A fence with more than one fault
 is told the target form outright rather than the first correction. A
 refusal does not end the run: a repository with a refused fence and a
 diagram that does not parse learns about both from one run.
+
+The scan that finds those fences tracks fence state as CommonMark does:
+a fence opens on three or more backticks or tildes and closes on the
+same character, at least as long, with no info string, and only fences
+that open at the top level are classified. A fence shown inside a
+longer fence is an example being written about, and the page most
+likely to hold one is the page explaining this rule, so matching bare
+lines would fail a repository for documenting its own linter. `mmdc`
+still renders a selected file whole, nested examples included; the
+scan decides only which files are worth starting a container for and
+which are refused.
+
+Indented code blocks are deliberately not modelled. Four spaces before
+a fence is far more often a fence inside a list item, which must still
+be linted, than a fence being quoted, so treating the indent as a code
+block would fail open on real diagrams to spare a rarer false positive.
+Quote a fence inside a longer fence instead. Blockquotes are not
+modelled either, and that one does fail open: a fence after `> ` is
+neither selected nor refused, while GitHub renders it and `mmdc`,
+measured against the pinned image, reports "No mermaid charts found".
+It is left that way because the `mermaid-lint-ci` audit's regex does
+not see such a fence either, so no repository is called covered for a
+diagram nothing renders, and because refusing one means deciding what a
+fence nested inside a blockquoted fence is -- a new rule with a new
+blind spot. Put a diagram at the top level.
 
 `REVIEWS.md` at the repository root is skipped, because a review
 session or a bot prune rewrites it and changes no diagram. A

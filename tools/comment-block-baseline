@@ -22,7 +22,6 @@
 18 18 .github/workflows/pr-retest.yml
 38 22 .github/workflows/proxmox-substrate.yml
 37 21 .github/workflows/prune-reviews.yml
-239 63 .github/workflows/smoke-cluster.yml
 23 23 .gitleaks.toml
 37 21 .pre-commit-config.yaml
 34 34 .vscode/review-scope.toml
@@ -63,7 +62,6 @@
 70 39 tools/ci-prune-reviews.sh
 23 23 tools/ci-ship-test-env.sh
 17 17 tools/ci_drain_check.sh
-112 112 tools/ci_headroom_collect.sh
 27 27 tools/ci_headroom_launch.sh
 54 54 tools/ci_headroom_verdict.sh
 44 44 tools/ci_log_checks.sh
@@ -73,7 +71,7 @@
 37 37 tools/deploy-collection.sh
 26 26 tools/gitleaks-scan.sh
 21 21 tools/install-collection.sh
-284 50 tools/mermaid-lint.sh
+79 23 tools/mermaid-lint.sh
 42 22 tools/ovirt-enable-el9-spice.sh
 21 21 tools/ovirt-gather-artifacts.sh
 22 22 tools/ovirt-install-base.sh

@@ -163,6 +163,28 @@ cloud-building jobs, which still pool. Binding one of those is
 documented in shakenfist/private-ci `docs/capacity-claims.md`,
 "Binding a job to its runner".
 
+That job needs `s` because it builds wheels, installs a collection and
+drives a whole ansible deploy from the runner. Its measured demand is
+2.54-2.72 GB when it lands on a larger runner by accident. On `xs` it is
+clamped to about 1.85 GB of 1927 MB usable, with no swap device: about
+110 MB of headroom and no elasticity at all. The conductor's sizing
+recommender cannot see that, because both its upsize triggers are
+swap-based
+([shakenfist/shakenfist#3696](https://github.com/shakenfist/shakenfist/issues/3696)).
+`s`, two vCPU and 4096 MB, covers the 2.72 GB worst case with about a
+third of the runner still free, and it is the recommender's own answer
+rather than a guess: the same suites' accidental landings on `xl` all
+generate downsize recommendations, and they all say `s`.
+
+One footprint covers all three topologies because the widest deploy is
+not the one it looks like. `slim-tier` is three nodes and `slim-primary`
+five, and the measurements agree: the `slim-primary` jobs peak at
+2678-2714 MB, while `slim-tier` sits at 2618 MB, below even some
+single-node runs. The ceiling among the jobs routed through
+`smoke-cluster.yml` is 2714 MB, the Ansible module tests. shakenfist's
+node lifecycle job peaks slightly higher, at 2719 MB, but binds its own
+runner, so it is sized in shakenfist's `functional-lanes.yml`.
+
 The tokens exist only at `s`'s footprint: a cloud-building job whose
 runner needs more than `s`, such as `proxmox-substrate.yml` on `m`,
 keeps its plain size.
@@ -262,6 +284,69 @@ The band, the numbers behind it and the evidence they were fitted to
 live in
 [PLAN-ci-cloud-sizing.md](https://github.com/shakenfist/shakenfist/blob/develop/docs/plans/PLAN-ci-cloud-sizing.md)
 in the shakenfist repository, along with the report tool itself.
+
+### What the headroom summary measures
+
+The summary reports three instruments side by side and never merges them
+into one number, because each misses what another sees, and a number
+derived from all of them would hide which one produced it.
+
+- The headroom **series** is what `tools/ci_headroom_launch.sh` starts: a
+  poll of `/admin/resources` every few seconds through the test step. It
+  shows a cloud sitting half empty, but it cannot see a scheduler
+  refusal, which begins and ends between samples.
+- The refusal **census** is the converse: a filtered Loki query, run on
+  the primary, counting every candidate node the scheduler dropped, per
+  stage, including on runs that pass. It reads Loki rather than the REST
+  events API, whose routes are per object with no time filter, and
+  because an instance refused with a 507 is queued for deletion and its
+  events are hard deleted an hour later -- so the instances whose events
+  matter most are the ones the API can no longer list.
+- The **capacity waits** are the functional suite's own. Its
+  `BaseTestCase.create_instance()` wrapper appends one JSON object per
+  waited-out capacity refusal to `/srv/ci/traces/instance-waits.jsonl`,
+  one line per wait so that concurrent stestr workers never coordinate.
+  The file reaches the 90 day bundle through "Gather logs" like the rest
+  of `/srv/ci/traces`; `tools/ci_headroom_collect.sh` copies it back only
+  so that the wait summary is printed in the job log beside the others.
+
+The census filter is a regular expression with five top-level
+alternatives. The scheduler logs two stage forms: `schedule at stage X`
+when candidates survived, and `schedule has no candidates at stage X,
+aborting` when the stage exhausted them. The second is the refusal, and
+it does not contain the first, so a substring filter on `schedule at
+stage` would count refusals on healthy runs and drop every event behind a
+507 -- exactly backwards. The other three are the capacity guard's audit
+messages, which sit one layer below the stage check and are no substring
+of the stage phrases or of each other. Without them the census never sees
+the guard's own refusals, and its *Capacity guard census* section has
+nothing to count however often the guard fires:
+
+- `instance placement denied` is the ledger refusing a write.
+- `placement admitted over namespace capacity claim` is a placement
+  admitted over an advisory claim.
+- `placement recorded despite exceeding capacity guard` is the forced
+  ground-truth write: a placement which has already happened, recorded
+  with the guard's enforcement off although the guard would have refused
+  it. It matters more than its rarity suggests. Measured across 204 CI
+  job-runs, a cluster's first 135 to 210 seconds (median 165) admit every
+  placement unguarded, because `scheduler_node_capacity` has no rows
+  until the reconciler's first pass, and the reconciler then records a
+  node holding more than its own limit. That leaves the same end state as
+  the forced write, and this event is the only thing which tells the
+  defect from its lookalike.
+
+The census cannot reuse the Loki dump that
+`ansible/ci-gather-logs-loki.yml` puts in every bundle. That dump is taken
+later, by "Gather logs", and is an unfiltered `{job="shakenfist"}` which
+`tools/ci_loki_dump.py` caps at its newest 200000 entries, so on a busy run
+it need not hold every refusal. Filtered, the census sits comfortably
+inside Loki's default `max_entries_limit_per_query` of 5000 for a smoke
+run: the guard messages are emitted once per placement, whereas the stage
+events are emitted once per candidate node considered. A census holding
+exactly that many entries is reported as possibly truncated rather than as
+a complete count, which is the honest reading if that ever stops being
+true.
 
 ### Deploy profiles
 
