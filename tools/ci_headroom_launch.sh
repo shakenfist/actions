@@ -2,31 +2,18 @@
 
 # Copyright 2019 Michael Still and contributors
 #
-# Start the CI headroom probe on the cluster primary, in the background, so it
-# samples cluster resources for the whole of the test step -- the
-# functional suite or the ansible-modules one, whichever the caller asked
-# for, since both are probed.
+# Run on the CI runner: copy shakenfist's tools/ci_headroom_probe.py to the
+# cluster primary and start it in the background, sampling cluster resources
+# through the test step. The probe and its summariser live in shakenfist, so
+# this script holds no analysis logic.
 #
-# The probe itself (shakenfist's tools/ci_headroom_probe.py) and the tool that
-# summarises what it writes both live in the shakenfist repository, so that the
-# JSONL format contract has both of its halves in one place and is covered by
-# unit tests that run on an ordinary pull request, which a change to this
-# repository cannot be. This script carries no analysis logic at all: it
-# copies the probe over and starts it.
+# max-seconds is required, and the caller derives it from the test step's
+# timeout. The probe caps itself because smoke-cluster.yml sets
+# cancel-in-progress and a cancelled job runs no further steps, so the step
+# that stops the poller may never run, and nothing else tears the cluster down.
 #
-# Usage:
-#   tools/ci_headroom_launch.sh <primary> <ssh-user> <max-seconds> [interval]
-#
-# max-seconds is required and is derived by the caller from the workflow's
-# test_timeout_minutes input, never hardcoded: callers pass anything from 45 to
-# 70 minutes. The probe caps itself because smoke-cluster.yml sets
-# cancel-in-progress, and a cancelled job runs no further steps -- so the step
-# that stops this poller is not guaranteed to run, and nothing else tears the
-# cluster down either.
-#
-# NOTHING in this script may fail the job. Every remote command tolerates a
-# missing file, a missing venv and an unreachable node, and the script always
-# exits 0. It runs on the CI runner, not on a cluster node.
+# NOTHING here may fail the job: every remote command tolerates a missing
+# file, a missing venv and an unreachable node, and the script always exits 0.
 
 primary="${1:-}"
 ssh_user="${2:-debian}"
