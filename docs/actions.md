@@ -170,7 +170,19 @@ the previous head, and a review of it is a careful review of superseded
 code. Resolve therefore checks that the merge commit's second parent is
 the pull request's head, retries six times five seconds apart, and
 otherwise falls back to the head ref, saying why in `reason` so the
-caller can tell the requester which ref was reviewed.
+caller can tell the requester which ref was reviewed. The fallback is a
+review of the right code seen without the base, which is worth having;
+a review of superseded code is not.
+
+Both failures were measured against shakenfist/shakenfist on 2026-09-07.
+The merge ref exists only while GitHub can compute a merge commit, so
+naming an absent one fails the checkout with a bare "couldn't find
+remote ref" after the requester has been acknowledged; even so, every
+open pull request had one that day, including one GitHub reported as
+`CONFLICTING`, so the ref survives a conflict but is not guaranteed to.
+Staleness is the failure that actually bites, and it is silent:
+shakenfist/shakenfist#4107 was serving a merge ref one push behind its
+head.
 
 Resolve hands the checkout a ref *name*, and a push between the two
 moves what that name reaches, on either path. Confirm compares
@@ -178,7 +190,12 @@ moves what that name reaches, on either path. Confirm compares
 `head-sha`, and fails if they differ. Only that failure sets
 `cause=moved`, because it is the one a requester fixes by asking again;
 a non-merge commit on the merge path, or a missing `head-sha` or
-`merged`, is a defect in the calling workflow and fails without it.
+`merged`, is a defect in the calling workflow and fails without it. The
+two races are not the same failure -- on the merge path the tree merges
+superseded code, on the head path it is a newer head that agrees with
+the diff the review fetches -- but confirm fails on both, because the
+property it holds is that the tree is what was validated, and one rule
+is easier to trust than two.
 
 ## review-pr-with-claude
 
@@ -627,6 +644,35 @@ decides which Proxmox release a node gets.
 good for about 30 seconds from the mint, so a consumer should call
 `mint_script` as the last thing before dialling, not earlier in the
 job -- and never re-use a ticket a previous step already minted.
+
+**What `mint_script` writes and prints.** On success it writes `--out`,
+mode `0600`: a `[virt-viewer]` line, then one `key=value` line per
+field of the API's answer. It prints exactly one line to stdout, the
+time the mint was requested as epoch seconds with a fractional part,
+taken just before the request, so "now minus that" is an upper bound on
+the ticket's age. It handles two credentials and prints neither, since
+it runs in public CI logs. The API token secret never reaches argv,
+where `ps`, `/proc` and any xtrace would show it, or a shell variable:
+it is streamed from `--token-file` into a `0600` header file in a `0700`
+temporary directory, which curl reads with `-H @file` and which is
+removed on exit, whatever the exit. The ticket -- a SPICE password and a
+CONNECT pseudo-hostname carrying a proxy ticket -- goes only to `--out`,
+and is not printed on failure either. The script turns xtrace off before
+anything else, in case `SHELLOPTS=xtrace` in its environment switched it
+on, and must never gain `set -x`, `curl --verbose` or `curl --trace`,
+which print the Authorization header.
+
+The API host is never sent through an HTTP proxy, whatever `http_proxy`,
+`https_proxy` and `no_proxy` say, for the same reason as the side
+effects above. The ticket is minted without the API's optional `proxy`
+parameter, so Proxmox advertises `http://<hostname -f>:3128`
+(`PVE::AccessControl::remote_viewer_config`), which is what a real
+`.vv` carries and what a client under test ought to dial.
+`--resolve ADDRESS` pins the API URL's host to `ADDRESS` for one request,
+as `curl --resolve` does. The action uses it once, to mint the ticket it
+takes the node's FQDN from, before that FQDN resolves on the runner;
+everything after that should leave it off, so the name is resolved the
+way any other client on the runner resolves it.
 
 ## require-ci-success
 

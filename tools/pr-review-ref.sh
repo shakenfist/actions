@@ -8,43 +8,12 @@
 #   pr-review-ref.sh confirm    needs HEAD_SHA and MERGED, and runs in
 #                               the checkout
 #
-# Both write their results to GITHUB_OUTPUT.
-#
-# WHY RESOLVE RATHER THAN NAME THE MERGE REF. A named refs/pull/N/merge
-# is right only when GitHub's copy is both present and current, and it
-# can be neither.
-#
-# Present: the merge ref exists only while GitHub can compute a merge
-# commit, so naming it can fail the checkout with a bare "couldn't find
-# remote ref" after the requester has been acknowledged. A conflicted
-# pull request is not reliably that case: measured against
-# shakenfist/shakenfist on 2026-09-07, every open pull request had a
-# merge ref, including the one GitHub reported as CONFLICTING. The ref
-# survives a conflict; it is simply not guaranteed to.
-#
-# Current is the case which actually bites, and it is silent. GitHub
-# recomputes the merge commit asynchronously after a push, so for a
-# window afterwards the published ref still merges the *previous* head.
-# Reviewing it then produces a real review of the wrong commit. Measured
-# on the same day, shakenfist/shakenfist#4107 was serving a merge ref
-# one push behind its head.
-#
-# So resolve confirms the merge commit's second parent is the head this
-# review is for (a merge commit's parents are base then head), gives the
-# recomputation a bounded moment to catch up, and only then falls back
-# to the head ref. The fallback is a review of the right code seen
-# without the base, which is worth having; a review of superseded code
-# is not.
-#
-# WHY CONFIRM AS WELL. Resolve hands actions/checkout a ref *name*, and
-# a name is not the sha it validated: between the two a push can move
-# the head and GitHub can republish the ref. That is as true of
-# refs/pull/N/head as of the merge ref, so confirm runs on both paths.
-# The two races are not the same failure -- on the merge path the tree
-# merges superseded code, on the head path it is a newer head that
-# agrees with the diff the review fetches -- but confirm fails on both,
-# because the property it holds is "the tree is what was validated",
-# and one rule is easier to trust than two.
+# Never trust refs/pull/N/merge by name: GitHub recomputes it asynchronously
+# after a push, so for a while it merges the previous head, and a review of it
+# is a real review of the wrong commit. Resolve checks that its second parent
+# is the head, waits a bounded moment, then falls back to the head ref. Confirm
+# runs on both paths, because a push can move either ref between resolve and
+# the checkout. docs/actions.md, "pr-review-ref", has the measurements.
 
 set -o errexit
 set -o nounset

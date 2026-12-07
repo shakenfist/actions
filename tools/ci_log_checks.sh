@@ -147,50 +147,16 @@ FORBIDDEN_ONCE_STABLE=("ERROR sf"
                        "Failed with result 'exit-code'."
                        "${NOT_READY_MSG}"
                        "Not processing queues as dependencies are unhealthy")
-# Some once-stable strings are expected in one narrow context. The node
-# resource health tests (issue 5089) deliberately drive a node into the
-# 'error' state and assert placement on it is refused, which logs "API query
-# for node told node not ready" with node_state "error". Entries for that
-# message whose node_state is error are dropped; any other node_state, or no
-# node_state, still counts. Keep in step with ci_log_checks_loki.sh.
-#
-# The rendering the regex relies on was checked rather than assumed, by
-# emitting the real record through shakenfist_utilities.logs.JsonFormatter
-# (the formatter the daemons' SysLogHandler carries, so syslog gets the same
-# bytes Loki does). A line reads:
-#
-#     {..., "level": "INFO", "message": "API query for node told node not
-#      ready", ..., "extra": {"node_state": "error", "degraded_daemons":
-#      ["sf-queues"]}, ...}
-#
-# so the key and value are JSON double-quoted and json.dumps' ": " separator
-# is what the optional space in the pattern allows for. Two consequences
-# worth knowing.
-#
-# First, no other once-stable pattern can re-flag the exempted line and
-# defeat the carve-out. The one that could in principle is "ERROR sf", and
-# it cannot for a structural reason rather than a contingent one: it is a
-# flat-text pattern from the days of "LEVEL message" syslog lines, and in a
-# JSON-rendered line the level and the logger name are never adjacent
-# (`"level": "ERROR", "logger_name": "sf/..."` holds no literal "ERROR sf").
-# So the level this event is logged at does not matter here, and nothing in
-# this repository pins it -- that is eventlog.add_event_multi's choice, in
-# the shakenfist repository. test_error_level_line_is_still_exempt pins the
-# property that matters: the exempted line stays clean even rendered at
-# ERROR. If "ERROR sf" is ever restructured to match parsed fields the way
-# the Loki script's level_msg_query does, that test is what fails.
-#
-# That structural argument is this script's alone, and does not carry over
-# to ci_log_checks_loki.sh: there the same pattern is already field-parsed
-# (level == "ERROR" and message containing "sf"), so what keeps it off the
-# exempted entry is only that this message holds no "sf" substring.
-# NotReadySiblingPatternTest in tests/test_ci_log_checks_loki.py pins that,
-# because it is a property of a string chosen in the shakenfist repository.
-#
-# Second, the filter is line-wide where the Loki one tests the parsed field,
-# so a line that ever carried two nodes' states would be exempted here and
-# counted there; no caller does that today -- the extras come from a single
-# Node.
+# "API query for node told node not ready" is expected once stable in one
+# context: the node resource health tests (issue 5089) drive a node into
+# 'error' on purpose. Its lines whose node_state is "error" are dropped; any
+# other node_state, or none, still counts. Keep the message and the exempted
+# state in step with ci_log_checks_loki.sh. The pattern matches the daemons'
+# JsonFormatter rendering, double-quoted with an optional space after the
+# colon. "ERROR sf" cannot re-flag the exempted line, as a JSON line never puts
+# the level beside the logger name; test_error_level_line_is_still_exempt
+# fails if that pattern is restructured. Unlike the Loki filter this one is
+# line-wide. docs/consuming.md, "What the log checks gate", has the record.
 once_stable_matches() {
     local forbid="${1}"
     local matches

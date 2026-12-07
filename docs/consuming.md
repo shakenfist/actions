@@ -277,6 +277,23 @@ unset, disarmed by setting it to `false`. The expression has to evaluate
 to a boolean -- `${{ vars.X }}` on its own is a string, and fails the
 input's `type: boolean` validation before the job starts.
 
+`tools/ci_headroom_verdict.sh` makes the decision, and both of its
+guards fail towards not gating. A band violation is exit status 3 from
+the report, and the report must name `BAND_VIOLATION_EXIT` in its source
+before that status is believed: a report from an older component ref
+need not implement the contract, and believing one costs a red job on an
+innocent pull request, where the collection step's own version checks
+(it greps the report's source before passing `--census-limit` or
+`--waits`) cost at most a missing paragraph of log. A rename on either
+side stops the gate loudly rather than gating on a coincidence. The
+input reaches the script as `CI_HEADROOM_GATE`, which is off when unset,
+empty or a recognisable negative (`0`, or `false`, `no` or `off` in
+lower, title or upper case), so running the script by hand behaves like
+a caller that never opted in, while anything else -- a typo included --
+arms it. Because the workflow is consumed at `@main` and the under-cloud
+can drift, an armed caller can turn red with nothing landing here;
+`headroom_gate: false` in that caller is the one-line remedy.
+
 Only Mode 1 is affected. Mode 2 builds its own cluster and never runs
 the collection step.
 
@@ -471,6 +488,127 @@ on stdin, and the log names variables but never shows their values.
 `tools/ci-apply-deploy-profile.py`'s docstring is the full reference,
 including the files it writes for later steps;
 `tools/ci-redeploy-check.py`'s documents the restart check.
+
+### What the log checks gate
+
+The "Check logs" step runs `tools/ci_log_checks_loki.sh` on the primary,
+where `build-smoke-cluster` installs a fresh Loki for each run. It fails
+the job on any message from its forbidden lists, and prints, without
+failing, the matches for its warning list. `tools/ci_log_checks.sh` is
+the original gate, over a primary's `/var/log/syslog`, and the Loki
+script reproduces its checks.
+
+**The field contract.** Shaken Fist's daemons log structured JSON. The
+Loki stream labels are exactly `{job="shakenfist", daemon=<daemon>,
+host=<node>}`, and the line body carries `logger_name`, `ts`, `level`,
+`pid`, `thread_name`, `message`, `exception_class`, `stack_trace`,
+`module` and `function`, plus any `.with_fields()` keys. The checks
+parse the line with `| json` and match the fields, never the raw line
+with `|=`, which JSON-escaped quotes make brittle. The syslog script's
+flat patterns that spanned the level column and the message ("ERROR
+gunicorn", "ERROR sf") become a `level="ERROR"` match plus a message
+match.
+
+`shakenfist_utilities.logs.JsonFormatter.format()` ends with
+`obj.update(extra_fields)`, so each `.with_fields()` key becomes a
+top-level JSON key, and one named `message` overwrites the formatter's
+own. That is why an event echo, whose log record's message is the
+constant "Added event", can be matched on `message` at all. A value that
+is itself a dict stays a nested object, though, and
+`eventlog.add_event_multi()` passes the caller's extras under a key
+named `extra`. Loki's `json` stage flattens nested objects with an
+underscore, so an event's `extra.node_state` is the label
+`extra_node_state`. This was verified rather than assumed: the record
+the real formatter emits is
+
+```json
+{"message": "API query for node told node not ready",
+ "extra": {"node_state": "error", "degraded_daemons": ["sf-queues"]}}
+```
+
+(other keys elided), and pushed into Loki 3.4.2, the release
+`tools/ci-install-loki.sh` pins, `| json | extra_node_state != "error"`
+drops it while `| json | node_state != "error"` drops nothing, because
+`node_state` does not exist. `tests/test_ci_log_checks_loki.py` pins the
+name and the LogQL with `curl` stubbed; only a smoke run exercises Loki
+itself.
+
+**Once stable.** Some messages are expected while the cluster starts and
+forbidden after it settles. Loki has no line numbers to stand in for the
+syslog script's "from line 1000", so the Loki checks anchor on time: the
+earliest "Running cluster maintenance" line from `daemon="cluster"`. The
+cluster maintainer logs it at the start of its first pass, which cannot
+happen until a node has won the cluster lock and entered its elected
+loop. If the marker is missing -- the cluster never elected, or the
+message changed -- the anchor is the earliest Shaken Fist log line plus
+60 seconds, and with no logs at all it is the start of the query window.
+
+**The not-ready carve-out.** "API query for node told node not ready" is
+forbidden once stable, except where the event's `node_state` is `error`:
+the node resource health tests (issue 5089) drive a node into `error` on
+purpose and assert that placement on it is refused. Any other state, or
+none, still fails. Each script spells the message and the exempted state
+itself, because `tools/run_remote` copies them to a node one at a time,
+and `tests/test_ci_log_checks.py` holds the two in step. The syslog
+script relies on the formatter's rendering, which is the same bytes Loki
+gets, since the daemons' `SysLogHandler` carries the same
+`JsonFormatter`: the key and value are double-quoted, and `json.dumps`'
+`": "` separator is the optional space its pattern allows for.
+
+No sibling once-stable pattern can re-flag the exempted line, for a
+different reason in each script. In the syslog script it is structural:
+"ERROR sf" is a flat-text pattern from the days of "LEVEL message"
+lines, and a JSON line never puts the level next to the logger name, so
+the event's level, which `eventlog.add_event_multi` chooses in the
+shakenfist repository, does not matter. `test_error_level_line_is_still_exempt`
+fails if that pattern is ever restructured to match parsed fields. In the
+Loki script the same pattern already is parsed -- `level="ERROR"` and a
+message containing "sf" -- so only the message's lack of an "sf"
+substring keeps it off the exempted entry, a property of a string chosen
+in another repository, which `NotReadySiblingPatternTest` pins. The
+syslog filter is also line-wide where the Loki one tests the parsed
+field, so a line that carried two nodes' states would be exempted by
+one and counted by the other; no caller logs one, as the extras come from
+a single node.
+
+**What Loki cannot see.** Kernel lines (`apparmor="DENIED"`, segfaults),
+an abseil or gRPC fatal on a daemon's stderr, and systemd's unit-state
+lines never reach Loki, which carries only Shaken Fist's Python logs.
+Shaken Fist keeps its state in MariaDB, so the syslog script's etcd
+checks have no Loki successor.
+
+The "Per-node system-level checks" step covers the rest:
+`ansible/ci-node-checks.yml` runs `tools/ci_node_checks.sh` as root on
+every node, and a failure on any reachable node fails the job. It reads
+two things on each node, systemd's failed-unit list and this boot's
+journal, and uses two scopes:
+
+| Pattern | Origin | Read from |
+|---|---|---|
+| `apparmor="DENIED"` | kernel audit | the whole boot journal |
+| `segfault` | kernel | the whole boot journal |
+| `*** Check failure stack trace: ***` | abseil or gRPC C++ fatal | `sf-*` and `kerbside-*` unit journals |
+| `State 'stop-sigterm' timed out. Killing.` | systemd | `sf-*` and `kerbside-*` unit journals |
+| `Main process exited, code=exited` | systemd | `sf-*` and `kerbside-*` unit journals |
+| `Failed with result 'exit-code'.` | systemd | `sf-*` and `kerbside-*` unit journals |
+
+The systemd patterns are scoped to Shaken Fist's units because other
+units, notably the distribution's dnsmasq, which Shaken Fist restarts as
+networks come and go, routinely log a transient, self-recovered exit.
+systemd records a unit's state messages in that unit's journal, so
+`journalctl -u 'sf-*.service'` still catches a genuine `sf-database`
+crash. The Kerbside SPICE proxy, which the `kerbside` deploy profile
+installs, logs through Python logging to the journal and none of its
+normal startup lines matches a pattern, so its units take the same
+patterns, and a host without them has nothing for the globs to match.
+Its `kerbside-api.service` restarts always, so a crash loop never shows
+as a failed unit; any restart of a loaded Kerbside unit fails the check
+instead.
+
+A job whose name matches `*lifecycle*` kills and restarts nodes on
+purpose, so for it the failed-unit, restart and unit-exit checks are
+skipped. The kernel and C++ checks still run, since a segfault is a
+fault whatever the job.
 
 ## Adding a bot-triggered workflow
 

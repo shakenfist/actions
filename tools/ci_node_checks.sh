@@ -1,62 +1,19 @@
 #!/bin/bash
 set -euo pipefail
 
-# ci_node_checks.sh -- per-node, GATING system-level health check.
+# ci_node_checks.sh -- the per-node gate for failures that never reach Loki:
+# kernel lines, a C++ fatal on a daemon's stderr and systemd unit state, read
+# from systemd and this boot's journal. ansible/ci-node-checks.yml copies it to
+# every node and runs it as root; it prints every finding, then exits non-zero
+# if there was one. Its journal patterns are the set ci_log_checks_loki.sh
+# leaves out (see its NOTE blocks).
 #
-# There is no central /var/log/syslog to grep: Shaken Fist ships its
-# structured application logs to Loki, where tools/ci_log_checks_loki.sh
-# gates them.
-#
-# However a class of failure conditions originate from the KERNEL, SYSTEMD,
-# or a process's STDERR rather than from SF's Python logger, so they never
-# reach Loki. ci_log_checks_loki.sh therefore deliberately does NOT check
-# them (see the NOTE blocks in that script). This script restores that
-# coverage by inspecting the things that DO see those conditions on each
-# node directly: systemd's failed-unit list and the local journald.
-#
-# It is intended to be run ON a single node, as root (sudo), via
-# tools/run_remote, once per node across the inventory (see
-# ansible/ci-node-checks.yml). It exits NON-ZERO if this node has any
-# system-level failure, after printing every finding.
-#
-# Args (same positional contract as ci_log_checks.sh, for consistency):
-#     $1  branch    -- accepted but UNUSED here (kept so callers can invoke
-#                      this script with the same argument shape they use for
-#                      ci_log_checks.sh / ci_log_checks_loki.sh).
-#     $2  job_name  -- the CI job. When it identifies the node-lifecycle job
-#                      (matches *lifecycle*), the systemd-exit / failed-unit
-#                      checks are SKIPPED: that job deliberately kills and
-#                      restarts nodes, so sf-* daemons exiting with a failure
-#                      is the expected behaviour under test, not a fault. The
-#                      kernel/abseil checks (apparmor, segfault, C++ fatal)
-#                      still run, since those remain real faults even there.
-#
-# The journald patterns checked below mirror EXACTLY the kernel/systemd/
-# stderr-origin set that ci_log_checks_loki.sh excludes:
-#     apparmor="DENIED"                          (kernel audit)
-#     segfault                                   (kernel)
-#     *** Check failure stack trace: ***         (abseil/gRPC C++ fatal)
-#     State 'stop-sigterm' timed out. Killing.   (systemd)
-#     Main process exited, code=exited           (systemd)
-#     Failed with result 'exit-code'.            (systemd)
-#
-# Two scopes are used (see below). The kernel-origin patterns are matched
-# against the WHOLE boot journal. The systemd/process patterns are matched
-# only against the journal for `sf-*.service` units, because non-SF units
-# (notably dnsmasq, which Shaken Fist restarts as networks come and go)
-# routinely log transient, self-recovered "Failed with result 'exit-code'"
-# / "Main process exited" lines that are normal churn and must not fail the
-# run. systemd records those unit-state messages under the unit's journal,
-# so `journalctl -u sf-*.service` still catches a genuine sf-database crash
-# while ignoring dnsmasq and friends.
-#
-# `kerbside-*.service` (the Kerbside SPICE proxy, deployed by the "kerbside"
-# deploy profile) is checked alongside `sf-*.service` in all three places: the
-# failed-unit list, the journal patterns, and the restart count below. Kerbside
-# logs through Python logging to the journal, and its normal startup lines
-# contain none of the patterns above, so the same patterns apply unchanged. A
-# host with no Kerbside units has nothing for those globs to match and is
-# unaffected.
+# $1, the branch, is unused and keeps ci_log_checks.sh's argument shape. A $2
+# job name matching *lifecycle* skips the unit-exit and failed-unit checks,
+# since that job kills nodes by design; the kernel and C++ checks still run.
+# Unit-exit patterns are matched only in the sf-* and kerbside-* journal:
+# dnsmasq and other non-SF units log "Failed with result" and "Main process
+# exited" as normal churn. docs/consuming.md, "What the log checks gate".
 
 # shellcheck disable=SC2034  # BRANCH is intentionally unused; see the header
 # -- it exists only to match ci_log_checks.sh's argument shape.

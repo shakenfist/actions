@@ -4,38 +4,16 @@ set -euo pipefail
 # Deploy Shaken Fist onto a CI cluster with the collection, and, when the
 # caller's deploy profile asks for it, deploy a second time and require that
 # no checked systemd unit restarted. Run by build-smoke-cluster/action.yml's
-# "Deploy Shaken Fist via the collection" step.
+# "Deploy Shaken Fist via the collection" step with $1 the topology, and the
+# credentials and DEPLOY_PROFILE in the environment so no value can inject.
 #
-# Arguments:
-#   $1  topology  The build-smoke-cluster topology input. localhost reaches
-#                 MariaDB and Loki on 127.0.0.1; every other topology reaches
-#                 them on the primary's mesh address.
-#
-# Environment (the step passes its inputs this way rather than interpolating
-# them into a script, so values with shell metacharacters cannot inject):
-#   MARIADB_PASSWORD, AUTH_SECRET, SYSTEM_KEY  passed to deploy-collection.sh.
-#   DEPLOY_PROFILE  the deploy_profile input; empty when there is none.
-#
-# Both deploys run one deploy-collection.sh command line, built once below.
-# Without a profile it is exactly the command the action ran before
-# profiles existed, and there is no second deploy. A profile that lists
-# collections adds its requirements file to the first deploy's command
-# line only: they are installed once, and the second deploy runs against
-# what the first installed. A profile without collections leaves both
-# command lines as they were.
-#
-# The second deploy runs only when the profile asked for it, which
-# tools/ci-apply-deploy-profile.py records by writing the redeploy units
-# file (and removing a stale one); it records collections the same way in
-# the requirements file. /srv/github outlives a job on a static runner, so
-# a run without a profile must not trust a file an earlier run left behind:
-# either file counts only when DEPLOY_PROFILE is set, because only then did
-# this job's apply step decide whether it should exist.
-#
-# The check has to run here, straight after the first deploy: smoke-cluster.yml
-# later restarts sf-api on purpose (the JWKS CA and drain steps), and a second
-# deploy after those would legitimately restart it.
-#
+# Both deploys run one deploy-collection.sh command line, and only the first
+# installs a profile's collections. /srv/github outlives a job on a static
+# runner, so the redeploy units and requirements files count only when
+# DEPLOY_PROFILE is set: only then did this job's apply step decide whether
+# they should exist. The check runs straight after the first deploy, because
+# smoke-cluster.yml later restarts sf-api on purpose (the JWKS CA and drain
+# steps), and a second deploy after those would legitimately restart it.
 # Never trace this script: the deploy command line carries credentials.
 
 TOPOLOGY="${1:?topology required}"

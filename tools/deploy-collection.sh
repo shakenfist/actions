@@ -1,43 +1,20 @@
 #!/bin/bash
 set -e
 
-# Deploy Shaken Fist via the shakenfist.shakenfist ansible collection.
+# Deploy Shaken Fist with the shakenfist.shakenfist ansible collection: build
+# it from the shakenfist checkout, install it, then run the checkout's
+# examples/_shared/site.yml against the CI inventory. Play 0 builds the server
+# and client wheels once on this controller (the runner), play 1 ships them.
 #
-# Replaces the getsf-based CI deploy. Builds the collection tarball from the
-# checked-out shakenfist repo, installs it with ansible-galaxy, then runs the
-# examples/_shared/site.yml playbook against the CI-generated inventory. Play 0
-# of that playbook builds the server and client wheels once on this controller
-# (the runner), and play 1 ships them to every node in the inventory.
+#   deploy-collection.sh INVENTORY MARIADB_PW AUTH_SECRET SYSTEM_KEY \
+#       LOKI_BASE_URL MARIADB_HOST [EXTRA_VARS_FILE [REQUIREMENTS_FILE]]
 #
-# Arguments (positional):
-#   $1  inventory      path to the generated ansible inventory
-#   $2  mariadb_pw     MariaDB password (matches the BYO MariaDB install step)
-#   $3  auth_secret    AUTH_SECRET_SEED value for the cluster
-#   $4  system_key     system namespace key for the cluster
-#   $5  loki_base_url  Loki shipper endpoint (127.0.0.1 single-node; the
-#                      primary's mesh IP for multi-node clusters)
-#   $6  mariadb_host   Where MariaDB actually runs. 127.0.0.1 for single-node;
-#                      the primary's mesh IP for multi-node clusters, since
-#                      MariaDB is installed only on the primary and every
-#                      database-tier node's sf-database must reach it (127.0.0.1
-#                      would point a second database node at an absent MariaDB).
-#   $7  extra_vars_file Optional. A deploy profile's extra-vars file (written
-#                      by ci-apply-deploy-profile.py), passed as a second
-#                      --extra-vars @file after the fixed string below, so its
-#                      keys override the fixed ones. When it is absent or empty
-#                      the ansible-playbook command line is exactly what it was
-#                      before this argument existed.
-#   $8  requirements_file Optional. A deploy profile's ansible-galaxy requirements
-#                      file (written by ci-apply-deploy-profile.py), installed
-#                      after Shaken Fist's collection and before the deploy.
-#                      When it is absent or empty nothing else is installed,
-#                      and every command is exactly what it was before this
-#                      argument existed.
-#
-# The caller (workflow step) is responsible for exporting the proxy / pip
-# environment (http_proxy / https_proxy / PIP_INDEX_URL) before invoking this,
-# exactly as the other actions-repo scripts expect. We do NOT hardcode those
-# here.
+# LOKI_BASE_URL and MARIADB_HOST are 127.0.0.1 on one node and the primary's
+# mesh IP on several: MariaDB is installed only on the primary, so 127.0.0.1
+# would point a second database node at an absent MariaDB. The optional files
+# are a deploy profile's, from ci-apply-deploy-profile.py; its extra vars
+# override the fixed ones below, and without them nothing is added to any
+# command. The caller exports the proxy and pip environment.
 
 INVENTORY="${1:?inventory path required}"
 MARIADB_PASSWORD="${2:?mariadb password required}"
