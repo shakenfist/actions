@@ -1,22 +1,15 @@
 #!/bin/bash
 #
-# Prove that tools/mermaid-lint.sh still reports a diagram that does
-# not parse, and still reports it usefully.
+# Prove that tools/mermaid-lint.sh still reports a diagram that does not
+# parse, and still reports it usefully. tests/test_mermaid_lint.py stubs
+# docker, so everything after the `docker run` is reached only by the lane,
+# whose render step reaches it only on a diagram that renders; this reaches
+# the failure path. See "Path-filtered lane -- `mermaid-lint.yml`" in
+# docs/ci.md for what each check below holds.
 #
-# tests/test_mermaid_lint.py stubs docker, because a suite with no
-# docker cannot do otherwise. That leaves everything downstream of the
-# `docker run` unverified by the suite: the --entrypoint override, the
-# hardcoded mmdc path, -p /puppeteer-config.json, chromium under
-# -u $(id -u):$(id -g) with no matching passwd entry inside the image,
-# --network none, the files.txt loop, the per-file timeout and the sed
-# that trims the stack trace. The lane's first step reaches all of it
-# on a diagram that renders. This reaches it on one that does not,
-# which is the half that cannot be inferred from a green run
-# (shakenfist/actions#281).
-#
-# The fixture is named on the command line rather than found by the
-# tree walk, which skips it (tools/mermaid-lint-exclude); a named file
-# is linted whatever that file says.
+# The fixture is named on the command line because the tree walk skips it
+# (tools/mermaid-lint-exclude); a named file is linted whatever that file
+# says.
 #
 # Usage: tools/ci-check-mermaid-lint-fail.sh [fixture]
 
@@ -69,22 +62,15 @@ if grep -qE '^[[:space:]]*::' "${output}"; then
     fail "a line in the output could be read as a workflow command"
 fi
 
-# And the echo itself is fenced, so that it is safe even on the run
-# where the check above has just failed -- which is the run where the
-# output is known to carry something that looks like a command.
-# ::stop-commands:: makes the runner treat everything up to its
-# matching token as plain text, and the token is per-run so a diagram
-# cannot contain the line that ends the fence. Outside Actions these
-# two lines are just text.
+# And the echo itself is fenced, so it is safe even on the run where the
+# check above has just failed. ::stop-commands:: makes the runner treat
+# everything up to its matching token as plain text, and the token is per
+# run so a diagram cannot contain the line that ends the fence.
 #
-# `awk 1` rather than `cat`, so that the resume token always starts a
-# line of its own. mmdc's last line need not end in a newline and GNU
-# sed preserves a missing one, so mermaid-lint.sh can hand this file
-# output whose final line is unterminated -- and `cat` would then
-# concatenate "::<fence>::" onto it, where the runner never matches it
-# and workflow commands stay suppressed for the rest of the job. awk
-# prints each record with its output record separator, which adds the
-# missing newline and adds nothing when it is already there.
+# `awk 1` rather than `cat`, so the resume token always starts a line of its
+# own: mermaid-lint.sh's output may end without a newline, and `cat` would
+# glue "::<fence>::" onto that last line, where the runner never matches it
+# and workflow commands stay suppressed for the rest of the job.
 fence="mermaid-lint-$$-${RANDOM}${RANDOM}"
 echo "--- mermaid-lint.sh ${fixture} (exit ${rc}) ---"
 echo "::stop-commands::${fence}"
