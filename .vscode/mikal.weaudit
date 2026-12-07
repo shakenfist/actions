@@ -109,10 +109,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/gitleaks-scan.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tools/network_allocation_torture.sh",
       "author": "mikal"
     },
@@ -130,10 +126,6 @@
     },
     {
       "path": "tools/ovirt-patch-ovn.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/ovirt-prepare-host.sh",
       "author": "mikal"
     },
     {
@@ -241,10 +233,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci-ship-test-env.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_sync_component_docs.py",
       "author": "mikal"
     },
@@ -278,10 +266,6 @@
     },
     {
       "path": "ansible/ci-image-desktop.yml",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/ci_headroom_launch.sh",
       "author": "mikal"
     },
     {
@@ -421,10 +405,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ansible-galaxy-retry.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tools/review-tracking.sh",
       "author": "mikal"
     },
@@ -450,14 +430,6 @@
     },
     {
       "path": "ansible/tasks/proxmox/api.yml",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/proxmox-api-lib.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/proxmox-self-check.sh",
       "author": "mikal"
     },
     {
@@ -545,10 +517,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci-check-mermaid-pin.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_ci_log_checks_loki.py",
       "author": "mikal"
     },
@@ -633,10 +601,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/proxmox-deploy.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_proxmox_install_tasks.py",
       "author": "mikal"
     },
@@ -658,10 +622,6 @@
     },
     {
       "path": "tests/test_mermaid_lint.py",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/proxmox-publish-node.sh",
       "author": "mikal"
     },
     {

@@ -453,10 +453,6 @@
       "sha": "a48310bf77cecd5ca3639bc09f5a3969c4e3f4f1",
       "date": "2026-12-05"
     },
-    "tools/ansible-galaxy-retry.sh": {
-      "sha": "ce4e5c77be30dc46e186567f1f833bb07cbb51ba",
-      "date": "2026-11-19"
-    },
     "tools/ansible-syntax-check.sh": {
       "sha": "b5b302533ef9fc0e07b14004f9beb30cf3daa2f2",
       "date": "2026-10-22"
@@ -481,20 +477,12 @@
       "sha": "fe200cc95bda2a93106e012cb6ceeecbe17fd49c",
       "date": "2026-12-05"
     },
-    "tools/ci-check-mermaid-pin.sh": {
-      "sha": "da213c8305e8540c0dbacbc29c83784c1c9da0f0",
-      "date": "2026-12-05"
-    },
     "tools/ci-make-inventory.py": {
       "sha": "fc1f017e2c592b193969d0813d81501130eb61ed",
       "date": "2026-09-10"
     },
     "tools/ci-redeploy-check.py": {
       "sha": "d0d1ddea382935bbdf95e25a0d0e9d63bd333d5f",
-      "date": "2026-10-10"
-    },
-    "tools/ci-ship-test-env.sh": {
-      "sha": "79fb00501a9655860e5d96fdbe513461346b348a",
       "date": "2026-10-10"
     },
     "tools/ci_code_formatting.sh": {
@@ -509,10 +497,6 @@
       "sha": "47f0eeec3d6d3d743608fb79b4756b9eb07541b6",
       "date": "2026-09-07"
     },
-    "tools/ci_headroom_launch.sh": {
-      "sha": "07bd48d18d84fdfcb239d7b969f0d8b79b89ff44",
-      "date": "2026-10-16"
-    },
     "tools/ci_sync_docs.sh": {
       "sha": "f0df2951676381983eef782d35399b81596fff97",
       "date": "2026-10-21"
@@ -523,10 +507,6 @@
     },
     "tools/event_statistics.py": {
       "sha": "4e22166ac4d4cbaf9bc4593b2a78fc68dc538a4e",
-      "date": "2026-09-10"
-    },
-    "tools/gitleaks-scan.sh": {
-      "sha": "9b977285ed648ba55848d242a5aab8ce73492bb1",
       "date": "2026-09-10"
     },
     "tools/install-collection.sh": {
@@ -553,33 +533,13 @@
       "sha": "783dd1f7a84d63d54b87076fdc837c44891893e5",
       "date": "2026-09-10"
     },
-    "tools/ovirt-prepare-host.sh": {
-      "sha": "5669bb69a3c1ff56cbd19c50f149814a98bec1a8",
-      "date": "2026-09-10"
-    },
     "tools/probe-await-placement.py": {
       "sha": "0017467cc0168b6745418a17d021959b4c62559b",
       "date": "2026-12-04"
     },
-    "tools/proxmox-api-lib.sh": {
-      "sha": "433ada294aae4d393af17eca91a2bc3adc03e369",
-      "date": "2026-11-20"
-    },
     "tools/proxmox-connect-probe.py": {
       "sha": "bbdfa86125b915c20c38e0215c22999a233661e6",
       "date": "2026-09-25"
-    },
-    "tools/proxmox-deploy.sh": {
-      "sha": "43e700e149abf6c986bc1c12e7805d3cdee88e67",
-      "date": "2026-12-05"
-    },
-    "tools/proxmox-publish-node.sh": {
-      "sha": "b52108b6c6818a96d2149339c9b2399385282c7c",
-      "date": "2026-12-05"
-    },
-    "tools/proxmox-self-check.sh": {
-      "sha": "d0d073ac1f3603a5af84700a83975a81d6c648b0",
-      "date": "2026-11-20"
     },
     "tools/report-canary-outage.sh": {
       "sha": "ffb231968f99582dd448d08c2d435278a8eeda4b",
