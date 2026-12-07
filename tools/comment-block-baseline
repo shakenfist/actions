@@ -11,7 +11,6 @@
 # request description why it should stay that long.
 # Comments here are not preserved when the tool rewrites this file.
 
-17 17 .github/workflows/codeql-analysis.yml
 47 31 .github/workflows/pr-re-review.yml
 18 18 .github/workflows/pr-retest.yml
 37 21 .github/workflows/prune-reviews.yml
