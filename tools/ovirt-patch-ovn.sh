@@ -1,20 +1,15 @@
 #!/bin/bash
-# Patch the oVirt host-deploy OVN Ansible role (oVirt/ovirt-engine#949).
+# Patch the oVirt host-deploy OVN Ansible role (oVirt/ovirt-engine#949), on
+# the oVirt target node. From oVirt 4.5 its OVN configuration task runs even
+# when OVN is not configured on the cluster, because "ovn_central is defined"
+# is true when ovn_central is None or empty; the fix adds None and length
+# checks.
 #
-# This script runs on the oVirt target node. It fixes a bug introduced in
-# oVirt 4.5 where the host-deploy OVN configuration task runs even when OVN
-# is not configured on the cluster: the condition "ovn_central is defined"
-# fires when ovn_central is None/empty. The fix adds None/length checks.
-#
-# Two things vary across releases, so we probe rather than assume:
-#   * Path. 4.4/4.5 ship the role under the ansible-runner-service-project
-#     layout; 4.3 ships it under /usr/share/ovirt-engine/playbooks.
-#   * Whether the bug is even present. 4.3's configure.yml already guards
-#     the condition (... and ovn_central | ipaddr), so it has no bare
-#     "ovn_central is defined" line and needs no patch.
-# So: find the configure.yml at whichever path exists, and only sed it if
-# the buggy end-of-line pattern is actually there. Otherwise this is a
-# clean no-op (e.g. on 4.3) rather than a hard failure.
+# Probe rather than assume, since two things vary by release: the role's path
+# (4.4 and 4.5 ship the ansible-runner-service-project layout, 4.3
+# /usr/share/ovirt-engine/playbooks), and whether the bug is there at all
+# (4.3 already guards the condition). Patch only when the bare pattern is
+# present, so an unaffected release is a clean no-op rather than a failure.
 
 set -xe
 export PS4='=======================\n+ '
