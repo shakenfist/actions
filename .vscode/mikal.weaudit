@@ -65,10 +65,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci_drain_check.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tools/ci_event_checks.sh",
       "author": "mikal"
     },
@@ -85,10 +81,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci-make-inventory.py",
-      "author": "mikal"
-    },
-    {
       "path": "tools/clone_with_depends.py",
       "author": "mikal"
     },
@@ -98,22 +90,6 @@
     },
     {
       "path": "tools/network_allocation_torture.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/ovirt-enable-el9-spice.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/ovirt-gather-artifacts.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/ovirt-install-base.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/ovirt-patch-ovn.sh",
       "author": "mikal"
     },
     {
@@ -325,10 +301,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ansible-syntax-check.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_cache_action_archives.py",
       "author": "mikal"
     },
@@ -342,10 +314,6 @@
     },
     {
       "path": "tools/start-test-target.py",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/install-collection.sh",
       "author": "mikal"
     },
     {
@@ -397,15 +365,7 @@
       "author": "mikal"
     },
     {
-      "path": "tools/report-canary-outage.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_smoke_cluster_runner.py",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/report-proxmox-substrate-outage.sh",
       "author": "mikal"
     },
     {
@@ -442,10 +402,6 @@
     },
     {
       "path": "tests/test_ci_log_checks_loki.py",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/ci-check-mermaid-lint-fail.sh",
       "author": "mikal"
     },
     {

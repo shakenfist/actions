@@ -349,10 +349,6 @@
       "sha": "a48310bf77cecd5ca3639bc09f5a3969c4e3f4f1",
       "date": "2026-12-05"
     },
-    "tools/ansible-syntax-check.sh": {
-      "sha": "b5b302533ef9fc0e07b14004f9beb30cf3daa2f2",
-      "date": "2026-10-22"
-    },
     "tools/buffer.py": {
       "sha": "f619f14e53364cd0c9270b855ea4c8004cb63832",
       "date": "2026-09-07"
@@ -369,24 +365,12 @@
       "sha": "010759fb3ae8e339b78057c6c326486769897751",
       "date": "2026-12-04"
     },
-    "tools/ci-check-mermaid-lint-fail.sh": {
-      "sha": "fe200cc95bda2a93106e012cb6ceeecbe17fd49c",
-      "date": "2026-12-05"
-    },
-    "tools/ci-make-inventory.py": {
-      "sha": "fc1f017e2c592b193969d0813d81501130eb61ed",
-      "date": "2026-09-10"
-    },
     "tools/ci-redeploy-check.py": {
       "sha": "d0d1ddea382935bbdf95e25a0d0e9d63bd333d5f",
       "date": "2026-10-10"
     },
     "tools/ci_code_formatting.sh": {
       "sha": "ecda63158795fe4dd7462db66e5e2333182e1d78",
-      "date": "2026-09-07"
-    },
-    "tools/ci_drain_check.sh": {
-      "sha": "ca213b9539b5eb724222e9072d04fc0ba7585292",
       "date": "2026-09-07"
     },
     "tools/ci_event_checks.sh": {
@@ -405,28 +389,8 @@
       "sha": "4e22166ac4d4cbaf9bc4593b2a78fc68dc538a4e",
       "date": "2026-09-10"
     },
-    "tools/install-collection.sh": {
-      "sha": "1d9ebf524d60d259501860e782bda3df94d356e8",
-      "date": "2026-11-19"
-    },
     "tools/network_allocation_torture.sh": {
       "sha": "0ca9739a3893579bb61787a014435b0dc38a7a1f",
-      "date": "2026-09-10"
-    },
-    "tools/ovirt-enable-el9-spice.sh": {
-      "sha": "00c0b8d655bc5bdc53818f228eefe1f224bc29a4",
-      "date": "2026-09-10"
-    },
-    "tools/ovirt-gather-artifacts.sh": {
-      "sha": "824e5045c3eb6f07d0c854595a796493566118ce",
-      "date": "2026-09-10"
-    },
-    "tools/ovirt-install-base.sh": {
-      "sha": "4f18af774d19f682334c8bbe896cf49971a7e779",
-      "date": "2026-09-10"
-    },
-    "tools/ovirt-patch-ovn.sh": {
-      "sha": "783dd1f7a84d63d54b87076fdc837c44891893e5",
       "date": "2026-09-10"
     },
     "tools/probe-await-placement.py": {
@@ -436,14 +400,6 @@
     "tools/proxmox-connect-probe.py": {
       "sha": "bbdfa86125b915c20c38e0215c22999a233661e6",
       "date": "2026-09-25"
-    },
-    "tools/report-canary-outage.sh": {
-      "sha": "ffb231968f99582dd448d08c2d435278a8eeda4b",
-      "date": "2026-12-04"
-    },
-    "tools/report-proxmox-substrate-outage.sh": {
-      "sha": "caade6f38ba4be769d8bcfca451eca2e49df15cf",
-      "date": "2026-12-04"
     },
     "tools/require-ci-success.py": {
       "sha": "de9ce7ccd838d85a523ab34a55ff9f7903e2e22f",
