@@ -43,7 +43,6 @@
 57 36 ansible/vars/proxmox.yml
 17 17 tests/test_mermaid_lint.py
 19 19 tests/test_review_pr_with_claude.py
-27 27 tools/ansible-galaxy-retry.sh
 19 19 tools/ansible-syntax-check.sh
 36 20 tools/ci-check-mermaid-lint-fail.sh
 20 20 tools/ci-make-inventory.py

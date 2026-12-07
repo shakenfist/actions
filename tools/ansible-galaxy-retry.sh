@@ -4,29 +4,17 @@
 #
 # Usage: ansible-galaxy-retry.sh <ansible-galaxy arguments...>
 #
-# Installing Shaken Fist's collection resolves its dependencies from
-# galaxy.ansible.com -- shakenfist.kerbside among them -- even when the
-# collection itself is a local tarball, so every smoke cluster deploy
-# makes a network call to a service this fleet does not run. Galaxy
-# answers HTTP 500 often enough to matter: two merge groups in
-# shakenfist/shakenfist failed in "Build the smoke cluster" on
-# 2026-10-24 with "Failed to download collection tar from 'default':
-# HTTP Error 500", on a change that could not have caused it
-# (shakenfist/shakenfist#4632).
+# Only output that looks like the network or the server failing is retried; a
+# bad requirements file, a missing tarball or an unknown collection fails at
+# once, as ansible-galaxy alone would. The whole output of a failed attempt is
+# matched, so a real failure after a logged transient error is still retried,
+# at most GALAXY_RETRY_ATTEMPTS times, and still exits with its own status.
+# docs/ansible.md, "Installing the collection reaches galaxy.ansible.com", says
+# why every smoke cluster deploy needs this.
 #
-# Only output that looks like the network or the server failing is
-# retried. A bad requirements file, a missing tarball or an unknown
-# collection fails at once, as ansible-galaxy alone would, because
-# retrying those only delays the same answer. The whole output of a
-# failed attempt is matched, so a real failure that follows a transient
-# error ansible-galaxy logged is still retried, at most
-# GALAXY_RETRY_ATTEMPTS times, and still exits with its own status.
-#
-# ansible-galaxy's stderr is merged into its stdout, so a caller that
-# captures stdout gets any error text too.
-#
-# GALAXY_RETRY_ATTEMPTS (default 4) and GALAXY_RETRY_DELAY (default 15,
-# doubled after each attempt) tune it; the tests set the delay to 0.
+# ansible-galaxy's stderr is merged into its stdout, so a caller that captures
+# stdout gets any error text too. GALAXY_RETRY_ATTEMPTS (default 4) and
+# GALAXY_RETRY_DELAY (default 15, doubled after each attempt) tune it.
 
 set -o pipefail
 
