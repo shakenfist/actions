@@ -1255,9 +1255,21 @@ has no caller in this repository and is run by hand, so that is the
 version the operator happens to have: a 2.10 controller pointed at a
 Red Hat derived base image now fails with `Unsupported parameters for
 (dnf) module: nobest` rather than with a mirror error. Debian targets
-are unaffected, because the dnf tasks are skipped there entirely. The
-same reasoning, and the same flag, appears in
-`tools/ovirt-install-base.sh`.
+are unaffected, because the dnf tasks are skipped there entirely.
+
+The same reasoning, and the same flag, appear in
+`tools/ovirt-install-base.sh`, which kerbside's functional tests run on
+an oVirt target node. The skew it meets there is Rocky 8 publishing a
+`platform-python` and `python3-libs` pair to AppStream and BaseOS at
+different times, with regional mirrors lagging the canonical one by
+varying amounts. It does not use `--skip-broken`, which would drop a
+package entirely rather than choose an older candidate for it. Its
+strict install of the packages it names is knowingly exposed to the
+same window -- `yum-utils` pulls `python3-dnf-plugins-core`,
+`python3-dnf` and so `python3-libs`, one half of that pair -- because a
+package the script names is one whose absence breaks a later step, so
+an older candidate is no safer than stopping, and stopping at least
+says which package could not be resolved.
 
 ## Image extras and the docker client
 

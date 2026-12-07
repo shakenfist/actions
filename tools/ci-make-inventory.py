@@ -2,23 +2,16 @@
 # Copyright 2019 Michael Still and contributors
 #
 # Generate an ansible inventory for the shakenfist.shakenfist collection
-# deploy (examples/_shared/site.yml) from the CI topology facts.
+# deploy (examples/_shared/site.yml) from the CI topology facts: the group
+# shape and per-host vars of the committed examples/cluster/inventory.yaml,
+# but with real egress IPs and an SSH connection instead of
+# ansible_connection: local.
 #
-# The committed examples/cluster/inventory.yaml is the static, operator-facing
-# multi-node inventory. CI provisions its nodes dynamically, so this script
-# emits the topology-matched equivalent: the same group shape (allsf /
-# hypervisors / network_node / database_node) and per-host vars (node_name /
-# node_egress_* / node_mesh_*), but with real egress IPs and an SSH connection
-# instead of ansible_connection: local.
+# The facts file is written by ansible/ci-include-common-localhost.yml: per
+# node, its name, egress and mesh IPs and the is_hypervisor / is_network_node
+# / is_database_node flags. Any node count works, one node or many.
 #
-# The node set comes from a JSON facts file written by the topology playbook
-# (ansible/ci-include-common-localhost.yml). Each node records its name, egress
-# IP, mesh IP, and the three capability flags (is_hypervisor / is_network_node /
-# is_database_node) derived from its add_host group membership. This works for
-# any node count: the single-node "smoke" (localhost) topology and the
-# multi-node slim-primary / slim-tier topologies all flow through the same code.
-#
-# The output is plain YAML built by hand (no PyYAML dependency assumed).
+# The YAML is built by hand: no PyYAML dependency is assumed.
 import argparse
 import json
 import sys

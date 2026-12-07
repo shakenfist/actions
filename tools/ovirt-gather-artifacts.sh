@@ -20,27 +20,17 @@ export PS4='=======================\n+ '
 sudo rpm -qa --qf "%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n" \
     | grep -v '^gpg-pubkey' > /tmp/rpms.list
 
-# Record where every installed package came from, as a single batched,
-# metadata-only query. This is pure provenance: a URL per package, kept
-# as an artifact even when MIRROR_RPMS is off.
+# Record where every installed package came from, as one batched,
+# metadata-only query: provenance, kept even when MIRROR_RPMS is off. Pass
+# every name at once; a dnf call per package reloads repo metadata each time,
+# which dominates runtime on a full oVirt install. "dnf download --url"
+# prints the URLs without downloading anything.
 #
-# The previous approach ran one yumdownloader per package, which reloaded
-# repo metadata and re-resolved dependencies from scratch each time and
-# dominated runtime on a full oVirt install (~1500 packages -> ~45 min,
-# even on a warm cache). rpms.list already contains the complete
-# installed set (the full dependency closure), so passing every name at
-# once loads metadata exactly once. "dnf download --url" prints the URLs
-# without downloading — it is what "yumdownloader --urls" wraps — so the
-# rpms.urls file is identical to before.
-#
-# --setopt=strict=0 is essential here. EL9's dnf defaults to strict=1, so
-# a single requested NVRA that is no longer in any enabled repo (a
-# superseded build, a package whose exact version moved) aborts the WHOLE
-# batch — "Exiting due to strict setting" — and prints nothing. With a
-# full oVirt install that is almost guaranteed, so without strict=0 the
-# entire rpms.urls (and the RPM cache below) comes out empty. strict=0
-# downloads everything available and merely warns about the rest. EL8's
-# older dnf was lenient by default, which is why this only bites on el9.
+# --setopt=strict=0 is essential. EL9's dnf defaults to strict=1, so one
+# requested NVRA that is no longer in any enabled repo -- almost certain on a
+# full oVirt install -- aborts the whole batch with "Exiting due to strict
+# setting" and prints nothing, leaving rpms.urls (and the RPM cache below)
+# empty. strict=0 takes what is available and warns about the rest.
 sudo dnf download --url --setopt=strict=0 $(cat /tmp/rpms.list) 2>/dev/null \
     | egrep -v '(metadata expiration|Waiting for)' \
     > /tmp/rpms.urls || true

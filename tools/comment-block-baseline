@@ -15,16 +15,5 @@
 18 18 .github/workflows/pr-retest.yml
 37 21 .github/workflows/prune-reviews.yml
 16 16 ansible/tasks/proxmox/network.yml
-19 19 tools/ansible-syntax-check.sh
-36 20 tools/ci-check-mermaid-lint-fail.sh
-20 20 tools/ci-make-inventory.py
 70 39 tools/ci-prune-reviews.sh
-17 17 tools/ci_drain_check.sh
-21 21 tools/install-collection.sh
-42 22 tools/ovirt-enable-el9-spice.sh
-21 21 tools/ovirt-gather-artifacts.sh
-22 22 tools/ovirt-install-base.sh
-16 16 tools/ovirt-patch-ovn.sh
-18 18 tools/report-canary-outage.sh
-17 17 tools/report-proxmox-substrate-outage.sh
 35 35 tools/review-tracking.sh

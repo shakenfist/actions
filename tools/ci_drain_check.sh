@@ -2,21 +2,18 @@
 
 # Copyright 2019 Michael Still and contributors
 #
-# Prove the sf-api SIGTERM drain works on a live cluster node: when sf-api is
-# stopped via systemd it must flip /readyz to 503 ("draining") WHILE the worker
-# is still serving (/livez stays 200 and the gunicorn master is still alive),
-# and only then exit cleanly. A load balancer watching /readyz can therefore
-# pull the node out of rotation before any in-flight request is lost.
+# Prove the sf-api SIGTERM drain on a live cluster node: stopped via systemd,
+# sf-api must flip /readyz to 503 ("draining") while the worker still serves
+# (/livez stays 200 and the gunicorn master is alive), and only then exit
+# cleanly, so a load balancer watching /readyz pulls the node out of rotation
+# before an in-flight request is lost.
 #
-# The drain HANDLER has unit coverage in
-# shakenfist/tests/external_api/test_gunicorn_drain.py; this script is the live
-# proof on a real node. The cluster_ci python harness is API-only and cannot
-# restart daemons, which is why this is a tools/ shell script run on the node.
-#
-# Intended to be run as root on a cluster node via run_remote. A clean drain
-# exits with status 143 (SIGTERM), which the sf-api.service unit treats as
-# success (SuccessExitStatus=SIGTERM), so this should NOT emit any of the
-# systemd failure log lines the CI log checks grep for.
+# The drain handler's unit tests are shakenfist's
+# shakenfist/tests/external_api/test_gunicorn_drain.py. This runs as root on
+# the node via run_remote because the cluster_ci harness is API-only and
+# cannot restart daemons. A clean drain exits 143 (SIGTERM), which
+# sf-api.service treats as success (SuccessExitStatus=SIGTERM), so it should
+# emit none of the systemd failure lines the CI log checks grep for.
 
 set -euo pipefail
 
