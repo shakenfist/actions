@@ -1,58 +1,20 @@
 ---
-# The guest half of resolver-check.yml: refuse to hand the guests a resolver
-# that is the hypervisor's libvirt black hole, or one that answers nothing at
-# all.
-#
-# resolver-check.yml checks the resolvers the NODE queries, before the install
-# and again after the kernel reboot, because shakenfist/shakenfist#3300 leaks
-# the libvirt default-network gateway (192.168.122.1) into them, where it is
-# unreachable: every cache miss costs a ~5s timeout rather than failing. That
-# check was never ported to the guest side (shakenfist/actions#236), and the
-# guest side is a different chain with a different way of being wrong:
+# The guest half of resolver-check.yml, behind proxmox_enable_dhcp in its
+# caller (without it there is no dnsmasq to check): refuse a guest resolver that
+# forwards nothing, or that forwards to the libvirt black hole of
+# shakenfist/shakenfist#3300. The guest's chain is
 #
 #   guest -> dnsmasq on {{ proxmox_vm_gateway }} -> 127.0.0.53 -> resolved's
 #   per-link upstreams
 #
-# resolver-check.yml covers the last hop. What is unchecked without this is
-# the two in the middle, and both fail quietly.
-#
-# The first is the one network.yml's dnsmasq config comment describes and
-# calls "easy to ship without noticing": Debian starts dnsmasq expecting its
-# resolvconf hook to write /run/dnsmasq/resolv.conf, the hook fails on this
-# image, and dnsmasq ends up with no forwarders. DHCP still works, because it
-# is purely local, so the guest gets an address, a route and working NAT --
-# and every lookup comes back REFUSED. A deployment in that state looks
-# entirely healthy from the node.
-#
-# The second is #3300 arriving one hop further out. If the black hole is in
-# resolved's list, dnsmasq forwards to it and the guest inherits the ~5s
-# timeout -- where it presents as a slow guest rather than as a substrate
-# defect, which is the sentence #236 was filed with.
-#
-# Why this runs on the node and never touches the guest. The resolver under
-# test is dnsmasq, bound to the guest bridge, so a query from the node to
-# {{ proxmox_vm_gateway }} goes through exactly the instance a guest would
-# use. Doing it from inside the guest instead would mean logging into cirros
-# (no guest agent, a documented default password) and would test the guest's
-# DHCP client as well, which is not what is in doubt. One query, from the
-# node, against the address the guests are told to use.
-#
-# Gated on proxmox_enable_dhcp by its caller, because without it there is no
-# dnsmasq and the guests are told nothing. NAT is a separate switch and is not
-# required: dnsmasq forwards through the NODE's egress, so guest DNS can work
-# with NAT off.
+# and resolver-check.yml covers only the last hop. This runs on the node, never
+# in the guest: a query to the bridge address goes through the very dnsmasq a
+# guest uses. docs/ansible.md, "Proxmox node", has the two quiet failures.
 
-# Before any of it, and for the same reason install.yml carries a second copy
-# of its base-image assert: proxmox_fabric_name reaches this play only through
-# the add_host in proxmox-single-node.yml, so a run that got here another way
-# -- --start-at-task, a --limit, or a caller including network.yml directly --
-# would die inside a dig command line on an undefined variable rather than on
-# a message naming what was missing.
-#
-# proxmox_vm_gateway is checked with it: it comes from vars/proxmox.yml and so
-# is far less likely to be absent, but the two are the only variables this
-# file cannot do without, and a guard that covers one of them leaves the same
-# confusing failure available.
+# proxmox_fabric_name reaches this play only through the add_host in
+# proxmox-single-node.yml, so a run entered another way would die inside a dig
+# on an undefined variable; proxmox_vm_gateway is the only other variable this
+# file cannot do without.
 - name: Check the guest resolver check has the names it queries with
   ansible.builtin.assert:
     that:
@@ -232,30 +194,13 @@
       {{ proxmox_fabric_name }}.{{ proxmox_domain }}:
       {{ _pve_guest_dig_forwarded.stdout_lines }}
 
-# The queries above would also succeed through a forwarder that is the black
-# hole, as long as the answer happened to be cached, so the chain is read as
-# well. Caching is exactly what makes #3300 intermittent: the first lookup of
-# a name is slow, a repeat is instant, and a check that only timed the query
-# would pass on the second run of the day.
-#
-# The WHOLE chain, not just dnsmasq's own files. network.yml writes
-# "no-resolv" and "server=127.0.0.53" by design, so dnsmasq's server lines
-# can never hold the black hole and a grep of them alone only catches a
-# hand-edited config -- while the failure this is named for, #3300 arriving
-# one hop further out, sits in resolved's per-link upstreams, which is where
-# dnsmasq's one forwarder sends everything. So read every place a forwarder
-# for the guest path can come from, and assert over all of it:
-#
-#   server= lines          what dnsmasq forwards to, normally the stub alone
-#   no-resolv              whether the two resolv.conf sources below are live
-#   /run/dnsmasq/resolv.conf   Debian starts dnsmasq with "-r" on this file;
-#                              it is empty here because the resolvconf hook
-#                              fails on this image, which is the no-forwarders
-#                              state, and no-resolv is what makes that moot
-#   resolvectl dns         the next hop, and the one #3300 lands in
-#
-# resolver-check.yml reads resolvectl too, twice, but for the NODE's own
-# lookups: this file is the only thing that says the guests inherit it.
+# Read the forwarder chain as well as querying it: a black-hole forwarder still
+# answers a cached name, and caching is what makes #3300 intermittent. Read the
+# whole chain, not just dnsmasq's server= lines: network.yml writes no-resolv
+# and server=127.0.0.53, so those catch only a hand edit, while #3300 lands in
+# resolvectl dns, where dnsmasq's one forwarder sends everything.
+# resolver-check.yml reads that for the node's own lookups; this is what says
+# the guests inherit it.
 - name: Read the forwarder chain dnsmasq is actually using
   ansible.builtin.shell:
     cmd: |

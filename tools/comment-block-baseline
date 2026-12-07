@@ -20,7 +20,6 @@
 96 35 ansible/ci-topology-slim-primary.yml
 77 48 ansible/tasks/install-ci-log-shipper.yml
 49 49 ansible/tasks/install-kolla-prerequisites.yml
-77 53 ansible/tasks/proxmox/guest-resolver-check.yml
 16 16 ansible/tasks/proxmox/network.yml
 31 31 ansible/tasks/reserve-deployment-vip.yml
 57 36 ansible/vars/proxmox.yml
