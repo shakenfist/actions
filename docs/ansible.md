@@ -611,6 +611,35 @@ CI section of `kerbside-single-node.yml` uses). It is wrapped by the
 [actions.md](actions.md#deploy-proxmox-on-shakenfist) for its inputs
 and outputs.
 
+**Installed onto Debian, not from the ISO.** Proxmox has had an
+answer-file driven unattended installer since PVE 8.2
+(`proxmox-auto-install-assistant`, with `answer.toml` fetched from the
+ISO, a labelled partition or HTTP), and Shaken Fist can boot an ISO as
+a `type=cdrom` disk, so that route is open. It is still the wrong one
+here: it means building an ISO per deployment, booting it blind, and
+hoping a first-boot hook planted a key. Layering PVE onto a stock
+Debian image with apt keeps cloud-init, the injected SSH key and the
+Shaken Fist agent alive the whole way through, so the deploy stays an
+ordinary Ansible run against an ordinary host -- the same reason
+kerbside's oVirt lane layers ovirt-engine onto a Rocky image rather
+than installing oVirt Node.
+
+The node is one instance, `pve1-<identifier>`, of 4 vCPU, 8 GB of RAM
+and 100 GB of disk, on a Shaken Fist network called `proxmox`
+(`10.0.2.0/24`), at `10.0.2.2` plus a floating address. The host and
+the PVE node are both `pve1`; the API listens on 8006 and `spiceproxy`
+on 3128. The second, blank disk becomes an LVM-thin pool called
+`local-lvm`, which is what the ISO installer would have built and what
+makes VM storage on the node behave like a real one's. The smoke
+guest's NIC is on `vmbr0`, `10.10.0.1/24`, the portless bridge
+described below. In CI the runner joins `proxmox` as a second
+interface and reaches the node on its internal address, which is the
+`node_address` the facts file carries; a caller off the fabric sets
+`running_in_ci=false` and reaches the node on its floating address,
+which the facts file does not carry. The runner's own size is separate
+from the node's; [actions.md](actions.md#deploy-proxmox-on-shakenfist)
+gives its minimum.
+
 **Which Proxmox.** A PVE release is built on one Debian release and
 the two are not interchangeable: a trixie suite against a bookworm
 base, or the reverse, resolves into a broken dependency set rather

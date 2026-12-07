@@ -18,7 +18,6 @@
 54 33 ansible/ci-image-desktop.yml
 112 31 ansible/ci-instar-testdata.yml
 96 35 ansible/ci-topology-slim-primary.yml
-67 67 ansible/proxmox-single-node.yml
 78 59 ansible/tasks/create-topology-node.yml
 77 48 ansible/tasks/install-ci-log-shipper.yml
 49 49 ansible/tasks/install-kolla-prerequisites.yml
