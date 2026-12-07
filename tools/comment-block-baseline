@@ -22,7 +22,6 @@
 53 19 ansible/ci-image.yml
 16 16 ansible/ci-include-common-localhost.yml
 112 31 ansible/ci-instar-testdata.yml
-44 23 ansible/ci-topology-slim-primary-released.yml
 96 35 ansible/ci-topology-slim-primary.yml
 44 23 ansible/ci-topology-slim-tier.yml
 67 67 ansible/proxmox-single-node.yml
