@@ -65,7 +65,6 @@
 27 27 tools/ci_headroom_launch.sh
 54 54 tools/ci_headroom_verdict.sh
 44 44 tools/ci_log_checks.sh
-98 72 tools/ci_log_checks_loki.sh
 35 35 tools/ci_loki_dump.py
 58 58 tools/ci_node_checks.sh
 37 37 tools/deploy-collection.sh

@@ -472,6 +472,66 @@ on stdin, and the log names variables but never shows their values.
 including the files it writes for later steps;
 `tools/ci-redeploy-check.py`'s documents the restart check.
 
+### What the log checks gate
+
+The "Check logs" step runs `tools/ci_log_checks_loki.sh` on the primary,
+where `build-smoke-cluster` installs a fresh Loki for each run. It fails
+the job on any message from its forbidden lists, and prints, without
+failing, the matches for its warning list.
+
+**The field contract.** Shaken Fist's daemons log structured JSON. The
+Loki stream labels are exactly `{job="shakenfist", daemon=<daemon>,
+host=<node>}`, and the line body carries `logger_name`, `ts`, `level`,
+`pid`, `thread_name`, `message`, `exception_class`, `stack_trace`,
+`module` and `function`, plus any `.with_fields()` keys. The checks
+parse the line with `| json` and match the fields, never the raw line
+with `|=`, which JSON-escaped quotes make brittle. The syslog script's
+flat patterns that spanned the level column and the message ("ERROR
+gunicorn", "ERROR sf") become a `level="ERROR"` match plus a message
+match.
+
+`shakenfist_utilities.logs.JsonFormatter.format()` ends with
+`obj.update(extra_fields)`, so each `.with_fields()` key becomes a
+top-level JSON key, and one named `message` overwrites the formatter's
+own. That is why an event echo, whose log record's message is the
+constant "Added event", can be matched on `message` at all. A value that
+is itself a dict stays a nested object, though, and
+`eventlog.add_event_multi()` passes the caller's extras under a key
+named `extra`. Loki's `json` stage flattens nested objects with an
+underscore, so an event's `extra.node_state` is the label
+`extra_node_state`. This was verified rather than assumed: the record
+the real formatter emits is
+
+```json
+{"message": "API query for node told node not ready",
+ "extra": {"node_state": "error", "degraded_daemons": ["sf-queues"]}}
+```
+
+(other keys elided), and pushed into Loki 3.4.2, the release
+`tools/ci-install-loki.sh` pins, `| json | extra_node_state != "error"`
+drops it while `| json | node_state != "error"` drops nothing, because
+`node_state` does not exist. `tests/test_ci_log_checks_loki.py` pins the
+name and the LogQL with `curl` stubbed; only a smoke run exercises Loki
+itself.
+
+**Once stable.** Some messages are expected while the cluster starts and
+forbidden after it settles. Loki has no line numbers to stand in for the
+syslog script's "from line 1000", so the Loki checks anchor on time: the
+earliest "Running cluster maintenance" line from `daemon="cluster"`. The
+cluster maintainer logs it at the start of its first pass, which cannot
+happen until a node has won the cluster lock and entered its elected
+loop. If the marker is missing -- the cluster never elected, or the
+message changed -- the anchor is the earliest Shaken Fist log line plus
+60 seconds, and with no logs at all it is the start of the query window.
+
+**What Loki cannot see.** Kernel lines (`apparmor="DENIED"`, segfaults),
+an abseil or gRPC fatal on a daemon's stderr, and systemd's unit-state
+lines never reach Loki, which carries only Shaken Fist's Python logs.
+`tools/ci_node_checks.sh`, which `ansible/ci-node-checks.yml` runs on
+every node, gates them from each node's journal. Shaken Fist keeps its
+state in MariaDB, so the syslog script's etcd checks have no Loki
+successor.
+
 ## Adding a bot-triggered workflow
 
 `pr-bot-trigger` turns an `@shakenfist-bot` pull request comment into a

@@ -1,78 +1,20 @@
 #!/bin/bash
 set -euo pipefail
 
-# ci_log_checks_loki.sh -- Loki-aware successor to ci_log_checks.sh.
+# ci_log_checks_loki.sh -- tools/ci_log_checks.sh's checks, run against the
+# Loki build-smoke-cluster stands up on the primary instead of its syslog. It
+# runs only there, through tools/run_remote, hence a localhost LOKI_BASE_URL.
+# $1 is the branch (v0.7 skips the v0.8+ set) and $2 the job name (an upgrade
+# job skips "online upgrade"). The etcd checks have no successor: Shaken Fist
+# keeps its state in MariaDB.
 #
-# This script reproduces the INTENT of every non-etcd check in
-# tools/ci_log_checks.sh, but instead of grepping the primary node's
-# aggregated /var/log/syslog it queries the Loki that build-smoke-cluster
-# stands up fresh on the primary for each CI run.
-#
-# Shaken Fist logs are structured JSON. The Loki stream labels are
-# exactly:
-#     {job="shakenfist", daemon=<daemon name>, host=<node name>}
-# and the JSON line body carries (at least):
-#     logger_name, ts, level, pid, thread_name, message,
-#     exception_class, stack_trace, module, function
-# plus any .with_fields(...) keys (instance_uuid, network_uuid,
-# request_id, ...).
-#
-# Where those .with_fields(...) keys land, and therefore what `| json`
-# names them, is worth stating precisely, because the obvious reading of
-# the line above is wrong for event echoes.
-# shakenfist_utilities.logs.JsonFormatter.format() does
-# `obj.update(extra_fields)`, so each with_fields key becomes a TOP-LEVEL
-# JSON key -- and, because the update runs last, one named `message`
-# overwrites the formatter's own. That is why the event echo lines, whose
-# LogRecord message is the constant "Added event", are matchable here on
-# `message` at all.
-#
-# But a with_fields value that is itself a dict stays a NESTED object, and
-# eventlog.add_event_multi() passes the caller's `extra` dict under a key
-# literally named `extra`. Loki's `json` stage flattens nested objects with
-# an underscore, so an event's extra.node_state is the label
-# `extra_node_state`, NOT `node_state`. Verified, not assumed: the record
-# emitted through the real formatter is
-#     {..., "message": "API query for node told node not ready", ...,
-#      "extra": {"node_state": "error", "degraded_daemons": ["sf-queues"]}}
-# and pushing that line into Loki 3.4.2 (the version tools/ci-install-loki.sh
-# pins) shows `| json | extra_node_state != "error"` dropping it while
-# `| json | node_state != "error"` drops nothing, because `node_state` does
-# not exist. tests/test_ci_log_checks_loki.py pins the field name on this
-# side so a rename cannot pass silently.
-#
-# Because the lines are JSON, we DO NOT raw-grep the line with `|=`
-# (which is brittle against JSON-escaped quotes). Instead we parse with
-# `| json` and match the structured fields, e.g.
-#     {job="shakenfist"} | json | message =~ "(?i)<pattern>"
-# Patterns that in the old flat "LEVEL message" text spanned the level
-# and the message (e.g. "ERROR gunicorn", "ERROR sf") are RESTRUCTURED
-# to match the parsed fields, e.g.
-#     {job="shakenfist"} | json | level="ERROR" | message =~ "(?i)gunicorn"
-#
-# Args (same positional contract as ci_log_checks.sh):
-#     $1  branch    -- gates the v0.7 vs v0.8+ forbidden set
-#     $2  job_name  -- gates the non-upgrade-only forbidden set
-#
-# Environment:
-#     LOKI_BASE_URL  -- default http://localhost:3100 (this script runs
-#                       on the primary via tools/run_remote, where the
-#                       CI Loki lives).
-#
-# DROPPED (deliberately, vs ci_log_checks.sh): the etcd checks. Shaken
-# Fist keeps its state in MariaDB rather than etcd, so the "Building new
-# etcd connection" >5000 counted threshold and the "Cannot communicate
-# with etcd, no configured server" forbidden pattern have NO successor
-# here. (ci_event_checks.sh, which was entirely etcd-centric, likewise
-# gets no Loki successor.)
-#
-# This script only ever runs on a cluster primary, so what can be checked
-# off one is limited. The LogQL it builds, and the time anchor each query
-# runs from, are pinned by tests/test_ci_log_checks_loki.py (curl stubbed,
-# no Loki), and pre-commit's shellcheck gates the shell at error severity.
-# Everything downstream of the query -- that Loki parses and filters the
-# way these queries assume -- is only exercised by a smoke cluster run
-# against a live Loki.
+# Field contract: match parsed fields after `| json`, never the raw line with
+# `|=`, which JSON escaping breaks. A .with_fields() key is a top-level key,
+# but a dict value stays nested and `| json` flattens it with an underscore,
+# so eventlog's extras are `extra_node_state`, not `node_state` -- verified in
+# Loki 3.4.2, the release tools/ci-install-loki.sh pins. Only a smoke run
+# exercises Loki itself; tests/test_ci_log_checks_loki.py pins the LogQL.
+# docs/consuming.md, "What the log checks gate", has the full contract.
 
 BRANCH="${1:-}"
 JOB_NAME="${2:-}"
@@ -354,30 +296,12 @@ for forbid in "${FORBIDDEN_MSG[@]}"; do
 done
 
 # ---------------------------------------------------------------------------
-# Once-stable forbidden set: TIME ANCHOR replacement for the old "lines
-# >= 1000" heuristic.
-#
-# Old: these patterns were only checked on syslog lines >= 1000, a proxy
-# for "after the cluster finished its startup churn". Loki has no line
-# numbers, so we anchor on the timestamp of a reliable steady-state
-# marker.
-#
-# MARKER: the cluster-maintainer's "Running cluster maintenance" log line
-# (shakenfist/daemons/cluster/main.py:79, emitted at the start of the
-# first maintenance pass AFTER election succeeds, daemon="cluster"). This
-# is a strong steady-state signal: it cannot fire until a node has won the
-# cluster lock and entered its elected loop, i.e. the cluster has settled
-# enough to elect a maintainer. We take its EARLIEST occurrence as the
-# "stable from here" anchor.
-#
-# FALLBACK: if the marker is not found (e.g. the cluster never elected, or
-# the message text changed), fall back to (earliest SF log ts + 60s).
-#
-# The level+message-spanning entry here is "ERROR sf": flat "ERROR sf..."
-# was level=ERROR + a message starting with an "sf"-prefixed logger/text.
-# We restructure to level="ERROR" + message =~ "sf" (case-insensitive),
-# matching the original broad intent of "an ERROR from something named
-# sf-* once the cluster is stable".
+# Once-stable forbidden set, checked from the cluster's steady state. Loki has
+# no line numbers, so where ci_log_checks.sh skips the first 1000 syslog lines
+# this anchors on the earliest "Running cluster maintenance" from
+# daemon="cluster", which cannot fire until a node has won the cluster lock.
+# Without it (no election, or the text changed) the anchor is the earliest SF
+# log plus STABLE_GRACE_SECONDS. docs/consuming.md, "What the log checks gate".
 # ---------------------------------------------------------------------------
 echo
 echo "Determining steady-state time anchor for once-stable checks."
