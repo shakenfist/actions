@@ -1344,11 +1344,19 @@ most the newest 200000 entries, and writes them in the shape of a Loki
  "dump": {"entries": ..., "pages": ..., "truncated": false, ...}}
 ```
 
+Streams with identical labels are merged, and each stream's values are
+in ascending time order, so anything that reads a single `query_range`
+response reads the dump. Paging backward is what lets it reach the end of
+the run: Loki truncates a query at `max_entries_limit_per_query` without
+saying so, and a single forward query returns the first 5000 lines of
+the deploy and never reaches the tests. Backward, the lines nearest a
+failure are collected first, and
 `truncated: true` means the cap was reached and the oldest entries --
 the start of the deploy -- are missing. A dump that fails for any reason
 still writes the file, with `status` set to `error` (and the reason in
 `dump.error`) or `empty` (Loki answered but held nothing), and fails the
-gather step. That is deliberate: until
+gather step. A cluster that ran the suite has always logged something,
+so `empty` is an apparatus failure, not a result. That is deliberate: until
 [#16](https://github.com/shakenfist/actions/issues/16) the dump ran on the
 runner, where nothing listens on port 3100, and every bundle carried a
 zero byte file behind a green step, which reads exactly like a quiet

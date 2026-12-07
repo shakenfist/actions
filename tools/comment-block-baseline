@@ -62,7 +62,6 @@
 23 23 tools/ci-ship-test-env.sh
 17 17 tools/ci_drain_check.sh
 27 27 tools/ci_headroom_launch.sh
-35 35 tools/ci_loki_dump.py
 26 26 tools/gitleaks-scan.sh
 21 21 tools/install-collection.sh
 79 23 tools/mermaid-lint.sh

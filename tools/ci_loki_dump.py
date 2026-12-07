@@ -3,37 +3,17 @@
 #
 # Dump a CI cluster's central Loki view to a file, for the log bundle.
 #
-# This runs ON THE PRIMARY, not on the CI runner. ansible/ci-gather-logs-loki.yml
-# ships it there with the script module, because Loki is installed only on the
-# primary (build-smoke-cluster/action.yml) and listens on its localhost. The
-# first version of the dump ran curl in the gather playbook's localhost play,
-# which is the runner, so every bundle carried a zero byte file for a month and
-# the step stayed green: shakenfist/actions#16.
+# This runs on the primary, where Loki listens on localhost, shipped there by
+# ansible/ci-gather-logs-loki.yml. Do not move it to that playbook's localhost
+# play: that is the CI runner, where nothing listens on Loki's port.
 #
-# Two properties matter more than anything else here:
-#
-# * An empty dump must never look like a quiet cluster. Any failure -- Loki
-#   unreachable, a non-success response, or no entries at all -- writes a file
-#   whose "status" says so and exits non-zero, and the playbook turns that exit
-#   into a failed task. A cluster which ran the smoke suite has always logged
-#   something, so zero entries is an apparatus failure, not a result.
-#
-# * The dump must reach the end of the run. Loki caps a query_range at
-#   max_entries_limit_per_query (5000 by default) and says nothing when it
-#   truncates, so a single forward query returns the first 5000 lines of the
-#   deploy and never reaches the tests. This pages backward from the end of the
-#   window instead, so the lines nearest the failure are the ones collected
-#   first, and when --max-entries is reached it is the start of the deploy that
-#   is left out. The output records whether that happened.
-#
-# The output keeps the shape of a Loki query_range response -- status plus
-# data.result, a list of {stream, values} -- so anything that read the old dump
-# still reads this one, with a "dump" object beside them describing the
-# collection. Streams with identical labels are merged, and each stream's
-# values are in ascending time order.
-#
-# Standard library only: the primary has a python3 but no guarantee of anything
-# else.
+# An empty dump must never look like a quiet cluster: any failure, zero entries
+# included, writes a file whose "status" says so and exits non-zero. Loki
+# truncates a query_range at max_entries_limit_per_query without saying so, so
+# this pages backward from the end of the window and, at --max-entries, drops
+# the start of the deploy and records that it did. The output keeps the shape
+# of a query_range response. Standard library only: the primary guarantees a
+# python3 and nothing else. docs/ansible.md, "Gathering logs", has the rest.
 
 import argparse
 import json
