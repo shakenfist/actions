@@ -46,7 +46,6 @@
 27 27 tools/ansible-galaxy-retry.sh
 19 19 tools/ansible-syntax-check.sh
 36 20 tools/ci-check-mermaid-lint-fail.sh
-51 29 tools/ci-check-mermaid-pin.sh
 20 20 tools/ci-make-inventory.py
 70 39 tools/ci-prune-reviews.sh
 23 23 tools/ci-ship-test-env.sh

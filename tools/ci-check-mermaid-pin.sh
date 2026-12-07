@@ -1,29 +1,12 @@
 #!/bin/bash
 #
 # Check that the tag and the digest pinning the mermaid-cli image in
-# tools/mermaid-lint.sh still name the same image.
-#
-# The digest is what actually pins; the tag is for a human reading the
-# script, and for Renovate's custom manager in renovate.json, which
-# moves both together. So the pair can only come apart by hand -- and
-# when it does, nothing notices. The lint goes on rendering through the
-# digest, so the lane stays green while the tag says the image is a
-# version it is not. Whoever next reads that pin, or bumps from it,
-# is reading a lie, and the "take the new digest from the pull" rule
-# that the comment there used to carry is exactly the step a hurried
-# hand edit skips.
-#
-# Renovate's own replacement cannot produce the mismatch, because its
-# matchString spans both lines and it rewrites the whole thing; this
-# is about the hand edit, and about a Renovate config that someone has
-# loosened to match the tag line alone.
-#
-# This needs the registry, which is why it is a CI step rather than a
-# unit test: resolving a tag to a digest is a network operation and
-# tests/ has none. --print skips the resolution and just reports what
-# was parsed, which is the half tests/test_renovate_config.py can
-# check without a daemon; the branch that decides whether a correct pin
-# fails the lane is checked there too, with a stub docker.
+# tools/mermaid-lint.sh still name the same image. The digest is what pins; the
+# tag is for a human and for Renovate, which moves both together, so a hand
+# edit or a loosened Renovate config can part them and nothing else notices,
+# since the lint goes on rendering through the digest. Resolving the tag needs
+# the registry, so this is a mermaid-lint.yml step, not a unit test;
+# docs/ci.md, "Dependency lane", says why and how the digest is read back.
 #
 # Usage:
 #   tools/ci-check-mermaid-pin.sh          # parse, then ask the registry
@@ -80,28 +63,13 @@ fi
 
 echo "ci-check-mermaid-pin: ${tag} should be ${digest}"
 
-# Pulled by tag and read back, rather than through `docker buildx
-# imagetools inspect` or `docker manifest inspect`. buildx is a plugin
-# that a runner image need not carry, and `docker manifest inspect`
-# reports the per-platform manifests rather than the index digest the
-# pin uses -- its --verbose output for this image lists four digests,
-# none of them the pinned one. RepoDigests after a pull is core docker
-# and is the index digest, which is what a pull by digest resolves.
-#
-# The lane runs this step AFTER the lint, which is what keeps a moved
-# upstream tag from suppressing the report a pull request actually came
-# for: as the first step it failed the job before the render and the
-# FAIL path had run, so a genuinely broken diagram got no report until
-# somebody fixed an unrelated pin mismatch. The mismatch is still
-# reported as itself and still fails the lane -- it is a step of the
-# same job, not a continue-on-error advisory -- and running last costs
-# nothing, since the lint's pull by digest has already fetched the
-# layers this one needs whenever the pin is correct, and the case where
-# it has not is the failing case.
-#
-# The tag is mutable, so what arrives is whatever the publisher last
-# pushed; it is only ever inspected, never run, and the lint runs the
-# digest.
+# Pulled by tag and read back from RepoDigests, the index digest the pin uses:
+# `docker buildx imagetools inspect` is a plugin a runner image need not carry,
+# and `docker manifest inspect` reports the per-platform manifests, none of
+# them the pinned one. The tag is mutable, so this pulls whatever its publisher
+# last pushed; it is only ever inspected, never run. The lane runs this step
+# after the lint, so a moved upstream tag cannot suppress the lint's own report
+# (docs/ci.md, "Path-filtered lane -- mermaid-lint.yml").
 docker pull -q "${tag}" > /dev/null
 
 resolved=$(docker image inspect "${tag}" \
