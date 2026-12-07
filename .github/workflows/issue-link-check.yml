@@ -1,25 +1,17 @@
-# Check that a pull request will close the issues it says it fixes.
+# Reusable workflow: checks that a pull request will close the issues it
+# says it fixes. Callers run it on pull_request only; their stub is
+# shakenfist/development's templates/issue-link-check/.
 #
-# This is a reusable workflow. Caller repos invoke it with:
-#
-#   jobs:
-#     issue_link_check:
-#       if: github.event_name == 'pull_request'
-#       uses: shakenfist/actions/.github/workflows/issue-link-check.yml@main
-#
-# GitHub only acts on issue-closing keywords in a pull request's
-# description. A stanza wrapped in backticks is a code span and is ignored,
-# and a stanza in a commit message is not parsed at all for anything merged
-# through a merge queue. Either mistake silently leaves a fixed issue open,
-# and is only discovered later by somebody noticing the issue is still
-# there. This compares what the pull request claims against
-# closingIssuesReferences -- GitHub's own parse -- and fails while the
+# GitHub acts on closing keywords only in a pull request's description: a
+# stanza in backticks is a code span and ignored, and one in a commit
+# message is not parsed for anything merged through a merge queue. Either
+# mistake silently leaves a fixed issue open. This compares the claims
+# against closingIssuesReferences, GitHub's own parse, and fails while the
 # description can still be edited.
 #
-# It also prints the issues GitHub will close but nobody asked for, which is
-# how a closing keyword in ordinary prose closes a live bug. That is
-# reported and never enforced: real descriptions contain too many innocent
-# matches for a machine to judge.
+# It also prints the issues GitHub will close that nobody asked for, which
+# is how a keyword in ordinary prose closes a live bug: reported, never
+# enforced, as real descriptions hold too many innocent matches to judge.
 
 name: Issue link check
 

@@ -254,6 +254,10 @@ the just-merged code, deployed against the development branches of
 `shakenfist`, `client-python` and `agent-python`. That is exactly the
 combination the next downstream CI run will get.
 
+Dispatching a run in `shakenfist/shakenfist` instead would need a
+cross-repository token, and would test the same thing less directly:
+the checkout that matters is `actions@main` either way.
+
 This does not prevent a bad merge. It bounds how long one goes
 unnoticed, from "until somebody opens a pull request downstream" to
 "about as long as a smoke cluster takes". On failure it files or updates

@@ -1,20 +1,12 @@
-# CodeQL analysis for shakenfist/actions.
-#
-# Two languages, and the first is the interesting one. GitHub Actions
-# workflows are what this repository mostly *is*, and CodeQL's actions
-# queries look for the things that go wrong in them: untrusted input
-# reaching a run: block, over-broad token permissions, unpinned
-# third-party actions. That is a better fit here than anywhere else in
-# the fleet, because a finding in these files is a finding in every
-# consumer's CI.
-#
-# Python is the second, covering the helper scripts under tools/ and
+# CodeQL analysis for shakenfist/actions, in two languages. actions is the
+# one that matters: workflows are most of what this repository is, and a
+# finding in them -- untrusted input reaching a run: block, over-broad token
+# permissions, an unpinned third-party action -- is a finding in every
+# consumer's CI. python covers the helpers under tools/ and
 # review-pr-with-claude/.
 #
-# There is no autobuild step. Both languages are analysed without one --
-# nothing here compiles -- and running autobuild against an interpreted
-# tree only adds a step that can fail for reasons unrelated to the
-# analysis.
+# No autobuild step: nothing here compiles, so it could only fail for
+# reasons unrelated to the analysis (docs/ci.md, "Security lane").
 name: CodeQL
 
 permissions: {}

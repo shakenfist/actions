@@ -1,75 +1,30 @@
-# Post-merge canary for shakenfist/actions.
-#
-# Every project in the fleet consumes this repository at @main, so a
-# merge here is a deploy: there is no staging step between landing a
-# change and every downstream CI run picking it up. Pre-merge testing
-# cannot close that gap, because `uses:` does not accept an expression
-# and the composite action references inside smoke-cluster.yml are
-# therefore pinned to @main. A downstream run against a branch of this
-# repository still pulls build-smoke-cluster@main -- the old version.
-#
-# This workflow does not prevent a bad merge, it bounds how long one
-# goes unnoticed. It calls smoke-cluster.yml by relative path, so
-# immediately after a merge every piece involved -- the reusable
-# workflow, the composite actions it names at @main, and the scripts
-# under tools/ -- is the just-merged code, deployed against the
-# development branches of shakenfist, client-python and agent-python.
-# That is the same combination the next downstream CI run will get.
-#
-# The alternative considered was dispatching a run in
-# shakenfist/shakenfist. That needs a cross-repository token and tests
-# the same thing less directly, since the checkout that matters is
-# still actions@main either way.
+# Post-merge canary for shakenfist/actions. Every consumer pins @main, so a
+# merge here is a deploy, and no pre-merge run can test the composite
+# actions smoke-cluster.yml names: uses: takes no expression, so they are
+# pinned @main. Called by relative path, smoke-cluster.yml and everything it
+# runs is the just-merged code, deployed against the components' development
+# branches -- what the next downstream run will get. This bounds how long a
+# bad merge goes unnoticed; docs/ci.md, "Post-merge lane", has the rest.
 name: Post-merge canary
 
 on:
   push:
     branches: [main]
-    # Documentation cannot change what the actions do, and a smoke
-    # cluster is an expensive way to find that out. The same goes for
-    # the review-tracking artifacts: recording a review writes a
-    # weAudit file and its sidecar, which are neither markdown nor
-    # under docs/, and with 80-odd files to work through one at a time
-    # a stamping merge is the routine commit type this repository now
-    # creates. ('**.md' already covers REVIEWS.md.) This list has to
-    # stay ahead of ci.yml's path filter, and
-    # tests/test_workflow_references.py checks that it does: every
-    # pattern that filter excludes must be named or subsumed here.
+    # Skipped: what cannot change what the smoke lane runs. First, prose
+    # and the review records a stamping merge writes ('**.md' covers
+    # REVIEWS.md). This must cover every pattern ci.yml's path filter
+    # excludes, and reaches further: README.md is still linted but books
+    # no cluster, and review-scope.toml is ignored here though the filter
+    # keeps it, because the unit tests read it. Content scanners get no
+    # exemption anywhere: prose is where a secret or a smuggled character
+    # lands, so ci.yml's gitleaks job does not consume the path filter.
     #
-    # The two are not identical, deliberately. '**.md' reaches further
-    # than the filter's '!docs/**' and '!REVIEWS.md', so a change to
-    # README.md or AGENTS.md is still linted but does not book a
-    # cluster -- markdown cannot alter an action. review-scope.toml is
-    # ignored here for the same reason, while the filter does not
-    # exclude it, because the unit tests read it.
-    #
-    # Content scanners get no such exemption anywhere: a filter skips
-    # prose, and prose is where a secret or a smuggled character
-    # lands. That is why ci.yml's gitleaks job does not consume its
-    # path filter, and it is why nothing here is a reason to widen
-    # this list to documentation the scanner should still read.
-    #
-    # The second group is code, but code the smoke cluster never runs:
-    # the composite actions it does not use, this repository's own
-    # tests, the workflows other than smoke-cluster.yml and this one,
-    # and repository configuration. A canary for a change to
-    # review-pr-with-claude or a Renovate bump boots a cluster and
-    # passes, whatever the change did -- 21 of the 68 canaries from
-    # 25 September to 25 October were that, about 14 runner-hours on
-    # the s-cloud pool this lane used at the time, and none of them
-    # could have failed. Those
-    # changes are covered where they are used: by their own unit tests
-    # in ci.yml, by proxmox-substrate.yml, and by the downstream runs
-    # that consume them.
-    #
-    # Two things keep this list honest, both in
-    # tests/test_workflow_references.py. Nothing listed here may be
-    # used by the smoke lane -- smoke-cluster.yml, the composite
-    # actions it names and the tools/ scripts those run -- so that a
-    # change the canary does exercise is never skipped. And the list
-    # names paths, never a broader glob, so that something new (a new
-    # composite action, a new workflow) books a canary until somebody
-    # decides it should not: the default stays the safe direction.
+    # Second, code the smoke lane never runs, covered by its own unit
+    # tests, proxmox-substrate.yml and downstream runs. Nothing listed may
+    # be used by the smoke lane, and each entry names a path, never a
+    # broader glob, so anything new books a canary until somebody decides
+    # otherwise. tests/test_workflow_references.py enforces all three
+    # rules; docs/ci.md, "Post-merge lane", has the reasoning.
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -107,23 +62,14 @@ permissions:
 jobs:
   smoke:
     name: Smoke cluster
-    # component is used for concurrency grouping, logging and the
-    # bundle artifact name, not for checkout control:
-    # setup-test-environment checks this repository out with no ref, so
-    # it resolves main at the moment that step runs -- normally, but not
-    # always, the commit that triggered this run. Two merges landing
-    # inside a smoke cluster's runtime would have the first canary
-    # checking out the second commit. That does not produce a
-    # misattributed result: smoke-cluster.yml's concurrency group is
-    # keyed on component, tier and ref, and both runs share
-    # refs/heads/main, so the earlier canary is cancelled rather than
-    # reporting on code it did not test.
+    # component names the concurrency group, the logs and the bundle, not
+    # what is checked out: setup-test-environment resolves main when that
+    # step runs, which may be a later merge. That cannot misattribute a
+    # result: smoke-cluster.yml's concurrency group is keyed on component,
+    # tier and ref, so the earlier of two canaries on main is cancelled.
     #
-    # No "secrets: inherit". smoke-cluster.yml reads no secret -- it
-    # authenticates to cluster nodes with the on-disk /srv/github/id_ci
-    # key -- so inheriting the repository's secrets buys nothing. If an
-    # input ever does need one, declare it by name in the workflow_call
-    # block and pass it by name.
+    # No "secrets: inherit": smoke-cluster.yml reads no secret. One it
+    # comes to need is declared under workflow_call and passed by name.
     uses: ./.github/workflows/smoke-cluster.yml
     with:
       component: actions
@@ -137,33 +83,20 @@ jobs:
       headroom_gate: false
       tier: smoke
 
-  # A canary nobody looks at is not a canary, and a canary that cannot
-  # say the outage is over is worse than one that says nothing: its
-  # report stays standing after the lane recovers, and because an open
-  # report is also the dedupe key below, the next genuine outage lands
-  # as a comment on a title that already looks handled. #247 sat open
-  # for three weeks while seven canaries passed. Hence two jobs, one
-  # per direction. The prose and the mechanism live in
-  # tools/report-canary-outage.sh and tools/report-ci-outage.sh, which
-  # proxmox-substrate.yml's reporter shares; they used to be two copies
-  # of the same gh commands, one of them inline here.
+  # Two jobs, one per direction: an open report is the dedupe key, so one
+  # never retracted swallows the next outage as a comment on a title that
+  # already looks handled. The prose is in tools/report-canary-outage.sh and
+  # the mechanism in tools/report-ci-outage.sh (docs/ci.md, "Post-merge
+  # lane").
   #
-  # Both are gated on the ref as well as the outcome. `on:` carries
-  # workflow_dispatch with no branch restriction, so the canary can be
-  # dispatched from a branch -- and then a green run would close a
-  # report about main that is still true, and a red one would file a
-  # report titled "failing on main" about a branch. Neither run says
-  # anything about main. github.ref rather than event_name == 'push',
-  # so a deliberate dispatch on main, to confirm a fix landed, still
-  # retracts.
+  # Both are gated on the ref as well as the outcome: workflow_dispatch has
+  # no branch restriction, and a branch run says nothing about main, so it
+  # must neither close nor file a report about it. github.ref rather than
+  # event_name == 'push', so a dispatch on main to confirm a fix retracts.
   #
-  # Both jobs need their own checkout. Each job gets its own runner and
-  # its own empty workspace, so the smoke job's tree is not here, and a
-  # tools/ script named with no checkout can only fail with "No such
-  # file or directory" -- which is what
-  # tests/test_workflow_references.py's
-  # test_every_job_running_a_tools_script_checks_out_the_repository
-  # exists to catch.
+  # Each job checks out again: it has its own runner and an empty
+  # workspace, so a tools/ script would fail with "No such file or
+  # directory".
   report-failure:
     name: Report canary failure
     needs: [smoke]
