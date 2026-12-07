@@ -1,60 +1,18 @@
-# Reusable automated PR review workflow.
+# Reusable automated PR review workflow. Callers gate it on their test jobs
+# with needs: and grant it contents: read and pull-requests: write, as a
+# cross-repository reusable workflow cannot give itself more token scope than
+# its caller has (docs/consuming.md, "Adding the automated reviewer"). They
+# must not add "secrets: inherit": nothing here reads a secret, so it would
+# only hand theirs to a workflow in another repository. The first step skips
+# a PR whose last commit is the bot's, so a bot commit cannot set off a
+# review that sets off another.
 #
-# Runs a Claude Code review on a pull request. Callers add a small job to
-# their own CI workflow, which is where the "review only after the tests
-# pass" gate lives -- the caller's needs: list names that project's test
-# jobs, and a job which is skipped because a dependency failed never
-# starts this workflow:
-#
-#   jobs:
-#     automated_reviewer:
-#       name: "Automated reviewer"
-#       needs: [sanity_checks, smoke_collection]
-#       permissions:
-#         contents: read
-#         pull-requests: write
-#       uses: shakenfist/actions/.github/workflows/pr-auto-review.yml@main
-#
-# The caller supplies the permissions because a cross-repository reusable
-# workflow cannot grant itself more token scope than its caller has; the
-# block here can only narrow what it is given.
-#
-# Callers must not add "secrets: inherit". Nothing here or in
-# review-pr-with-claude reads a secret -- both authenticate with
-# github.token, which comes from the permissions above -- so inheriting
-# would hand every secret the calling repository has to a workflow in
-# another repository, for no benefit.
-#
-# Callers do not need their own check-bot-commit job. This workflow does
-# that check itself, over the API rather than from a checkout, so
-# adopting it removes a job and a runner from the calling project.
-#
-# A review is gated three ways. The caller's needs: list is the first
-# gate; the other two are here:
-#
-#   1. CI passed -- the caller's needs: list.
-#   2. The last commit is not the bot's, so a bot commit cannot trigger
-#      a review which triggers another bot commit.
-#   3. The bot has not already reviewed this PR. That check lives inside
-#      the review-pr-with-claude action, which skips when it finds an
-#      existing shakenfist-bot review unless its "force" input is set.
-#      This workflow deliberately does not pass force, and
-#      pr-re-review.yml does, so a human asking for a re-review is the
-#      only way to get a second review on a PR.
-#
-# SECURITY: the PR diff and tree the reviewer reads are untrusted input,
-# and the runner is a shared, long-lived pool. review-pr-with-claude
-# therefore runs Claude Code with read-only tools confined to the
-# checkout, without the job's token in its environment, and ignoring
-# any Claude settings files, in the checked-out tree or in the runner's
-# home directory. The job itself still holds pull-requests: write,
-# and a fork PR's diff would arrive with no human having read it, so
-# this reviews same-repository pull requests only.
-# Reviewing forks would mean sandboxing the reviewer first.
-#
-# The checkout is the merge ref of a same-repository PR, which the
-# reviewer needs for AGENTS.md, ARCHITECTURE.md and README.md context.
-# The diff itself arrives through "gh pr diff" inside the action.
+# SECURITY: the diff and tree the reviewer reads are untrusted, and the
+# runners are a shared, long-lived pool. review-pr-with-claude gives Claude
+# Code read-only tools in the checkout, no token and no Claude settings
+# files, but the job holds pull-requests: write and a fork's diff arrives
+# unread by any human, so only same-repository PRs are reviewed. Reviewing
+# forks would need the reviewer sandboxed first.
 
 name: Automated PR review
 

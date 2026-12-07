@@ -17,7 +17,6 @@
 68 29 .github/workflows/export-repo-config.yml
 22 22 .github/workflows/issue-link-check.yml
 45 28 .github/workflows/mermaid-lint.yml
-57 57 .github/workflows/pr-auto-review.yml
 47 31 .github/workflows/pr-re-review.yml
 18 18 .github/workflows/pr-retest.yml
 38 22 .github/workflows/proxmox-substrate.yml
