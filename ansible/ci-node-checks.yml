@@ -1,31 +1,18 @@
 ---
-# Per-node, GATING system-level health check.
+# Per-node, GATING system-level health check: tools/ci_node_checks.sh on
+# EVERY node, failing the run if ANY reachable node reports a failure. It
+# covers the kernel, systemd and stderr conditions that never reach Loki and
+# live only in each node's journal; see "What Loki cannot see" in
+# docs/consuming.md. smoke-cluster.yml's "Per-node system-level checks" step
+# shows how it is run.
 #
-# Fans tools/ci_node_checks.sh out to EVERY node in the inventory and FAILS
-# the run if ANY node reports a system-level failure. This provides the
-# kernel/systemd/stderr-origin coverage that Loki cannot: nothing forwards
-# those conditions to a central syslog, so they live only in each node's
-# journald / systemd state and must be checked on each node directly.
+# UNLIKE the log-gather playbooks (ci-gather-logs*.yml) this is a gate: a
+# non-zero exit on any host must fail the playbook. Do not add `|| true`,
+# `ignore_errors` or `failed_when: false`: swallowing a failure defeats the
+# check. The `all` play's ignore_unreachable tolerates connectivity alone.
 #
-# UNLIKE the log-GATHER playbooks (ci-gather-logs*.yml) this is a gate: the
-# checks run with sudo and a non-zero exit on any host must fail the
-# playbook. We deliberately do NOT use `|| true`, `ignore_errors`,
-# `ignore_unreachable`, or `failed_when: false` here -- swallowing failures
-# would defeat the entire purpose of the check.
-#
-# Structure mirrors ci-gather-logs.yml: a localhost play for the primary
-# (connection: local) plus an `all` hosts play for the remaining nodes
-# (connection: ssh), with the `all` play skipping localhost via a `when`.
-#
-# Invocation (mirrors how ci-gather-logs.yml is run from the main repo's
-# workflows -- see .github/workflows/functional-tests.yml):
-#
-#     ansible-playbook -i /srv/github/inventory.yaml \
-#         --extra-vars "ansible_ssh_common_args='-o StrictHostKeyChecking=no'" \
-#         ${GITHUB_WORKSPACE}/actions/ansible/ci-node-checks.yml
-#
-# The script path on the controller is resolved relative to this playbook
-# via {{ playbook_dir }}/../tools/ci_node_checks.sh and copied to each node.
+# Structure mirrors ci-gather-logs.yml: a localhost play (connection: local)
+# plus an `all` hosts play over ssh that skips localhost via a `when`.
 
 - hosts: localhost
   gather_facts: yes
