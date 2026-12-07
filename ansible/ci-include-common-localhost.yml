@@ -16,22 +16,18 @@
 
 - name: Write machine-readable topology facts to workspace
   copy:
-    # A JSON description of every node the topology built via add_host, consumed
-    # by tools/ci-make-inventory.py to generate the collection deploy inventory.
-    # mesh_ip falls back to the egress IP for single-node topologies that set no
-    # separate mesh interface. The capability flags use the
-    # "groups['<grp>'] | default([])" form so a topology that omits a group
-    # (e.g. no hypervisors) renders cleanly rather than erroring; "| lower"
-    # turns Python True/False into JSON true/false.
+    # A JSON description of every node the topology built via add_host, read
+    # by tools/ci-make-inventory.py to generate the collection deploy
+    # inventory. mesh_ip falls back to the egress IP for single-node
+    # topologies with no separate mesh interface. The capability flags use
+    # "groups['<grp>'] | default([])" so a topology that omits a group renders
+    # cleanly, and "| lower" turns Python True/False into JSON true/false.
     #
-    # After the provisioned nodes we append absent_deploy_hypervisors: nodes a
-    # topology lists in the deploy inventory but deliberately never creates a VM
-    # for (slim-primary sets one -- see its comment). They land in the deploy
-    # inventory as hypervisors, so the collection deploy must tolerate a node
-    # that never answers; every other topology leaves the list empty (via
-    # "default([])") and renders exactly as before. The trailing comma on the
-    # last provisioned node is therefore conditional on whether any absent node
-    # follows it.
+    # absent_deploy_hypervisors follow the provisioned nodes: nodes a topology
+    # puts in the deploy inventory as hypervisors but never creates a VM for
+    # (slim-primary sets one), so the collection deploy must tolerate a node
+    # that never answers. Hence the trailing comma on the last provisioned
+    # node depends on whether an absent node follows it.
     content: |
       {% set absent = absent_deploy_hypervisors | default([]) %}
       {

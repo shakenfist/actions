@@ -19,7 +19,6 @@
 34 34 .vscode/review-scope.toml
 138 40 ansible/ci-dependencies.yml
 54 33 ansible/ci-image-desktop.yml
-16 16 ansible/ci-include-common-localhost.yml
 112 31 ansible/ci-instar-testdata.yml
 96 35 ansible/ci-topology-slim-primary.yml
 67 67 ansible/proxmox-single-node.yml
