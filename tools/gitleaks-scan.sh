@@ -1,31 +1,17 @@
 #!/bin/bash
 
-# Scan this repository's git history for leaked credentials.
+# Scan this repository's git history for leaked credentials: every commit
+# reachable from HEAD, against .gitleaks.toml -- on a pull request, all of main
+# plus the branch, where the default of every ref would scan every branch in
+# the clone. Runs from anywhere in the working tree; needs a full clone.
 #
-# Two things happen here, and the second is the more important one:
-#
-# 1. gitleaks scans every commit reachable from HEAD -- which on a pull
-#    request means the whole of main plus the branch under test --
-#    against .gitleaks.toml, and the script fails if anything is found.
-#
-# 2. A positive control proves the scanner can still fire. A detector
-#    which reports nothing is indistinguishable from a detector which is
-#    broken, and .gitleaks.toml carries an allowlist which could in
-#    principle grow until it forgives everything. So we plant two
-#    credentials in a scratch directory and fail if gitleaks does not
-#    report both of them. Green here means "scanned and found nothing",
-#    not "did nothing".
-#
-# Reachability from HEAD, rather than the default of every ref, is
-# deliberate: the default scans every branch in the clone, which is not
-# what anyone means by "scan this project's history". HEAD still reaches
-# all of main, so nothing is given up.
-#
-# Usage:
 #   tools/gitleaks-scan.sh [--gitleaks PATH]
 #
-# Runs from anywhere inside the working tree -- it changes to the top
-# itself -- but the clone must be a full one, not shallow.
+# A positive control runs first and matters more: two credentials planted in a
+# scratch directory must both be reported, because a detector that reports
+# nothing is indistinguishable from a broken one, and the allowlist in
+# .gitleaks.toml could grow until it forgives everything. See docs/ci.md,
+# "Running the checks locally".
 
 set -e
 
