@@ -1453,7 +1453,28 @@ This exists because an ephemeral runner is deleted seconds after its job
 ends -- private-ci's cloud-init runs `run.sh` in the foreground and then
 `sleep 30; sf-client instance poweroff` -- so nothing it wrote survives.
 Shipping is therefore continuous; there is no teardown hook to hang it
-off.
+off. Capturing more when a runner actually fails is separate work,
+shakenfist/private-ci#50.
+
+The unit runs Alloy as root on purpose. It reads the system journal
+and `/srv/ci/runner/_diag`, which belongs to the runner user and is
+created after boot, so a dedicated account would need `systemd-journal`
+membership and a group on a directory that does not exist yet. On a
+single-job throwaway VM whose own bootstrap runs `chmod ugo+rw
+/var/run/docker.sock`, where any job already has a one-line path to
+root, a separate account buys nothing real.
+
+The hostname wait is a retry loop, not a fail-fast gate. The poll gives
+up after twenty minutes and `Restart=on-failure` brings it straight
+back, so a host that never gets an `sfcbr-` name retries about every
+twenty minutes for as long as it lives. That is deliberate both ways: a
+slow boot on a loaded hypervisor still gets its logs, since the
+readiness gate alone can take about twenty minutes on one host (see
+*Instance readiness*), and a host that is not a runner never starts
+Alloy, because no logs beat mislabelled ones. The `sfcbr-*` glob
+matches rocky's `sfcbr-XXXXXXXX.local` on purpose: that is rocky's
+settled name, not a step on the way to the short one, so a stricter
+match would poll out and never ship on any rocky runner.
 
 ### What ships
 
@@ -1500,6 +1521,15 @@ together; the checksum is cross-checked against Grafana's published
 rather than `apt.grafana.com` and `rpm.grafana.com` because one artifact
 covers both package managers here, and because a repository key expiry
 would fail the nightly image rebuild for every label at once.
+
+That has happened on the managed fleet, which installs from those
+repositories (`mach33labs/33fl` commit 68378cbe, "Stop an expired apt
+key failing the fleet"), where it cost one deploy rather than every CI
+image. The zip is not a new supply chain: it is Grafana's own build of
+the same revision the fleet's deb carries. Checked on 2026-09-13, both
+reported `v1.19.2 (revision: becfd48)` with identical build tags,
+including `promtail_journal_enabled`, which `loki.source.journal` needs
+and whose absence would fail silently.
 
 Three things about the config resist casual editing, and all of them
 fail silently rather than loudly:

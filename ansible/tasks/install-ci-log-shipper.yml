@@ -1,33 +1,12 @@
 ---
-# Install Grafana Alloy into a CI runner boot image, so an ephemeral
-# runner ships its listener log and journal continuously instead of
-# taking them to the grave. See ansible/files/ci-runner-alloy.alloy for
-# what is shipped and why, and shakenfist/private-ci#50 for the
-# complementary "capture more when a runner actually fails" work.
-#
-# Included only for images runners boot from. The ubuntu and desktop
-# labels in conductor's IMAGE_BUILDS are built for nested CI clusters to
-# consume, and a nested cluster shipping as job="ci-runner" would be
-# noise, so the caller gates this on ci_log_shipper.
-#
-# Installed from the upstream release archive rather than from
-# apt.grafana.com and rpm.grafana.com, which is what mach33labs/33fl
-# uses on the managed fleet. Two reasons:
-#
-#   - One artifact covers both package managers. These images span
-#     debian and rocky, and the alternative is maintaining two
-#     third-party repositories and their keys.
-#   - A repository key expiring would fail the nightly image rebuild for
-#     the whole fleet at once. That has happened before on the managed
-#     fleet (33fl commit 68378cbe, "Stop an expired apt key failing the
-#     fleet"); here the blast radius is every CI image rather than one
-#     deploy.
-#
-# It is not a new supply chain. The release zip is Grafana's own build of
-# the same revision the fleet's deb carries -- verified 2026-09-13, both
-# report `v1.19.2 (revision: becfd48)` with identical build tags,
-# including promtail_journal_enabled, which loki.source.journal needs and
-# whose absence would fail silently.
+# Install Grafana Alloy into a CI runner boot image, so an ephemeral runner
+# ships its listener log and journal continuously instead of taking them to the
+# grave. The caller gates this on ci_log_shipper: only images runners boot from,
+# since a nested cluster shipping as job="ci-runner" would be noise. Installed
+# from the upstream release archive, not Grafana's apt and rpm repositories: one
+# artifact covers debian and rocky, and an expired repository key would fail
+# every image's nightly rebuild at once. See docs/ansible.md, "CI runner log
+# shipping", and ansible/files/ci-runner-alloy.alloy for what ships and why.
 
 - name: Fetch the Alloy release archive
   ansible.builtin.get_url:
@@ -88,54 +67,19 @@
     group: root
     mode: "0750"
 
-# Runs as root deliberately. It reads the system journal and
-# /srv/ci/runner/_diag, which is owned by the runner user and created
-# after boot, so a dedicated account would need both systemd-journal
-# membership and a group on a directory that does not exist yet. On a
-# single-job throwaway VM whose own bootstrap does
-# `chmod ugo+rw /var/run/docker.sock` -- i.e. where any job already has a
-# one-line path to root -- a separate account buys nothing real.
+# Runs as root: it reads the journal and the runner user's _diag, created after
+# boot, on a throwaway VM where any job already has a path to root; see
+# docs/ansible.md, "CI runner log shipping".
 #
-# The unit waits for the hostname before it execs Alloy, and that is
-# load bearing. The `host` label is derived from constants.hostname,
-# evaluated once when the config is loaded, and it is the only thing that
-# joins these logs to conductor's own `is offline but still holds job`
-# warning for the same runner. Starting before cloud-init has applied
-# the instance name would ship a whole runner's logs under "debian" or
-# "localhost" -- silently, because Alloy would be perfectly healthy.
-#
-# The `sfcbr-*` glob matches both sfcbr-XXXXXXXX and the
-# sfcbr-XXXXXXXX.local that the rocky images end up with, and that is
-# deliberate. .local is rocky's settled hostname, not a stage on the way
-# to the short name, so a stricter test here would poll for the full
-# twenty minutes and then never ship on any rocky runner. The domain is
-# stripped where the label is built instead -- see the host label note in
-# files/ci-runner-alloy.alloy.
-#
-# This is a RETRY LOOP, not a fail-fast gate: the poll exits non-zero
-# after twenty minutes and Restart=on-failure brings it straight back,
-# so a host that never gets an sfcbr- hostname retries roughly every
-# twenty minutes for as long as it lives. That is deliberate on both
-# branches. A slow boot on a loaded hypervisor still gets its logs --
-# docs/ansible.md budgets about twenty minutes for the readiness gate on
-# one host, so a couple of minutes is not a safe ceiling. And a host
-# that is not a runner at all never starts Alloy, which is exactly what
-# should happen if this image is ever booted somewhere else: no logs
-# beats mislabelled logs.
-#
-# The poll lives in ExecStart, ahead of an exec, and must not move back
-# into ExecStartPre. multi-user.target is ordered after every unit it
-# wants, so a unit whose start job lasts twenty minutes holds the target
-# for twenty minutes -- and on debian cloud-final.service is ordered
-# After=multi-user.target, so cloud-init does not finish either. Every
-# host booted from this image that is not a runner, which includes every
-# under-cloud node in the multi-node smoke topologies and the image
-# build's own test instance, then spent twenty minutes in boot and hit
-# the readiness gate's ten minute cap in wait-for-cloud-init.yml
-# (issue #113). A Type=simple unit's start job ends as soon as ExecStart
-# is forked, so the poll costs boot nothing. It also means the default
-# TimeoutStartSec is enough again: nothing slow runs before the unit is
-# considered started.
+# ExecStart waits for an sfcbr-* hostname before it execs Alloy, because the
+# host label is fixed from constants.hostname when the config loads, and it is
+# the only join to conductor's logs: starting early ships a runner's logs as
+# "debian", silently. The glob also matches rocky's settled sfcbr-*.local; the
+# config strips the domain. After twenty minutes the poll exits and
+# Restart=on-failure retries it, so a slow boot still ships and a host that is
+# never a runner never starts Alloy. Keep the poll in ExecStart, never
+# ExecStartPre: a slow start job holds multi-user.target and so cloud-final,
+# which made every non-runner host hit the readiness gate's cap (issue #113).
 - name: Install the Alloy systemd unit
   ansible.builtin.copy:
     dest: /etc/systemd/system/alloy.service
