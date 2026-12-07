@@ -21,21 +21,9 @@
       "sha": "2c87ed53750886f56dd4c165050d59bea8bba364",
       "date": "2026-12-04"
     },
-    "ansible/ci-dependencies.yml": {
-      "sha": "4413ac95d6de8f1cc47452279bf48909d758920d",
-      "date": "2026-11-20"
-    },
     "ansible/ci-gather-logs.yml": {
       "sha": "8f72cef07419e05672c015976536ec6132663911",
       "date": "2026-09-07"
-    },
-    "ansible/ci-image-desktop.yml": {
-      "sha": "ebeec99e88d3a1135d401287674b142585029fa1",
-      "date": "2026-10-14"
-    },
-    "ansible/ci-instar-testdata.yml": {
-      "sha": "74e7029b5c56c2670c73ee2362817fb706ec3a37",
-      "date": "2026-11-20"
     },
     "ansible/ci-topology-localhost-released.yml": {
       "sha": "06b7b475b60a78e98e34936f4b78e0e5d0dfefe8",
@@ -47,10 +35,6 @@
     },
     "ansible/ci-topology-localhost.yml": {
       "sha": "5d7d073b66411cf372ab8171862c4675111eae96",
-      "date": "2026-11-20"
-    },
-    "ansible/ci-topology-slim-primary.yml": {
-      "sha": "ff719916f9ec00a6ea510d1045ab1cc179122a2f",
       "date": "2026-11-20"
     },
     "ansible/files/cache-action-archives.py": {
@@ -93,29 +77,9 @@
       "sha": "bb14bcf1c5ca0ddbb0e041c9a63fa2ab868bbac3",
       "date": "2026-10-20"
     },
-    "ansible/proxmox-single-node.yml": {
-      "sha": "68458513d55ccde24a07fffac47f26afa27b52fb",
-      "date": "2026-12-05"
-    },
-    "ansible/tasks/create-topology-node.yml": {
-      "sha": "a68acbcc7f7418746fae6ec1430e42126f1e9383",
-      "date": "2026-12-04"
-    },
-    "ansible/tasks/install-ci-log-shipper.yml": {
-      "sha": "8d6b42185c313782fa8e7a66b8151c5b76e9a0cb",
-      "date": "2026-09-30"
-    },
-    "ansible/tasks/install-kolla-prerequisites.yml": {
-      "sha": "093197e5ef09e23b2b23ab811aa52b6aa14e63d4",
-      "date": "2026-09-23"
-    },
     "ansible/tasks/proxmox/api.yml": {
       "sha": "343549200ff201f3503b2fbaf815020a90927db7",
       "date": "2026-11-20"
-    },
-    "ansible/tasks/proxmox/guest-resolver-check.yml": {
-      "sha": "b1b111044526b4b4aa8aeabaeae0f2f4e33b3fd5",
-      "date": "2026-12-05"
     },
     "ansible/tasks/proxmox/smoke.yml": {
       "sha": "9bd4a745f9405005da47b230014ec8283aa5fd00",
@@ -124,18 +88,6 @@
     "ansible/tasks/proxmox/storage.yml": {
       "sha": "efbc46f19348fb79dfbc826b49e236ef7f0a3a08",
       "date": "2026-09-25"
-    },
-    "ansible/tasks/reserve-deployment-vip.yml": {
-      "sha": "b115cb6e27c1cd7e9600ca1f7914d26c8f3c662a",
-      "date": "2026-09-19"
-    },
-    "ansible/tasks/wait-for-cloud-init.yml": {
-      "sha": "7ff98245709e7d3ce3108cdd3c0aa4d1b2b595fe",
-      "date": "2026-09-23"
-    },
-    "ansible/vars/proxmox.yml": {
-      "sha": "13b7024209ee243beebfa8920df27cd3aeb570e1",
-      "date": "2026-12-05"
     },
     "build-smoke-cluster/action.yml": {
       "sha": "32d1ca43d3cf87f4c603bd4c52fa0fc73fea21e1",

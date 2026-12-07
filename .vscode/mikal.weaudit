@@ -121,19 +121,7 @@
       "author": "mikal"
     },
     {
-      "path": "ansible/tasks/reserve-deployment-vip.yml",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_vip_reservation.py",
-      "author": "mikal"
-    },
-    {
-      "path": "ansible/tasks/install-kolla-prerequisites.yml",
-      "author": "mikal"
-    },
-    {
-      "path": "ansible/tasks/wait-for-cloud-init.yml",
       "author": "mikal"
     },
     {
@@ -166,10 +154,6 @@
     },
     {
       "path": "tests/test_ci_log_shipper_unit.py",
-      "author": "mikal"
-    },
-    {
-      "path": "ansible/tasks/install-ci-log-shipper.yml",
       "author": "mikal"
     },
     {
@@ -226,10 +210,6 @@
     },
     {
       "path": "tests/test_ansible_readiness.py",
-      "author": "mikal"
-    },
-    {
-      "path": "ansible/ci-image-desktop.yml",
       "author": "mikal"
     },
     {
@@ -373,19 +353,7 @@
       "author": "mikal"
     },
     {
-      "path": "ansible/ci-dependencies.yml",
-      "author": "mikal"
-    },
-    {
-      "path": "ansible/ci-instar-testdata.yml",
-      "author": "mikal"
-    },
-    {
       "path": "ansible/ci-topology-localhost.yml",
-      "author": "mikal"
-    },
-    {
-      "path": "ansible/ci-topology-slim-primary.yml",
       "author": "mikal"
     },
     {
@@ -473,23 +441,11 @@
       "author": "mikal"
     },
     {
-      "path": "ansible/tasks/create-topology-node.yml",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_ci_log_checks_loki.py",
       "author": "mikal"
     },
     {
       "path": "tools/ci-check-mermaid-lint-fail.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "ansible/vars/proxmox.yml",
-      "author": "mikal"
-    },
-    {
-      "path": "ansible/proxmox-single-node.yml",
       "author": "mikal"
     },
     {
@@ -562,10 +518,6 @@
     },
     {
       "path": "tests/fixtures",
-      "author": "mikal"
-    },
-    {
-      "path": "ansible/tasks/proxmox/guest-resolver-check.yml",
       "author": "mikal"
     }
   ],
