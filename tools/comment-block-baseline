@@ -75,6 +75,5 @@
 32 32 tools/proxmox-publish-node.sh
 23 23 tools/proxmox-self-check.sh
 18 18 tools/report-canary-outage.sh
-34 34 tools/report-ci-outage.sh
 17 17 tools/report-proxmox-substrate-outage.sh
 35 35 tools/review-tracking.sh

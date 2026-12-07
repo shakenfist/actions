@@ -4,36 +4,16 @@
 #
 # Usage: report-ci-outage.sh <failed|recovered>
 #
-# A lane that files an issue when it breaks and says nothing when it
-# recovers leaves a report standing that is no longer true, and the
-# damage compounds. shakenfist/actions#247 sat open for three weeks
-# while seven canaries passed, and because the dedupe below looks for
-# an open issue carrying the label, the next genuine outage would have
-# been filed as a comment on that stale issue rather than as its own
-# report -- buried under a title that already looked handled. Both
-# halves have to exist for either to work: "one issue per outage" is
-# only true if an outage can end.
-#
-# The lane supplies its own prose and its own label through the
-# environment, so the two reporters this backs -- canary.yml's and
-# proxmox-substrate.yml's -- share the mechanism and nothing else:
-#
-#   OUTAGE_LABEL              the label that marks this lane's reports
-#   OUTAGE_LABEL_DESCRIPTION  used only when the label has to be created
-#   OUTAGE_TITLE              the issue title, and so the dedupe key
-#   OUTAGE_SUBJECT            a noun phrase for the retraction comment,
-#                             such as "The post-merge canary"
-#   OUTAGE_BODY              the failure report's body
-#
-# and from the workflow: GH_TOKEN, GITHUB_REPOSITORY, RUN_URL and SHA.
-#
-# Retraction closes every open issue carrying the label, not just the
-# first, so a lane cannot accumulate them. It matches on the label
-# alone, so an issue a person relabels or retitles is left alone, and
-# one they are using to track a fix is closed if the lane goes green --
-# which is the right answer, because a revert turns the lane green
-# too, and a closed issue can be reopened while a stale open one
-# silently misdirects the next report.
+# Both halves must exist: an open issue carrying the label is the dedupe key,
+# so a report never retracted turns the next outage into a comment on a title
+# that already looks handled. The lane supplies its prose and label through
+# OUTAGE_LABEL, OUTAGE_LABEL_DESCRIPTION (used only to create the label),
+# OUTAGE_TITLE, OUTAGE_SUBJECT (a noun phrase for the retraction, such as "The
+# post-merge canary") and OUTAGE_BODY; the workflow supplies GH_TOKEN,
+# GITHUB_REPOSITORY, RUN_URL and SHA. Retraction closes every open issue with
+# the label, matching on the label alone: a fix-tracking issue closes when the
+# lane goes green, as a revert would make it, and can be reopened. docs/ci.md,
+# "Post-merge lane -- canary.yml", has the rest.
 
 set -o errexit
 set -o nounset
