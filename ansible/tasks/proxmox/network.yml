@@ -1,28 +1,19 @@
 ---
-# The guest network: a portless vmbr0, optionally NATed out the management NIC
-# and optionally with a dnsmasq to hand addresses to whatever boots on it. See
-# the long comment in vars/proxmox.yml for why the bridge deliberately has no
-# ports -- briefly, bridging the ShakenFist NIC drops the session Ansible is
-# running over, and bridging a second ShakenFist NIC hits the fabric's address
-# filtering.
-#
-# The bridge is always built, because the smoke guest's NIC is attached to it.
-# NAT and DHCP are off by default (vars/proxmox.yml says why), and the
-# "restart dnsmasq" handler they notify lives in proxmox-single-node.yml.
+# The guest network: a portless vmbr0, optionally NATed out the management
+# NIC and optionally with a dnsmasq handing addresses to whatever boots on it;
+# see "The guest bridge has no ports" in docs/ansible.md. The bridge is
+# always built, since the smoke guest's NIC attaches to it. NAT and DHCP are
+# off by default (vars/proxmox.yml says why), and the "restart dnsmasq"
+# handler they notify lives in proxmox-single-node.yml.
 
-# ifupdown2 keeps its lock and state under /run/network, and that directory is
-# created by its own boot service -- which has never run on a fresh install,
-# because this play installed ifupdown2 after boot. Until it has, anything that
-# reloads the network fails with "Another instance of this program is already
-# running", which is not true: ifupdown2's utils.lockFile() opens
-# /run/network/.lock with O_CREAT and treats the resulting FileNotFoundError as
-# a lock conflict.
+# ifupdown2 keeps its lock under /run/network, which its own boot service
+# creates -- and that has not run, since this play installed ifupdown2 after
+# boot. Until it has, any network reload fails with a false "Another instance
+# of this program is already running": utils.lockFile() treats the
+# FileNotFoundError from opening /run/network/.lock as a lock conflict.
 #
-# Note what starting this does NOT touch: on the Debian cloud image cloud-init
-# renders its network config for systemd-networkd
-# (/etc/systemd/network/10-cloud-init-eth0.network), so the management NIC is
-# not declared in /etc/network/interfaces at all and is invisible to ifupdown2.
-# An "ifup -a" here cannot disturb the interface this play is running over.
+# Starting it cannot disturb the interface this play runs over: cloud-init
+# renders the management NIC for systemd-networkd, so ifupdown2 never sees it.
 - name: Enable and start the ifupdown2 networking service
   ansible.builtin.systemd:
     name: networking
