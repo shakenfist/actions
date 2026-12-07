@@ -1,48 +1,27 @@
-# Export GitHub repository configuration to version control.
+# Reusable workflow: exports a repository's settings and rulesets to
+# .github/exported-config/ and opens a PR when they change. Callers need
+# only a uses: line (docs/ci.md, "Exporting repository configuration").
 #
-# This is a reusable workflow. Caller repos invoke it with:
-#
-#   jobs:
-#     export-config:
-#       uses: shakenfist/actions/.github/workflows/export-repo-config.yml@main
-#
-# Without "secrets: inherit". This workflow reads no secrets: it
-# authenticates with github.token, which carries the caller's
-# permissions: block (see below for which). Inheriting would only
-# hand every secret the caller holds to a workflow in another
-# repository, called at a moving @main. The development repository's
-# export-repo-config consistency audit reports a caller that passes it.
-#
-# It exports repository settings, rulesets, and branch protection
-# configuration to a JSON file. If the configuration has changed
-# since the last export, it creates a PR to update the tracked
-# configuration.
+# Callers must not pass "secrets: inherit": this reads no secret, using
+# github.token with the permissions below, so an inherit would only hand
+# every caller secret to another repository's workflow at a moving @main.
+# The development repository's export-repo-config consistency audit reports
+# a caller that passes it.
 
 name: Export repository configuration
 
 on:
   workflow_call:
 
-# contents: write for the branch push, pull-requests: write for the
-# gh pr list / gh pr create pair. This is not a narrowing: it is what
-# the callers already grant, written down where the requirement is.
+# contents: write for the branch push, pull-requests: write for gh pr list
+# and gh pr create: what callers already grant, written where it is needed.
 #
-# The rulesets export (gh api repos/OWNER/REPO/rulesets) looks like it
-# should need more, because GitHub documents that endpoint as requiring
-# the "Administration" repository permission at read. It cannot have a
-# wider block: GITHUB_TOKEN cannot be granted that scope at all --
-# "administration" is not one of the keys a permissions: block accepts.
-# The rulesets themselves do come back regardless, which is why this
-# export works at all.
-#
-# One field does not, and the export used to hide that rather than say
-# it. GitHub omits bypass_actors from a ruleset's representation for a
-# reader without admin, so every export this workflow has ever written
-# recorded no bypass actors, whatever the ruleset actually allowed --
-# see "Exporting repository configuration" in docs/ci.md. A token with
-# admin would need to be a secret the caller passes, which this
-# workflow deliberately does not take; until one does, the export says
-# that it could not look instead of claiming there was nothing to see.
+# The rulesets endpoint is documented as needing Administration read, which
+# GITHUB_TOKEN cannot be granted ("administration" is not a permissions:
+# key). The rulesets come back without it but their bypass_actors do not,
+# and an admin token would have to be a secret the caller passes, which
+# this workflow deliberately does not take, so the export records that it
+# could not look (docs/ci.md, "Exporting repository configuration").
 permissions:
   contents: write
   pull-requests: write
@@ -100,33 +79,19 @@ jobs:
 
           # Export full details for each ruleset.
           #
-          # bypass_actors is the field this filter has to be careful with. A
-          # reader without the repository's admin permission does not get a
-          # bypass_actors key at all -- not an empty list, no key -- and
-          # GITHUB_TOKEN is such a reader. The filter this step used to carry
-          # mapped it with [.bypass_actors[]? | ...], and jq's ? turns that
-          # missing key into [], so the export recorded "nobody may bypass
-          # this ruleset" for every ruleset in the fleet, including ones with
-          # bypass actors. Worse than a wrong field: because the value never
-          # changed, the drift check below was blind to bypass-actor drift,
-          # which is the change in a branch ruleset that most wants noticing.
+          # A reader without admin, GITHUB_TOKEN among them, gets no
+          # bypass_actors key at all. Do not map it with [.bypass_actors[]?]:
+          # jq's ? turns the missing key into [], which records "nobody may
+          # bypass" for every ruleset and blinds the drift check to the
+          # change most worth noticing. The filter writes null when the key
+          # is absent ("could not see") and keeps [] for "has none";
+          # tests/test_export_repo_config.py runs it against both shapes.
           #
-          # So the filter asks has("bypass_actors") and writes null when the
-          # answer is no. null is "this export could not see them"; [] stays
-          # "this ruleset has none", which is what it always should have
-          # meant. tests/test_export_repo_config.py runs this filter against
-          # both shapes of response.
-          #
-          # The metadata call asks the same question the filter does, so the
-          # warning and the exported value agree for the same reason -- one
-          # token, one permission -- rather than because they share a
-          # response: they are two calls, as the name and the body always
-          # were. The window between them is a ruleset's permissions
-          # changing mid-loop, which would make the warning and the file
-          # disagree and is not worth a third call to close. It also still
-          # slugs the name with tr rather than in jq, because the slug is the
-          # exported file's name and every repository in the fleet already
-          # has files under it.
+          # The metadata call asks the same has() question, so the warning
+          # and the file agree; a permission change between the two calls
+          # could split them, which is not worth a third call. The name is
+          # slugged with tr, not jq, because the slug names exported files
+          # every repository already has.
           for ruleset_id in $(gh api repos/${{ github.repository }}/rulesets --jq '.[].id'); do
             metadata=$(gh api repos/${{ github.repository }}/rulesets/${ruleset_id} \
                 --jq '[.name, (has("bypass_actors") | tostring)] | @tsv')
