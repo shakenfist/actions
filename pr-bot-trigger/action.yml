@@ -112,30 +112,21 @@ runs:
           echo "User is not authorized"
         fi
 
-    # SECURITY: bot commands are refused on fork pull requests.
+    # SECURITY: bot commands are refused on fork pull requests. pr_ref
+    # below is .head.ref, a branch name in the head repository with no
+    # sign of which repository that is, and callers resolve it against
+    # their own: the retest template dispatches a workflow with --ref, and
+    # the test-drift-fix template checks it out and pushes to it. A fork
+    # PR opened from the fork's main names "main", so the bot would test or
+    # commit to the calling repository's main -- here, the branch the whole
+    # fleet pins. A maintainer commenting on a fork PR is enough; no malice
+    # is needed.
     #
-    # pr_ref below is .head.ref, the branch name *in the head
-    # repository*, and it carries no indication of which repository that
-    # is. The callers that read it resolve it against *their own*
-    # repository: the retest template dispatches a workflow there with
-    # `--ref`, and the test-drift-fix template checks it out and runs
-    # `git push origin` to it. Fork pull requests are very commonly
-    # opened from the fork's own default branch, so .head.ref is
-    # literally "main" -- and then the retest runs against the calling
-    # repository's main, or the checkout silently succeeds against it,
-    # the bot commits to it, and the push lands unreviewed commits on
-    # that repository's main (in shakenfist/actions, the branch every
-    # consumer in the fleet pins at @main). No malice is required: a
-    # maintainer typing the trigger phrase on a fork pull request is
-    # enough.
-    #
-    # This is refused here rather than in each caller so the guard
-    # cannot be lost when a project edits its workflows, which is the
-    # same reasoning pr-auto-review.yml gives for owning its own fork
-    # restriction. No caller has a useful fork behaviour to lose: those
-    # that read pr_ref would act on the wrong branch, and the re-review,
-    # which checks out refs/pull/<n>/ rather than reading it, keeps
-    # forks out for the reason pr-auto-review.yml gives.
+    # Refused here, not in each caller, so editing a workflow cannot lose
+    # the guard (docs/actions.md, "pr-bot-trigger"). No caller loses a
+    # useful fork behaviour: the re-review checks out refs/pull/<n>/ rather
+    # than reading pr_ref, and keeps forks out for pr-auto-review.yml's
+    # reason.
     - name: Check the pull request is not from a fork
       id: check_origin
       if: steps.check_trigger.outputs.triggered == 'true'
