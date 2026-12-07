@@ -234,31 +234,19 @@
     # the start of the next build.
     - name: Fetch instar-testdata with the staged GitLab credential
       block:
-        # The GitLab token never touches the instar-testdata disk. This disk
-        # is attached to runners that run pull request code as root, and
-        # removing a credential from a file on it does not remove it from the
-        # disk: ext4 frees the old blocks without zeroing them, so a token
-        # that was ever written to .git/config is still in the published
-        # image, readable by anyone who can read the raw device. The remote
-        # URL is therefore clean from the start, and git and git-lfs get the
-        # credential from git's own store helper, reading a file on tmpfs.
+        # The GitLab token never touches this disk: runners mount it and run
+        # pull request code as root, and ext4 frees a removed file's blocks
+        # without zeroing them, so a token once in .git/config stays readable
+        # on the raw device. git and git-lfs get it from git's store helper,
+        # reading a file on tmpfs, and the remote URL stays clean.
         #
-        # The token reaches that file on this task's stdin, which is never on
-        # a command line, in an environment prefix or in the -vvv output, and
-        # with ansible_pipelining never in a file on disk either. The file is
-        # in a 0700 directory so that it stays private even if the helper
-        # rewrites it on approving a credential, which it would do with the
-        # umask's permissions rather than 0600. A token with characters that
-        # are not URL-safe is percent-encoded, which the helper decodes.
-        # urlencode leaves '/' alone, which in the userinfo would end the
-        # host part, so that is encoded by hand.
-        #
-        # What remains: debian and root on the builder can read the token
-        # until "Remove the staged GitLab credential" below, and nothing from
-        # outside this repository runs before then. After that it survives
-        # only in freed memory, which a root process could in principle
-        # scrape, and the resparsify script fetched below can become root.
-        # That is far less than a copy on a disk every instar runner mounts.
+        # It arrives on stdin: never on a command line, in an environment
+        # prefix, in -vvv output or, with ansible_pipelining, in a file on disk.
+        # The 0700 directory keeps the file private if the helper rewrites it with
+        # the umask's permissions. urlencode leaves '/' alone, which would end
+        # the userinfo, so that is encoded by hand; the helper decodes it.
+        # Until the always below removes it, debian and root on the builder can
+        # read it; see docs/ansible.md, "The instar-testdata disk".
         - name: Stage the GitLab credential in memory for the clone
           shell: |
             set -euo pipefail
@@ -348,22 +336,16 @@
           running pull request code.
         success_msg: No credential found in the git metadata.
 
-    # The search above sees only files. This one reads every block of the
-    # disk, free space included, which is where a credential that was
-    # written and then removed would still be. The sync puts everything
-    # written so far on the device, and --flushbufs drops any block
-    # device cache older than it, so grep reads what is on the disk. -z
-    # because a long run of zeros holds no newline, and grep keeps a
-    # whole line in memory. The patterns are the token as it is and as
-    # it was percent-encoded for the staged URL, which for a URL-safe
-    # token are the same line. The output is only the outcome, never the
-    # match.
+    # This one reads every block of the disk, free space included, where a
+    # removed credential would still be. sync then --flushbufs make grep read
+    # what is on the device; -z because a long run of zeros holds no newline
+    # and grep keeps a whole line in memory. The patterns are the token as it
+    # is and as percent-encoded for the staged URL. Only the outcome is
+    # printed, never the match.
     #
-    # This is the only raw search for the bare token: it has to run
-    # before the resparsify script, like every task that carries the
-    # token. After the resparsify nothing on the builder holds the token,
-    # so nothing can put it back; the search after the unmount looks for
-    # the URL form, which needs no secret.
+    # The only raw search for the bare token, so it must run before the
+    # resparsify script, like every task that carries the token; the search
+    # after the unmount looks for the URL form, which needs no secret.
     - name: Search the raw instar-testdata disk for the token
       shell: |
         set -euo pipefail
@@ -393,37 +375,21 @@
           mounts it, including ones running pull request code.
         success_msg: The token is not on the raw instar-testdata disk.
 
-    # Resparsifying is instar's own tools/ci/resparsify-testdata.sh, the
-    # same script its functional tests run, fetched rather than copied
-    # so that which images it rewrites (only downloaded/, only whole-disk
-    # image extensions; the custom/ fixtures are left alone because tests
-    # assert about them) cannot drift from what instar's jobs expect. Its
-    # header names this build as a consumer and fixes the interface:
-    # exactly one argument, the tree, meaning the whole tree; no
-    # environment variables; a non-zero exit on any failure, including
-    # matching no images at all.
+    # instar's own tools/ci/resparsify-testdata.sh, fetched rather than
+    # copied so which images it rewrites cannot drift from what instar's
+    # jobs expect. Its header fixes the interface: one argument, the tree;
+    # no environment variables; non-zero on any failure, including matching
+    # no images. It comes from develop by name: instar has no main, and
+    # raw.githubusercontent.com serves the default branch for a missing ref,
+    # so a main URL would change under this build the day someone made one.
+    # get_url fails the build on a failed or short fetch, and the script
+    # lands on the builder's discarded boot disk.
     #
-    # It comes from develop, instar's default branch, by name. instar
-    # has no main, and raw.githubusercontent.com serves the default
-    # branch for a ref that does not exist, so a main URL would work
-    # today and then change under this build the day someone made one.
-    #
-    # get_url fails the build on a fetch that fails or arrives short
-    # (the ansible-core assert at the top of this playbook is what makes
-    # the second true), rather than leaving the images unsparsified for
-    # every instar job. The script lands on the builder's boot disk,
-    # which is discarded, not on the disk being published.
-    #
-    # Both tasks come after the staged credential is removed and after
-    # both searches that need the token. This is code from another
-    # repository's branch, run as debian, who can sudo, so it could read
-    # anything left on the builder and watch every task after it. No task
-    # from here on carries the token in any form, not in arguments, not
-    # on stdin and not in the environment; the backstop after the unmount
-    # searches for the URL form, which needs no secret. The URL is a
-    # branch rather than a commit and checksum because pinning would
-    # bring back the drift the fetch exists to avoid; docs/ansible.md
-    # records that trade and what it still exposes.
+    # This is another repository's code, run as debian, who can sudo, so it
+    # runs after the credential is removed and after both token searches,
+    # and no task from here on may carry the token in any form. A branch, not
+    # a pinned commit, is an accepted trade; docs/ansible.md, "The
+    # instar-testdata disk", records it and what it still exposes.
     - name: Fetch instar's resparsify script
       get_url:
         url: https://raw.githubusercontent.com/shakenfist/instar/develop/tools/ci/resparsify-testdata.sh
@@ -435,30 +401,19 @@
       command: /usr/local/bin/resparsify-testdata.sh /srv/ci/cached/instar-testdata
       become_user: debian
 
-    # The resparsify replaces every image with a new file (cp, then mv),
-    # so each one now has a different inode and timestamps from the ones
-    # the clone recorded in the index. git then treats all of them as
-    # possibly changed, and the first git reset on every runner rewrites
-    # every image, about 4.7 GiB, before the job has fetched anything.
-    # That made instar's prepare step slower with this disk than with a
-    # fresh clone. Refreshing records the stat data the images have now,
-    # and a runner's copy-on-write overlay of this disk keeps the same
-    # inodes, timestamps and owner, so the index stays clean there.
+    # The resparsify gives every image a new inode and timestamps, so git
+    # treats all of them as possibly changed and each runner's first git
+    # reset would rewrite every image. Refreshing records the new stat data,
+    # which a runner's copy-on-write overlay keeps. That holds only while the
+    # runner's debian user has the builder's uid and gid and nothing on the
+    # runner touches the images' inodes before the reset, since git compares
+    # owner and ctime; break either and the rewrite comes back silently.
     #
-    # That holds only while two things do, and neither can be checked
-    # from here. git compares the owner's uid and gid, so the runner's
-    # debian user must have the same ones as the builder's (the uid is
-    # also what the runner's mount check requires). And git compares
-    # ctime, so nothing on the runner may chown, chmod or otherwise touch
-    # the images' inodes before the job's reset. Break either and the
-    # rewrite comes back with no error, only a slow prepare step.
-    #
-    # The sleep keeps the index from being written in the same second
-    # as the last image, which git would treat as racily clean and check
-    # again on first use. --refresh hashes each stat-dirty file through
-    # the LFS clean filter, which needs neither the network nor the
-    # removed credential, and exits non-zero if any content differs from
-    # the index: a resparsify that changed a file's content fails here.
+    # The sleep keeps the index out of the last image's second, which git
+    # would treat as racily clean. --refresh hashes each file through the
+    # LFS clean filter, needing no network or credential, and fails if any
+    # content differs from the index: a resparsify that changed content
+    # fails here.
     - name: Refresh the instar-testdata index after resparsifying
       shell: |
         set -euo pipefail
@@ -577,22 +532,14 @@
         path: /srv/ci/cached/instar-testdata
         state: unmounted
 
-    # The backstop, run on the disk exactly as it will be snapshotted:
-    # every block, free space included, after the unmount has written
-    # everything out. --flushbufs drops any block device cache older than
-    # the unmount, and -z is for the same reason as in the raw search for
-    # the token above.
-    #
-    # It looks for the credential URL form, oauth2:<anything>@ this
-    # GitLab, rather than for the token or for oauth2 alone. The token
-    # cannot be used here, because the resparsify script has run and no
-    # task after it may carry the token. oauth2 alone is too common to
-    # mean anything on this disk: the test images include whole operating
-    # system images, and OAuth libraries name directories and files
-    # oauth2. The URL form is what a credential embedded in a remote,
-    # an lfs section name or a credential store line looks like, and
-    # nothing else on this disk would contain it. The output is only the
-    # outcome, never the match.
+    # The backstop, run on the disk exactly as it will be snapshotted: every
+    # block, free space included, after the unmount wrote everything out;
+    # --flushbufs and -z as in the raw token search above. It looks for the
+    # URL form, oauth2:<anything>@ this GitLab: the token cannot be used
+    # after the resparsify, and oauth2 alone is too common on a disk of
+    # operating system images, whose OAuth libraries name files oauth2. A
+    # credential in a remote, an lfs section name or a store line has this
+    # form, and nothing else here would. Only the outcome is printed.
     - name: Search the raw instar-testdata disk for a credential URL
       shell: |
         set -euo pipefail

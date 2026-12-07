@@ -1139,6 +1139,11 @@ either brings the rewrite back silently, as a slow prepare step. The
 tree is owned by the `debian` user, created that way by running the
 clone as `debian` rather than by a recursive chown afterwards.
 
+Before the index was refreshed, every runner's first `git reset`
+rewrote every image, about 4.7 GiB, before the job had fetched
+anything, which made instar's prepare step slower with this disk than
+with a fresh clone.
+
 The conductor's image builder builds it nightly and publishes it as
 the `ci-images/instar-testdata` label. A hand run publishes to
 `ci-images/instar-testdata-scratch` unless `label` is passed as an

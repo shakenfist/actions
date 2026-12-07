@@ -14,7 +14,6 @@
 47 31 .github/workflows/pr-re-review.yml
 18 18 .github/workflows/pr-retest.yml
 37 21 .github/workflows/prune-reviews.yml
-112 31 ansible/ci-instar-testdata.yml
 16 16 ansible/tasks/proxmox/network.yml
 31 31 ansible/tasks/reserve-deployment-vip.yml
 19 19 tools/ansible-syntax-check.sh
