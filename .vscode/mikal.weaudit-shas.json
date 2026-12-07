@@ -13,10 +13,6 @@
       "sha": "e26503ce741b47a1e1fa6edceae8ab710619ac54",
       "date": "2026-11-22"
     },
-    ".gitleaks.toml": {
-      "sha": "3356d24cc9173f00903be688807febacdff3838d",
-      "date": "2026-09-25"
-    },
     "ARCHITECTURE.md": {
       "sha": "4abc3d9b2e6394b058b2b4fda89ecd8d1e432aa6",
       "date": "2026-12-05"
@@ -29,10 +25,6 @@
       "sha": "4413ac95d6de8f1cc47452279bf48909d758920d",
       "date": "2026-11-20"
     },
-    "ansible/ci-gather-logs-loki.yml": {
-      "sha": "c92a50883620511719b88a3f14e7db8a98811731",
-      "date": "2026-09-28"
-    },
     "ansible/ci-gather-logs.yml": {
       "sha": "8f72cef07419e05672c015976536ec6132663911",
       "date": "2026-09-07"
@@ -41,21 +33,9 @@
       "sha": "ebeec99e88d3a1135d401287674b142585029fa1",
       "date": "2026-10-14"
     },
-    "ansible/ci-image.yml": {
-      "sha": "792c24b2a3eb475e5b2610bb940ab39688d5706e",
-      "date": "2026-10-14"
-    },
-    "ansible/ci-include-common-localhost.yml": {
-      "sha": "b3d2ea8e50b59b607d7a7a5c91f046845fd11e31",
-      "date": "2026-09-07"
-    },
     "ansible/ci-instar-testdata.yml": {
       "sha": "74e7029b5c56c2670c73ee2362817fb706ec3a37",
       "date": "2026-11-20"
-    },
-    "ansible/ci-node-checks.yml": {
-      "sha": "4d42b36d9114e44df128f29fe3fa2c28367db8fe",
-      "date": "2026-09-09"
     },
     "ansible/ci-topology-localhost-released.yml": {
       "sha": "06b7b475b60a78e98e34936f4b78e0e5d0dfefe8",
@@ -69,16 +49,8 @@
       "sha": "5d7d073b66411cf372ab8171862c4675111eae96",
       "date": "2026-11-20"
     },
-    "ansible/ci-topology-slim-primary-released.yml": {
-      "sha": "ddc07af70c9184047efcf7e8dc31b1663b410ff9",
-      "date": "2026-09-30"
-    },
     "ansible/ci-topology-slim-primary.yml": {
       "sha": "ff719916f9ec00a6ea510d1045ab1cc179122a2f",
-      "date": "2026-11-20"
-    },
-    "ansible/ci-topology-slim-tier.yml": {
-      "sha": "5b7e756e49296cee1789aa79b4de3c4dec73b102",
       "date": "2026-11-20"
     },
     "ansible/files/cache-action-archives.py": {
@@ -141,25 +113,9 @@
       "sha": "343549200ff201f3503b2fbaf815020a90927db7",
       "date": "2026-11-20"
     },
-    "ansible/tasks/proxmox/disable-enterprise-repos.yml": {
-      "sha": "c9101abb58f48e89cd86712e2b9b186288de7d8c",
-      "date": "2026-12-05"
-    },
     "ansible/tasks/proxmox/guest-resolver-check.yml": {
       "sha": "b1b111044526b4b4aa8aeabaeae0f2f4e33b3fd5",
       "date": "2026-12-05"
-    },
-    "ansible/tasks/proxmox/install.yml": {
-      "sha": "12c23250a9222daefc9f4a0de00302d402168da3",
-      "date": "2026-12-05"
-    },
-    "ansible/tasks/proxmox/network.yml": {
-      "sha": "4c8e02b982bf2dfb4ecc15d626c2d0e39d4e8d17",
-      "date": "2026-12-05"
-    },
-    "ansible/tasks/proxmox/resolver-check.yml": {
-      "sha": "8d7d74dcd55aacab7105bee5bd38bc17c3eee9ff",
-      "date": "2026-09-25"
     },
     "ansible/tasks/proxmox/smoke.yml": {
       "sha": "9bd4a745f9405005da47b230014ec8283aa5fd00",
@@ -176,14 +132,6 @@
     "ansible/tasks/wait-for-cloud-init.yml": {
       "sha": "7ff98245709e7d3ce3108cdd3c0aa4d1b2b595fe",
       "date": "2026-09-23"
-    },
-    "ansible/tasks/wait-for-ssh-with-refloat.yml": {
-      "sha": "6640f3073e18e7dab5996ff0c64be81e5a7c87ea",
-      "date": "2026-09-07"
-    },
-    "ansible/vars/desktop-release.yml": {
-      "sha": "b01964efb666f5da34ee433b4529096c1c464df8",
-      "date": "2026-09-19"
     },
     "ansible/vars/proxmox.yml": {
       "sha": "13b7024209ee243beebfa8920df27cd3aeb570e1",
@@ -363,10 +311,6 @@
     },
     "tests/test_mermaid_lane.py": {
       "sha": "8d80bdb08a010283c3086f060f96ff5d52a38a3f",
-      "date": "2026-12-05"
-    },
-    "tests/test_mermaid_lint.py": {
-      "sha": "d7eff77acdcb4551adac161039c2fab7084566c2",
       "date": "2026-12-05"
     },
     "tests/test_mesh_interface.py": {
