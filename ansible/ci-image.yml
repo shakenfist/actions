@@ -198,25 +198,19 @@
         - name: Add the prometheus package repository
           shell: curl -s https://packagecloud.io/install/repositories/prometheus-rpm/release/script.rpm.sh | bash
 
-        # nobest for the same reason tools/ovirt-install-base.sh passes
-        # --nobest: a "*" update aborts outright when a mirror is mid-sync
-        # and the best candidate for some package needs a dependency which
-        # has not landed yet. Rocky pushes a platform-python/python3-libs
-        # pair to AppStream and BaseOS at different times, and regional
-        # mirrors lag the canonical one by varying amounts, so there is a
-        # window in which the best candidate is unsatisfiable. That is
-        # upstream skew rather than anything wrong with the image being
-        # built, and failing the build over it just means rebuilding later.
-        # nobest settles for the newest self-consistent set instead.
+        # nobest, as in tools/ovirt-install-base.sh: a "*" update aborts
+        # outright when a mid-sync mirror offers a best candidate whose
+        # dependencies have not landed (Rocky pushes the platform-python and
+        # python3-libs pair to AppStream and BaseOS at different times).
+        # That is upstream skew, not a fault in the image, so nobest settles
+        # for the newest self-consistent set and the retries cover a mirror
+        # briefly unreachable or serving a 503. See "Package resolution
+        # policy" in docs/ansible.md.
         #
         # Since ansible-core 2.17 the module default follows the
         # distribution's own dnf configuration, which is best=True on Rocky,
         # so this has to be said explicitly. The parameter itself needs
         # ansible-core >= 2.11 on the controller.
-        #
-        # The retries are the other half of the same problem: nobest handles
-        # a mirror which is internally inconsistent, retries handle one which
-        # is briefly unreachable or serving a 503 mid-sync.
         - name: DNF update the system
           dnf:
             name: "*"
@@ -531,44 +525,31 @@
       until: dnf_action is success
       when: ansible_pkg_mgr == "dnf"
 
-    # Everything below is the actions#66 pattern, generalised: end the
-    # build by exercising the thing the image exists to provide, so a
-    # broken image fails here rather than in somebody's pull request.
+    # Everything below exercises what the image exists to provide, so a
+    # broken image fails here rather than in somebody's pull request. Boot,
+    # sudo and package management are necessary and nowhere near sufficient:
+    # #66 was a docker image with a working daemon and no docker binary,
+    # which passed all three. See "Verifying what an image provides" in
+    # docs/ansible.md.
     #
-    # The checks above establish that the image boots, can sudo and
-    # can manage packages. That is necessary and nowhere near
-    # sufficient: #66 was a docker image with a working daemon and no
-    # docker binary, which passed every one of those, published its
-    # label, and then failed for every job that shelled out to
-    # `docker`.
-    #
-    # These run on the test instance rather than the builder because
-    # the builder can lie. It was booted from the base image and then
-    # modified in place, so it answers for the machine the playbook
-    # built and not for the snapshot taken of it. Only an instance
-    # booted from the snapshot speaks for the artifact.
+    # These run on the test instance, not the builder: the builder was
+    # modified in place and answers for the machine the playbook built, not
+    # for the snapshot taken of it.
     - name: Confirm the test toolchain works
       command: tox --version
       changed_when: false
 
-    # The other half of what a CI image is for. Every smoke cluster
-    # these images run reaches libvirt through its python bindings,
-    # and those arrive from a hand-maintained package list that is
-    # written out twice, once per package manager, with names that
-    # mostly do not match: libvirt-daemon-system and libvirt-dev on
-    # apt against libvirt on dnf, ovmf against edk2-ovmf,
-    # python3-venv against python3-virtualenv. python3-libvirt is
-    # spelled the same in both, which is luck rather than a rule, and
-    # the list is edited by hand on both sides. That is the same shape
-    # of failure as #66: a packaging difference nothing notices until
-    # a deploy fails in a consumer's pull request.
+    # The other half of what a CI image is for: every smoke cluster reaches
+    # libvirt through its python bindings, which come from a package list
+    # written out by hand once per package manager with names that mostly
+    # differ, so a packaging gap goes unnoticed until a consumer's deploy
+    # fails.
     #
     # Deliberately an import and not a connection. `virsh version` or
-    # libvirt.open() would also prove the daemon is up, which is a
-    # stronger claim and a riskier check: it races socket activation
-    # at boot, it cannot be exercised before merge (AGENTS.md), and a
-    # false failure here blocks every image the fleet builds. The
-    # import catches the packaging failure with no race at all.
+    # libvirt.open() races socket activation at boot, cannot be exercised
+    # before merge (AGENTS.md), and a false failure here blocks every image
+    # the fleet builds. The import catches the packaging failure with no
+    # race at all.
     - name: Confirm the libvirt python bindings are present
       command: python3 -c "import libvirt"
       changed_when: false
