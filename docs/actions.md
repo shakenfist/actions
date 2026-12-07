@@ -170,7 +170,19 @@ the previous head, and a review of it is a careful review of superseded
 code. Resolve therefore checks that the merge commit's second parent is
 the pull request's head, retries six times five seconds apart, and
 otherwise falls back to the head ref, saying why in `reason` so the
-caller can tell the requester which ref was reviewed.
+caller can tell the requester which ref was reviewed. The fallback is a
+review of the right code seen without the base, which is worth having;
+a review of superseded code is not.
+
+Both failures were measured against shakenfist/shakenfist on 2026-09-07.
+The merge ref exists only while GitHub can compute a merge commit, so
+naming an absent one fails the checkout with a bare "couldn't find
+remote ref" after the requester has been acknowledged; even so, every
+open pull request had one that day, including one GitHub reported as
+`CONFLICTING`, so the ref survives a conflict but is not guaranteed to.
+Staleness is the failure that actually bites, and it is silent:
+shakenfist/shakenfist#4107 was serving a merge ref one push behind its
+head.
 
 Resolve hands the checkout a ref *name*, and a push between the two
 moves what that name reaches, on either path. Confirm compares
@@ -178,7 +190,12 @@ moves what that name reaches, on either path. Confirm compares
 `head-sha`, and fails if they differ. Only that failure sets
 `cause=moved`, because it is the one a requester fixes by asking again;
 a non-merge commit on the merge path, or a missing `head-sha` or
-`merged`, is a defect in the calling workflow and fails without it.
+`merged`, is a defect in the calling workflow and fails without it. The
+two races are not the same failure -- on the merge path the tree merges
+superseded code, on the head path it is a newer head that agrees with
+the diff the review fetches -- but confirm fails on both, because the
+property it holds is that the tree is what was validated, and one rule
+is easier to trust than two.
 
 ## review-pr-with-claude
 

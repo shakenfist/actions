@@ -74,7 +74,6 @@
 22 22 tools/ovirt-install-base.sh
 16 16 tools/ovirt-patch-ovn.sh
 23 23 tools/ovirt-prepare-host.sh
-45 45 tools/pr-review-ref.sh
 29 29 tools/proxmox-api-lib.sh
 35 35 tools/proxmox-audit-probe.sh
 25 25 tools/proxmox-deploy.sh
