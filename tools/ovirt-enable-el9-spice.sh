@@ -1,50 +1,32 @@
 #!/bin/bash
-# Restore SPICE on an EL9 oVirt host via the ligenix enterprise-qemu-spice
-# COPR.
+# Restore SPICE on an EL9 oVirt host from the ligenix/enterprise-qemu-spice
+# COPR. EL9 removed SPICE and the qxl video model from qemu-kvm, so on a stock
+# host a SPICE VM fails to start with "domain configuration does not support
+# video model 'qxl'". Swapping qemu is enough: stock libvirt still accepts
+# <graphics type='spice'>, and the engine emits qxl from the VM's display
+# setting without checking the host, so oVirt needs no change.
 #
-# RHEL/Rocky 9 removed SPICE and the qxl video model from qemu-kvm, so a
-# stock el9 oVirt host can only offer VNC consoles: a SPICE VM fails to
-# start with "domain configuration does not support video model 'qxl'".
-# The ligenix/enterprise-qemu-spice COPR ships a qemu-kvm rebuilt with the
-# qxl device and spice module, plus the qemu-kvm-ui-spice backend and the
-# spice-server library el9 dropped entirely. Stock el9 libvirt still
-# accepts <graphics type='spice'> (the COPR does not rebuild libvirtd), so
-# swapping qemu is enough to bring SPICE back.
-#
-# oVirt itself is host-blind about the video model -- the engine emits qxl
-# purely from the VM's SPICE display setting, with no host-capability
-# check -- so once qemu supports qxl again the engine's existing SPICE
-# config just works, with no oVirt-side change.
-#
-# This must run BEFORE the host is registered (registration is what pulls
-# in VDSM and qemu-kvm), so the COPR qemu is in place from the start
-# rather than swapped in underneath a running stack.
-#
-# Usage: ovirt-enable-el9-spice.sh
+# Run this BEFORE the host is registered. Registration pulls in VDSM and
+# qemu-kvm, and the COPR qemu must be in place from the start rather than
+# swapped in underneath a running stack.
 
 set -xe
 export PS4='=======================\n+ '
 
-# Drop the COPR repo directly rather than via "dnf copr enable": the copr
-# plugin maps Rocky 9 to a "rhel-9" chroot this project does not build,
-# whereas the RHEL9-compatible "epel-9" chroot does exist.
+# Write the repo file rather than "dnf copr enable": the copr plugin maps
+# Rocky 9 to a "rhel-9" chroot this project does not build, while "epel-9"
+# exists.
 #
-# includepkgs restricts the repo to the qemu/SPICE family so a later
-# "dnf update" during host-deploy cannot pull the COPR's many unrelated
-# rebuilds (glib2, glusterfs, avahi, ...) and destabilise the system.
+# includepkgs stops a later "dnf update" during host-deploy pulling the
+# COPR's unrelated rebuilds (glib2, glusterfs, avahi, ...).
 #
-# priority=1 is essential, not cosmetic. qemu-kvm wins on epoch (18 vs
-# RHEL's 17), but its seabios-bin/seavgabios-bin dependencies do NOT have
-# an epoch bump and the COPR builds them at a LOWER release than stock
-# (e.g. seavgabios-bin 1.16.3-4.el9_spice vs stock 1.16.3-5.el9). On
-# version alone dnf would keep the stock seavgabios-bin, which omits
-# vgabios-qxl.bin -- so a qxl VM then dies at start with "failed to find
-# romfile vgabios-qxl.bin". priority=1 makes dnf prefer the COPR build of
-# every included package regardless of version, so the rom-carrying
-# seavgabios-bin wins.
+# priority=1 is essential. The COPR's seabios-bin and seavgabios-bin have no
+# epoch bump and a lower release than stock, so on version alone dnf keeps
+# the stock seavgabios-bin, which lacks vgabios-qxl.bin, and a qxl VM dies at
+# start with "failed to find romfile vgabios-qxl.bin".
 #
-# skip_if_unavailable keeps a future build working from the local RPM
-# mirror (which captures these RPMs) even if the COPR itself goes away.
+# skip_if_unavailable lets a build fall back to the local RPM mirror, which
+# captures these RPMs, if the COPR goes away.
 sudo tee /etc/yum.repos.d/ligenix-enterprise-qemu-spice.repo > /dev/null <<'EOF'
 [copr:copr.fedorainfracloud.org:ligenix:enterprise-qemu-spice]
 name=Copr repo for enterprise-qemu-spice owned by ligenix

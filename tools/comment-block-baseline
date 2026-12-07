@@ -21,7 +21,6 @@
 70 39 tools/ci-prune-reviews.sh
 17 17 tools/ci_drain_check.sh
 21 21 tools/install-collection.sh
-42 22 tools/ovirt-enable-el9-spice.sh
 21 21 tools/ovirt-gather-artifacts.sh
 22 22 tools/ovirt-install-base.sh
 16 16 tools/ovirt-patch-ovn.sh
