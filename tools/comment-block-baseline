@@ -31,7 +31,6 @@
 16 16 ansible/tasks/proxmox/network.yml
 31 31 ansible/tasks/reserve-deployment-vip.yml
 129 54 ansible/tasks/wait-for-cloud-init.yml
-18 18 ansible/tasks/wait-for-ssh-with-refloat.yml
 17 17 ansible/vars/desktop-release.yml
 57 36 ansible/vars/proxmox.yml
 17 17 tests/test_mermaid_lint.py

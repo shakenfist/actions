@@ -52,6 +52,18 @@ regenerates the host keys and restarts sshd, so a connection landing in
 that window is dropped with "connection refused". On a busy hypervisor
 that window is wide enough to be hit regularly.
 
+`ci-image.yml` wraps that wait in `tasks/wait-for-ssh-with-refloat.yml`,
+for a failure the wait alone cannot recover from. The 2026-07-19
+nightly image build investigation found that roughly a fifth of
+instance creations on the shared ci-images network never became
+reachable on their floating IP within the wait window, while the guest
+itself was healthy: the in-guest agent was up and sshd was listening.
+Removing and re-adding the floating IP rebuilds the veth pair, DNAT
+rule and ARP state on the network node, so on a timeout the task file
+logs diagnostics, defloats, refloats and waits once more. A builder with
+no floating IP (`float_builder` false) has nothing to rebuild, and there
+the timeout is fatal.
+
 The real gate is `ansible/tasks/wait-for-cloud-init.yml`, imported by a
 short play targeting the freshly created hosts:
 
