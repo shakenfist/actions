@@ -1618,10 +1618,13 @@ yet. Both report large backlogs -- 191 and 732 findings respectively --
 that are mostly stylistic, and the reasoning for leaving them off is in
 [ci.md](ci.md).
 
-What does run is `check-yaml`, in pre-commit. That is only a parse, but
-until it was added these files had no gate whatsoever: nothing in this
-repository calls them, conductor runs them out of band, so the first
-execution of a change was a nightly image build on the CI cluster.
+What does run is `check-yaml`, in pre-commit. That is only a parse.
+Some playbooks are run from here -- by `build-smoke-cluster`,
+`setup-kerbside-environment`, `smoke-cluster.yml` and
+`tools/proxmox-deploy.sh` -- but others, the image builds among them,
+are run only by the conductor out of band, so without a check the first
+execution of a change to one is a nightly image build on the CI
+cluster.
 
 The fuller check is `tools/ansible-syntax-check.sh`, which runs
 `ansible-playbook --syntax-check` over every file in `ansible/` that
