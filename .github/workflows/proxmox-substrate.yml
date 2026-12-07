@@ -63,16 +63,31 @@ jobs:
     if: |
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, vm, debian-13, m]
+    # s-cloud, not plain m: this job builds a cloud, and the two cloud
+    # tokens exist so that such a job does not set the capacity claim of
+    # every small job sharing its (image, size) combination -- a large
+    # claim is refused on capacity far more often than a small one. Both
+    # have exactly s's footprint, 2 vCPU and 4096 MB, so this changes
+    # which pending pool the job joins rather than the machine it gets.
+    #
+    # That footprint is enough because the hypervisor is a Shaken Fist
+    # instance rather than anything on the runner: the runner only drives
+    # the ansible that builds it. build-smoke-cluster, which drives its
+    # ansible from the runner the same way, measures about 2.7 GB. No
+    # measurement here has ever shown a need for more. If a deploy does
+    # exceed 4096 MB, the fix is a plain size again carrying
+    # "audit-ok: cloud-runner-size" and the measurement as its reason --
+    # not a silent return to m, which is what this replaced.
+    runs-on: [self-hosted, vm, debian-13, s-cloud]
     timeout-minutes: 90
     permissions:
       contents: read
     # One entry per Proxmox release this action claims to support: a
     # release nothing deploys is a release nothing would notice breaking,
     # and install.yml picks the suite, keyring and kernel from the base
-    # image, so the paths genuinely differ. Each entry books an `m` runner
-    # for up to 75 minutes on every Proxmox-touching pull request; the path
-    # filter, not the matrix, bounds that.
+    # image, so the paths genuinely differ. Each entry books an `s-cloud`
+    # runner for up to 75 minutes on every Proxmox-touching pull request;
+    # the path filter, not the matrix, bounds that.
     #
     # fail-fast: false because each entry answers its own question, and
     # cancelling one loses the comparison the matrix exists to make. The

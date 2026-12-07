@@ -186,8 +186,9 @@ node lifecycle job peaks slightly higher, at 2719 MB, but binds its own
 runner, so it is sized in shakenfist's `functional-lanes.yml`.
 
 The tokens exist only at `s`'s footprint: a cloud-building job whose
-runner needs more than `s`, such as `proxmox-substrate.yml` on `m`,
-keeps its plain size.
+runner genuinely needs more than `s` keeps its plain size, and marks the
+line `audit-ok: cloud-runner-size` with the measurement so that the
+criterion reports the jobs that merely never asked.
 
 The cluster's lifetime is the job: nothing tears it down explicitly, the
 under-cloud reaper collects the test instances afterwards. The deploy

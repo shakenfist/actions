@@ -378,7 +378,7 @@ than through a checkout of this repository, so a relative `uses:
 ./deploy-proxmox-on-shakenfist` step run from here gets the pull
 request's version of every one of those files, not `main`'s.
 `proxmox-substrate.yml` is that step: it deploys a real Proxmox VE
-node on `[self-hosted, vm, debian-13, m]`, then mints a second console
+node on `[self-hosted, vm, debian-13, s-cloud]`, then mints a second console
 ticket straight from the action's published outputs and opens a
 tunnel with it -- proving the outputs are independently usable by a
 consumer, not merely internally consistent with the action's own
@@ -391,7 +391,7 @@ and before the matrix a change that worked on 9 and not on 8 merged
 green here -- consumers of a console broker meet PVE 8 for a while yet
 ([#235](https://github.com/shakenfist/actions/issues/235)). **That
 doubles what this lane costs**, on every Proxmox-touching pull request
-and not only on the weekly run, since each entry books an `m` runner
+and not only on the weekly run, since each entry books an `s-cloud` runner
 and deploys a hypervisor for up to 75 minutes. It is bounded by the
 path filter rather than by the matrix. `fail-fast` is off, because the
 question each entry answers is its own and cancelling one because the

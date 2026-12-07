@@ -1288,7 +1288,7 @@ class ReleaseTableTest(unittest.TestCase):
 
         A table entry with no matrix row is a release the action claims
         to support and nothing deploys, which is #235 again. A matrix
-        row with no table entry books an `m` runner and a hypervisor
+        row with no table entry books an `s-cloud` runner and a hypervisor
         deploy to fail at the first assert in install.yml.
         """
         with open(os.path.join(REPO_ROOT, '.github', 'workflows',
