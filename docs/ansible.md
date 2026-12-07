@@ -1044,11 +1044,25 @@ enables `orphan_file` by default. The `none,` prefix is the part doing
 the work, and the part most likely to be dropped as redundant -- `-O`
 adds to and subtracts from the `mke2fs.conf` set rather than replacing
 it, so an explicit list without `none` still inherits whatever a future
-e2fsprogs decides to turn on. The trade, which the comment on the task
-argues at length, is that a desirable future default never reaches this
-disk either, and a renamed or retired feature fails the build outright.
-Both are preferable to the format drifting quietly under a disk the
-whole fleet mounts.
+e2fsprogs decides to turn on. The trade is that a desirable future
+default never reaches this disk either, and a renamed or retired
+feature fails the build outright. Both are preferable to the format
+drifting quietly under a disk the whole fleet mounts.
+
+The span of kernels is set by the oldest boot labels still in use:
+`ubuntu2004-ci-template.qcow2` on 5.4, and the debian-11 and rocky-9
+labels on 5.10 and 5.14. The `orphan_file` change would not in fact
+have broken any of them. It is a COMPAT feature, so a kernel that does
+not implement it ignores it and still mounts read-write, and the
+`RO_COMPAT_ORPHAN_PRESENT` bit that would hold such a kernel back is set
+only while the orphan file holds entries and is cleared by the clean
+unmount the playbook does before snapshotting. The objection was not
+that it was dangerous but that nobody chose it. The pinned list is
+exactly what e2fsprogs 1.47.2 produces, and it keeps
+`metadata_csum_seed`, which trixie enables and bullseye did not. That
+one is INCOMPAT -- a kernel that does not know it refuses the mount
+outright -- but it has been in Linux since 4.4 and every consumer is far
+past that, so it is kept on purpose rather than dropped out of caution.
 
 The second is that the downloads are `get_url`, run by ansible-core
 2.19.0 or later, and the playbook's first task asserts that version.
@@ -1068,6 +1082,11 @@ against the download's own response rather than a separate `HEAD`, so
 an image rebuilt upstream mid-build cannot fail a good download, and it
 needs no per-image checksums against images that are rebuilt nightly
 (issue #82).
+
+The `uri` difference is measured, not assumed: against a server
+advertising 1000000 bytes and closing after 500000, `get_url` fails with
+"Incomplete read" and `uri` writes the half file and reports "OK
+(1000000 bytes)".
 
 The third is the pair of assertions that run on the builder
 immediately before the unmount, which are covered with the other image

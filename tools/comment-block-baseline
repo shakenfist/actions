@@ -14,7 +14,6 @@
 47 31 .github/workflows/pr-re-review.yml
 18 18 .github/workflows/pr-retest.yml
 37 21 .github/workflows/prune-reviews.yml
-138 40 ansible/ci-dependencies.yml
 54 33 ansible/ci-image-desktop.yml
 112 31 ansible/ci-instar-testdata.yml
 96 35 ansible/ci-topology-slim-primary.yml
