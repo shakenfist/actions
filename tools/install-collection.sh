@@ -2,26 +2,15 @@
 set -e
 
 # Install the shakenfist.shakenfist ansible collection from a shakenfist
-# repository checkout, so that playbooks referencing the collection's
-# modules (shakenfist.shakenfist.sf_instance and friends) resolve on this
-# runner. The under-cloud topology and image-build playbooks create their
-# test instances with these modules; they used to resolve unqualified
-# sf_* names from the shims that shipped with shakenfist-client, but
-# those shims were retired in favour of the collection.
+# checkout ($1, default ${GITHUB_WORKSPACE}/shakenfist), so that playbooks
+# creating instances with its modules (shakenfist.shakenfist.sf_instance and
+# friends) resolve on this runner.
 #
-# Arguments (positional):
-#   $1  checkout   path to the shakenfist repository checkout
-#                  (default: ${GITHUB_WORKSPACE}/shakenfist)
-#
-# We build a tarball and install that, rather than installing from the
-# source directory, because the source-directory install form is not
-# supported by the older ansible-galaxy on some runner images (it fails
-# with "Invalid collection name"). Building and installing tarballs has
-# been supported since ansible 2.9. The in-tree galaxy.yml carries a
-# placeholder version (0.0.0), which is fine here -- we only need the
-# module plugins resolvable. Deploy paths that ship the collection to
-# real clusters build a properly versioned tarball with
-# tools/build-collection.py instead.
+# Build a tarball and install that: the older ansible-galaxy on some runner
+# images refuses a source-directory install with "Invalid collection name".
+# The in-tree galaxy.yml's placeholder version (0.0.0) is enough to resolve
+# the modules; a collection shipped to a real cluster is built with a proper
+# version by shakenfist's tools/build-collection.py instead.
 
 CHECKOUT="${1:-${GITHUB_WORKSPACE}/shakenfist}"
 
