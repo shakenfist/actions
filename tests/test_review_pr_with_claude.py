@@ -27,24 +27,20 @@ SCRIPT = os.path.join(
 ACTION = os.path.join(REPO_ROOT, 'review-pr-with-claude', 'action.yml')
 
 # Answers the calls the script makes before it reaches the reviewer: no
-# earlier comment, no earlier review, a pull request, and a one-line
-# diff. Everything else -- posting a comment or a review -- succeeds and
-# does nothing. Every call is logged, so a run that stops short of the
-# reviewer shows which call it stopped after.
+# earlier comment, no earlier review, a pull request and a one-line diff.
+# Posting a comment or a review succeeds and does nothing. Every call is
+# logged, so a run that stops short of the reviewer shows where it stopped.
 #
-# A test can script the rest through the environment, all unset by
-# default:
+# A test scripts the rest through the environment, all unset by default:
 #
 #   FAKE_GH_REVIEWS, FAKE_GH_COMMENTS  a pull request JSON document that
-#       answers --json reviews or --json comments. The script's own --jq
-#       filter is applied to it with jq, so which authors the filter
-#       selects is exercised rather than assumed.
-#   FAKE_GH_REVIEWS_FAIL, FAKE_GH_COMMENTS_FAIL  fail that query:
-#       'error' writes only to stderr, and 'partial' also leaves text on
-#       stdout, as real gh can for an HTTP error.
+#       answers --json reviews or --json comments, put through the
+#       script's own --jq filter, so which authors it selects is tested.
+#   FAKE_GH_REVIEWS_FAIL, FAKE_GH_COMMENTS_FAIL  fail that query: 'error'
+#       writes only to stderr; 'partial' also leaves text on stdout, as
+#       real gh can for an HTTP error.
 #   FAKE_GH_DIFF_LINES  the number of lines in the diff.
-#   FAKE_GH_POSTED  a file every posted comment or review body is
-#       appended to.
+#   FAKE_GH_POSTED  a file every posted comment or review body joins.
 FAKE_GH = textwrap.dedent('''\
     #!/bin/bash
     echo "gh $*" >> "${FAKE_GH_LOG}"

@@ -1,24 +1,12 @@
-# Pre-commit hooks for shakenfist/actions.
+# There is no packaged Python here (no tox, no pyproject.toml), so each
+# hook either comes from upstream, in pre-commit's own cached
+# environment, or runs a script from the tree directly. docs/ci.md says
+# how to install and run them.
 #
-# Install with: pip install pre-commit && pre-commit install
-# Run manually: pre-commit run --all-files
-#
-# This repository holds no packaged Python, so there is no tox and no
-# pyproject.toml to hang test configuration off. Hooks therefore either
-# come from upstream (which pre-commit installs into its own cached
-# environments) or run a script from the tree directly.
-#
-# Two linters are deliberately absent, and are tracked as follow-up work
-# rather than silently dropped:
-#
-#   * yamllint reports 191 problems on ansible/ even with a 120 column
-#     limit, mostly `truthy` on ansible's idiomatic yes/no values.
-#   * ansible-lint reports 732 failures, 334 of which are `fqcn` asking
-#     for ansible.builtin. prefixes on every task.
-#
-# Both are real backlogs, but gating on them today would mean either a
-# large mechanical rewrite of the CI playbooks or a configuration that
-# disables so much it asserts nothing. See docs/ci.md.
+# yamllint and ansible-lint are deliberately absent: each has a backlog
+# on ansible/ too large to gate on today. docs/ci.md, "Linters
+# deliberately not enabled yet", has the counts and what enabling them
+# would take.
 
 repos:
   # Standard hygiene. These rewrite files rather than only reporting.
@@ -110,22 +98,18 @@ repos:
         entry: python3 -m unittest discover -s tests -t .
         language: system
         pass_filenames: false
-        # Python, and tools/, because several of these suites do not
-        # read a Python file at all: they execute a shell script out of
-        # tools/ -- tests/test_mermaid_lint.py runs mermaid-lint.sh,
+        # Python, and tools/, because several suites execute a script
+        # out of tools/ rather than read a Python file --
+        # tests/test_mermaid_lint.py runs mermaid-lint.sh,
         # tests/test_pr_review_ref.py runs pr-review-ref.sh -- and
-        # editing only the script is exactly the commit that breaks
-        # them. The directory rather than the named files, so that the
-        # next script a suite reaches for does not need a pattern edit
-        # nobody remembers to make. shakenfist/development's
-        # audit-package-tests hook carries the same clause for the same
-        # reason.
+        # editing only the script is exactly the commit that breaks them.
+        # The directory rather than named files, so the next script a
+        # suite reaches for needs no pattern edit.
         #
-        # Still narrower than what the suites read: an action.yml, a
-        # workflow and the playbooks under ansible/ are all asserted
-        # about by tests here and none of them matches. That gap
-        # predates this clause and is not closed by it; the lint job
-        # runs `pre-commit run --all-files`, so CI covers it either way.
+        # Still narrower than what the suites read: they also assert
+        # about action.yml files, workflows and the playbooks under
+        # ansible/, which this does not match. The lint job runs
+        # `pre-commit run --all-files`, so CI covers them either way.
         files: ^(.*\.py|tools/.*)$
 
       # The source size ratchet, copied byte for byte from

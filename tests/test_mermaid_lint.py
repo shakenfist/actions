@@ -86,23 +86,19 @@ class MermaidLintScriptTest(unittest.TestCase):
     BACKTICK = '# P\n\n```mermaid\nflowchart TB\n  a --> b\n```\n'
     TILDE = '# P\n\n~~~mermaid\nflowchart TB\n  a --> b\n~~~\n'
 
-    # Stub scans, for the protocol between the scan and the reader.
-    # The records are NUL delimited, and the shapes below are the
-    # three ways that protocol can lie: a kind the reader does not
-    # know, a scan cut short, and a scan whose printf emitted no NUL
-    # at all. All three produce a selection of nothing, which is
-    # indistinguishable from a tree with no diagrams in it unless the
-    # reader refuses to infer one from the other -- so each is run
-    # against a repository that *does* contain a diagram, and a run
-    # that reports success has lost it.
+    # Stub scans, for the NUL-delimited protocol between the scan and
+    # the reader. These are the three ways it can lie: a kind the reader
+    # does not know, a scan cut short, and a printf that emitted no NUL
+    # at all. Each selects nothing, which looks exactly like a tree with
+    # no diagrams unless the reader refuses to infer one from the other,
+    # so each runs against a repository that *does* hold a diagram, and a
+    # run that reports success has lost it.
     #
-    # Stubbing awk rather than editing the script keeps the reader
-    # itself under test, and it is the technique the docker stub
-    # already uses one step further down. /bin/sh is dash on the
-    # fleet, whose printf emits \0 as a NUL; the cases below would
-    # fail loudly rather than vacuously on a shell where it does not,
-    # because the first of them asserts a NUL-delimited record was
-    # parsed.
+    # Stubbing awk rather than editing the script keeps the reader under
+    # test. The stubs need a printf that emits \0 as a NUL, as dash, the
+    # fleet's /bin/sh, does; on a shell without one the cases fail loudly
+    # rather than vacuously, since the first asserts that a NUL-delimited
+    # record was parsed.
     AWK_UNKNOWN_KIND = ('#!/bin/sh\n'
                         'printf "wat:3:docs/x.md\\0"\n'
                         'printf "sentinel:0:\\0"\n')

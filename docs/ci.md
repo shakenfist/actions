@@ -1240,6 +1240,24 @@ repository's product *is* the YAML and the shell, and there is no
 release to stage a mistake behind. The scope file records why each
 exclusion is an exclusion.
 
+Several include patterns cover files whose extension undersells them.
+The two `.j2` files are the answer files kerbside's oVirt functional
+tests render and hand to `engine-setup`, so they decide how its test
+engine is configured. `review-schema.json` constrains what the
+automated reviewer may post, and `.gitleaks.toml` decides what the
+secret scan will not look at.
+The `.cwd` file is a clingwrap gather bundle whose `shell` and
+`shell_emitter` jobs run as root on every CI node on failure, with the
+emitter's output read as further configuration. The one `.patch` is
+not a vendored upstream diff: it is written here, and it points the
+CentOS SIG repositories the oVirt CI nodes install from at
+`vault.centos.org`, so it decides where those nodes fetch packages
+from. `ansible/files/` is in scope as a directory rather than by
+extension, because everything in it is copied verbatim onto a CI node
+and acted on there -- cloud-init user-data, a netplan, an alloy log
+shipper configuration, the gather bundle -- so a new file there is in
+scope the moment it lands, not once somebody adds its extension.
+
 `REVIEWS.md` and the files under `.vscode/` are generated. Do not edit
 them by hand; run the tooling instead:
 
