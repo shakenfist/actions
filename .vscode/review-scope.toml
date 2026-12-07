@@ -4,34 +4,15 @@
 # directory separators. An empty include list would mean all tracked
 # files.
 #
-# Nearly everything here is in scope, and deliberately so: this
-# repository is composite actions and reusable workflows that ten
-# other repositories call at @main. There is no release to stage a
-# mistake behind, so a bad line here is live in the whole fleet on
-# the next run, and the YAML is the executable artifact rather than
-# configuration around one. The Ansible templates provision the CI
-# clusters, review-schema.json is what constrains the automated
-# reviewer's output, and .gitleaks.toml decides what the secret scan
-# will not look at -- all three are security-relevant in a way their
-# file extensions do not advertise. The .cwd file is a clingwrap
-# gather bundle whose shell and shell_emitter jobs run as root on
-# every CI node on failure, with emitter output interpreted as
-# further config. The one .patch file is not a vendored upstream
-# diff: it is written here, and it points the CentOS SIG repositories
-# the oVirt CI nodes install from at vault.centos.org baseurls, so it
-# decides where those nodes fetch packages from. A genuinely vendored
-# third-party diff would be a fresh decision and belongs in the
-# exclude list by name. run_remote has no extension and is named
-# explicitly for that reason.
-#
-# ansible/files/ is in scope as a directory rather than by
-# extension. Everything in it is copied verbatim onto a CI node and
-# then consumed by something that acts on it -- cloud-init user-data,
-# a netplan, an alloy log shipper configuration, a clingwrap gather
-# bundle -- so the file extension says nothing about whether the
-# content is executable in practice, and a new file there is in scope
-# from the moment it lands rather than only once somebody remembers
-# to add its extension here.
+# Nearly everything here is in scope on purpose: the fleet runs this
+# YAML and shell at @main, with no release to stage a mistake behind.
+# Several patterns are there for files whose extension hides what they
+# do -- the .j2 templates, review-schema.json, .gitleaks.toml, the .cwd
+# gather bundle, the .patch (written here, not vendored) and everything
+# under ansible/files/ -- and docs/ci.md, "Whole-file human review",
+# says why each matters. A genuinely vendored third-party diff belongs
+# in the exclude list by name. run_remote has no extension, so it is
+# named explicitly.
 include = [
     '*.py',
     '*.sh',

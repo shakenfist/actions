@@ -16,7 +16,6 @@
 37 21 .github/workflows/prune-reviews.yml
 23 23 .gitleaks.toml
 37 21 .pre-commit-config.yaml
-34 34 .vscode/review-scope.toml
 138 40 ansible/ci-dependencies.yml
 27 27 ansible/ci-gather-logs-loki.yml
 54 33 ansible/ci-image-desktop.yml
