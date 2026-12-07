@@ -494,7 +494,9 @@ including the files it writes for later steps;
 The "Check logs" step runs `tools/ci_log_checks_loki.sh` on the primary,
 where `build-smoke-cluster` installs a fresh Loki for each run. It fails
 the job on any message from its forbidden lists, and prints, without
-failing, the matches for its warning list.
+failing, the matches for its warning list. `tools/ci_log_checks.sh` is
+the original gate, over a primary's `/var/log/syslog`, and the Loki
+script reproduces its checks.
 
 **The field contract.** Shaken Fist's daemons log structured JSON. The
 Loki stream labels are exactly `{job="shakenfist", daemon=<daemon>,
@@ -540,6 +542,34 @@ happen until a node has won the cluster lock and entered its elected
 loop. If the marker is missing -- the cluster never elected, or the
 message changed -- the anchor is the earliest Shaken Fist log line plus
 60 seconds, and with no logs at all it is the start of the query window.
+
+**The not-ready carve-out.** "API query for node told node not ready" is
+forbidden once stable, except where the event's `node_state` is `error`:
+the node resource health tests (issue 5089) drive a node into `error` on
+purpose and assert that placement on it is refused. Any other state, or
+none, still fails. Each script spells the message and the exempted state
+itself, because `tools/run_remote` copies them to a node one at a time,
+and `tests/test_ci_log_checks.py` holds the two in step. The syslog
+script relies on the formatter's rendering, which is the same bytes Loki
+gets, since the daemons' `SysLogHandler` carries the same
+`JsonFormatter`: the key and value are double-quoted, and `json.dumps`'
+`": "` separator is the optional space its pattern allows for.
+
+No sibling once-stable pattern can re-flag the exempted line, for a
+different reason in each script. In the syslog script it is structural:
+"ERROR sf" is a flat-text pattern from the days of "LEVEL message"
+lines, and a JSON line never puts the level next to the logger name, so
+the event's level, which `eventlog.add_event_multi` chooses in the
+shakenfist repository, does not matter. `test_error_level_line_is_still_exempt`
+fails if that pattern is ever restructured to match parsed fields. In the
+Loki script the same pattern already is parsed -- `level="ERROR"` and a
+message containing "sf" -- so only the message's lack of an "sf"
+substring keeps it off the exempted entry, a property of a string chosen
+in another repository, which `NotReadySiblingPatternTest` pins. The
+syslog filter is also line-wide where the Loki one tests the parsed
+field, so a line that carried two nodes' states would be exempted by
+one and counted by the other; no caller logs one, as the extras come from
+a single node.
 
 **What Loki cannot see.** Kernel lines (`apparmor="DENIED"`, segfaults),
 an abseil or gRPC fatal on a daemon's stderr, and systemd's unit-state
