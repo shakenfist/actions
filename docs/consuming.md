@@ -277,6 +277,23 @@ unset, disarmed by setting it to `false`. The expression has to evaluate
 to a boolean -- `${{ vars.X }}` on its own is a string, and fails the
 input's `type: boolean` validation before the job starts.
 
+`tools/ci_headroom_verdict.sh` makes the decision, and both of its
+guards fail towards not gating. A band violation is exit status 3 from
+the report, and the report must name `BAND_VIOLATION_EXIT` in its source
+before that status is believed: a report from an older component ref
+need not implement the contract, and believing one costs a red job on an
+innocent pull request, where the collection step's own version checks
+(it greps the report's source before passing `--census-limit` or
+`--waits`) cost at most a missing paragraph of log. A rename on either
+side stops the gate loudly rather than gating on a coincidence. The
+input reaches the script as `CI_HEADROOM_GATE`, which is off when unset,
+empty or a recognisable negative (`0`, or `false`, `no` or `off` in
+lower, title or upper case), so running the script by hand behaves like
+a caller that never opted in, while anything else -- a typo included --
+arms it. Because the workflow is consumed at `@main` and the under-cloud
+can drift, an armed caller can turn red with nothing landing here;
+`headroom_gate: false` in that caller is the one-line remedy.
+
 Only Mode 1 is affected. Mode 2 builds its own cluster and never runs
 the collection step.
 
