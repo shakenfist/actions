@@ -1241,9 +1241,11 @@ release to stage a mistake behind. The scope file records why each
 exclusion is an exclusion.
 
 Several include patterns cover files whose extension undersells them.
-The Ansible `.j2` templates provision the CI clusters,
-`review-schema.json` constrains what the automated reviewer may post,
-and `.gitleaks.toml` decides what the secret scan will not look at.
+The two `.j2` files are the answer files kerbside's oVirt functional
+tests render and hand to `engine-setup`, so they decide how its test
+engine is configured. `review-schema.json` constrains what the
+automated reviewer may post, and `.gitleaks.toml` decides what the
+secret scan will not look at.
 The `.cwd` file is a clingwrap gather bundle whose `shell` and
 `shell_emitter` jobs run as root on every CI node on failure, with the
 emitter's output read as further configuration. The one `.patch` is
