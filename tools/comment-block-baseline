@@ -18,7 +18,6 @@
 37 21 .pre-commit-config.yaml
 34 34 .vscode/review-scope.toml
 138 40 ansible/ci-dependencies.yml
-27 27 ansible/ci-gather-logs-loki.yml
 54 33 ansible/ci-image-desktop.yml
 53 19 ansible/ci-image.yml
 16 16 ansible/ci-include-common-localhost.yml
