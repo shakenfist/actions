@@ -193,10 +193,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci_loki_dump.py",
-      "author": "mikal"
-    },
-    {
       "path": "ansible/ci-gather-logs-loki.yml",
       "author": "mikal"
     },
@@ -249,10 +245,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci_node_checks.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_sync_component_docs.py",
       "author": "mikal"
     },
@@ -286,10 +278,6 @@
     },
     {
       "path": "ansible/ci-image-desktop.yml",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/ci_headroom_verdict.sh",
       "author": "mikal"
     },
     {
@@ -345,14 +333,6 @@
       "author": "mikal"
     },
     {
-      "path": "pr-bot-trigger/action.yml",
-      "author": "mikal"
-    },
-    {
-      "path": "pr-bot-trigger",
-      "author": "mikal"
-    },
-    {
       "path": "pr-review-ref/action.yml",
       "author": "mikal"
     },
@@ -386,14 +366,6 @@
     },
     {
       "path": "tools/ci_sync_docs.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/ci-deploy-cluster.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/pr-review-ref.sh",
       "author": "mikal"
     },
     {
@@ -453,10 +425,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/deploy-collection.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tools/review-tracking.sh",
       "author": "mikal"
     },
@@ -490,14 +458,6 @@
     },
     {
       "path": "tools/proxmox-self-check.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/proxmox-audit-probe.sh",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/proxmox-mint-vv.sh",
       "author": "mikal"
     },
     {
@@ -549,10 +509,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/report-ci-outage.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tools/probe-await-placement.py",
       "author": "mikal"
     },
@@ -597,19 +553,11 @@
       "author": "mikal"
     },
     {
-      "path": ".github/workflows/pr-auto-review.yml",
-      "author": "mikal"
-    },
-    {
       "path": "tools/ci-check-mermaid-lint-fail.sh",
       "author": "mikal"
     },
     {
       "path": "ansible/tasks/proxmox/network.yml",
-      "author": "mikal"
-    },
-    {
-      "path": "docs/ansible.md",
       "author": "mikal"
     },
     {
@@ -633,10 +581,6 @@
       "author": "mikal"
     },
     {
-      "path": ".github/workflows/mermaid-lint.yml",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_mermaid_lane.py",
       "author": "mikal"
     },
@@ -653,19 +597,7 @@
       "author": "mikal"
     },
     {
-      "path": ".github/workflows/export-repo-config.yml",
-      "author": "mikal"
-    },
-    {
       "path": "tests/fixtures/mermaid/valid.md",
-      "author": "mikal"
-    },
-    {
-      "path": ".github/workflows/canary.yml",
-      "author": "mikal"
-    },
-    {
-      "path": ".github/workflows/issue-link-check.yml",
       "author": "mikal"
     },
     {
@@ -685,10 +617,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci_log_checks.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_ci_log_checks.py",
       "author": "mikal"
     },
@@ -702,10 +630,6 @@
     },
     {
       "path": "setup-test-environment",
-      "author": "mikal"
-    },
-    {
-      "path": ".github/workflows/ci.yml",
       "author": "mikal"
     },
     {
@@ -733,15 +657,7 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci_log_checks_loki.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_mermaid_lint.py",
-      "author": "mikal"
-    },
-    {
-      "path": ".github/workflows/proxmox-substrate.yml",
       "author": "mikal"
     },
     {
@@ -762,10 +678,6 @@
     },
     {
       "path": "ansible",
-      "author": "mikal"
-    },
-    {
-      "path": ".github/workflows/codeql-analysis.yml",
       "author": "mikal"
     }
   ],
