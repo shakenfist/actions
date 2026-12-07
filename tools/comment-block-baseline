@@ -57,7 +57,6 @@
 19 19 tools/ansible-syntax-check.sh
 36 20 tools/ci-check-mermaid-lint-fail.sh
 51 29 tools/ci-check-mermaid-pin.sh
-36 36 tools/ci-deploy-cluster.sh
 20 20 tools/ci-make-inventory.py
 70 39 tools/ci-prune-reviews.sh
 23 23 tools/ci-ship-test-env.sh
