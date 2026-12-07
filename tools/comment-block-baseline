@@ -23,7 +23,6 @@
 16 16 ansible/ci-include-common-localhost.yml
 112 31 ansible/ci-instar-testdata.yml
 96 35 ansible/ci-topology-slim-primary.yml
-44 23 ansible/ci-topology-slim-tier.yml
 67 67 ansible/proxmox-single-node.yml
 78 59 ansible/tasks/create-topology-node.yml
 77 48 ansible/tasks/install-ci-log-shipper.yml
