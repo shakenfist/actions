@@ -1,30 +1,20 @@
 #!/bin/bash
 
 # Stand up a Proxmox VE node in the runner's own ShakenFist namespace: fetch
-# the shakenfist.shakenfist collection and run
-# ansible/proxmox-single-node.yml from the same tree as this script.
+# the shakenfist.shakenfist collection and run ansible/proxmox-single-node.yml.
 #
-#   proxmox-deploy.sh --workdir DIR --base-user USER \
-#       --node-address ADDRESS --smoke-vmid VMID --base-image IMAGE \
-#       [--enable-guest-dhcp true|false]
+#   proxmox-deploy.sh --workdir DIR --base-user USER --node-address ADDRESS \
+#       --smoke-vmid VMID --base-image IMAGE [--enable-guest-dhcp true|false]
 #
-# Run on a ShakenFist CI runner by deploy-proxmox-on-shakenfist; the runner
-# is the instance named $(hostname), which the playbook adds the node's
-# network to. It leaves three files in --workdir for the steps after it:
+# Run on a ShakenFist CI runner by deploy-proxmox-on-shakenfist; the runner is
+# the instance named $(hostname), which the playbook adds the node's network
+# to. It leaves token (the API secret, 0600), pve-root-ca.pem and facts.json in
+# DIR. The playbook comes from this script's own tree, never a fresh clone, so
+# the action at a ref runs that ref's playbook and this repository's CI can
+# test a pull request's version of it.
 #
-#   token           the API token secret, 0600, written by the playbook
-#   pve-root-ca.pem the node's root CA
-#   facts.json      node name, FQDN, address, PVE version, token id, vmid,
-#                   whether /dev/kvm existed
-#
-# The playbook and task files are taken from this script's own checkout, not
-# from a fresh clone of shakenfist/actions: that way the action at a given
-# ref runs that ref's playbook, which is what lets this repository's CI test
-# a pull request's version of it.
-#
-# Nothing here reads the token secret; the playbook writes it with no_log.
-# xtrace is turned off regardless, in case it was inherited, because this
-# runs in public CI logs and a later edit might.
+# Nothing here reads the token secret, but xtrace is off regardless: this runs
+# in public CI logs, and a later edit might read it.
 
 set +o xtrace
 set -o errexit

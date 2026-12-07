@@ -1,35 +1,20 @@
 #!/bin/bash
 
-# Shared pieces for the scripts that call a Proxmox VE API with an API
-# token: proxmox-mint-vv.sh (POST .../spiceproxy) and
-# proxmox-audit-probe.sh (GET .../status/current). Sourced, not executed.
+# Shared guards for the scripts that call a Proxmox VE API with an API token,
+# proxmox-mint-vv.sh and proxmox-audit-probe.sh. Sourced, not executed. Every
+# value they pass lands in a URL path, an HTTP header or curl's --resolve, and
+# these guards alone stop a hostile one. Keep one copy, so a fix reaches both,
+# and keep tests/test_proxmox_shell_validation.py over it: the substrate lane
+# only ever passes good values, so it cannot see a guard stop rejecting.
 #
-# These two call the same API, on the same node, with the same credential,
-# and every value they pass lands in a URL path, an HTTP header or curl's
-# --resolve. The guards below are the only thing standing between a hostile
-# value and one of those places, and tests/test_proxmox_shell_validation.py
-# exists because the substrate lane only ever passes good values and so
-# would never notice a guard that had stopped rejecting. One copy, used by
-# both, is one copy to keep tested: a second copy is a guard that can be
-# fixed in one script and left broken in the other.
-#
-# A caller must define fail() before sourcing this -- the functions here
-# report through it, so each script's message keeps its own prefix -- and
-# must not enable xtrace. Not for this file's sake: the secret reaches tr
-# on a redirect, so xtrace prints "tr -d '[:space:]'" and no token. It is
-# the caller that holds values xtrace would print. See the SECRETS note in
-# proxmox-mint-vv.sh.
-#
-# This file must travel with any script that sources it: the callers find
-# it beside themselves, so a script copied out of tools/ on its own will
-# not run, and one copied to a directory others can write to would source
-# whatever they put there.
+# A caller defines fail() before sourcing this, so each message keeps its own
+# prefix, and must not enable xtrace, which would print the caller's secrets
+# (docs/actions.md, "deploy-proxmox-on-shakenfist"). Callers source this from
+# beside themselves: copy it with them, and never into a directory others can
+# write.
 
-# The guards' bracket ranges ([A-Za-z0-9.-], [0-9A-Fa-f:.]) and the
-# [:print:] class below are read in the shell's locale, where a range is
-# collation-ordered and can match more than ASCII. Pin it here, at source
-# time, so that every caller of the guards gets the C locale whether or not
-# it remembered to export it itself.
+# The bracket ranges and [:print:] below follow the locale, where a range can
+# match more than ASCII; pin C at source time, for every caller of the guards.
 export LC_ALL=C
 
 # Validate everything that identifies the API target, in the caller's

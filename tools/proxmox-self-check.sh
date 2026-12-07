@@ -8,21 +8,13 @@
 #   proxmox-self-check.sh --workdir DIR --api-url URL --node NAME \
 #       --vmid VMID --token-id ID
 #
-# Unlike the mint in proxmox-publish-node.sh, these calls reach the API by
-# name through the runner's own resolver, so they also prove the /etc/hosts
-# entry that step wrote. The tunnel probe stops at the proxy's 200: TLS and
-# SPICE belong to the client under test. See tools/proxmox-connect-probe.py.
-#
-# BOTH HALVES OF THE TOKEN'S PRIVILEGES, in the order a broker uses them.
-# The read needs VM.Audit and the mint needs VM.Console, and those are
-# exactly the two the role created in ansible/tasks/proxmox/api.yml holds,
-# so between them this step fails if either half of that pair is dropped --
-# which is what it is for. The mint alone used to be the only
-# token-authenticated call in this repository, and it is blind to VM.Audit
-# ([#239](https://github.com/shakenfist/actions/issues/239)).
-#
-# The .vv holds a live SPICE password, so it is removed on the way out; it
-# is useless within a minute anyway.
+# These calls reach the API by name through the runner's resolver, so they
+# also prove the /etc/hosts entry proxmox-publish-node.sh wrote. The tunnel
+# probe stops at the proxy's 200: TLS and SPICE belong to the client. The read
+# needs VM.Audit and the mint VM.Console, so this fails if either half of the
+# token's role is dropped; keep both (docs/ansible.md, "What this lane proves
+# about the pair"). The .vv holds a live SPICE password, so it is removed on
+# the way out.
 
 set +o xtrace
 set -o errexit

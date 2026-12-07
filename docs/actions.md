@@ -980,7 +980,10 @@ out as a job timeout, which names no file and reads as infrastructure
 flakiness rather than as a lint result. Each render also has its own
 120-second ceiling inside the container, so a wedged chromium fails as
 a `FAIL` against the file that hung instead of consuming the whole
-budget; only the aggregate needs the caller's attention.
+budget; only the aggregate needs the caller's attention. 120 seconds is
+far enough above a slow first render not to fail a healthy diagram, and
+far enough below the 15 minutes that one file cannot take the tree with
+it.
 
 `mmdc` reads exactly one fence: three backticks, then `mermaid`, then
 nothing. GitHub renders a wider family, and every fence in the gap --

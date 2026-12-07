@@ -1,12 +1,9 @@
 #!/bin/bash
 
-# Hand a freshly deployed Proxmox node to the rest of the job:
-#
-#   1. mask the API token secret in the job's log;
-#   2. mint one console ticket and take the node's FQDN from its "proxy" URL;
-#   3. map that FQDN to the node's address in the runner's /etc/hosts, and
-#      add both to no_proxy and NO_PROXY for the steps that follow;
-#   4. write the action's outputs.
+# Hand a freshly deployed Proxmox node to the rest of the job: mask the API
+# token secret, take the node's FQDN from a console ticket's proxy URL, map it
+# to the node's address in the runner's /etc/hosts and no_proxy, and write the
+# action's outputs.
 #
 #   proxmox-publish-node.sh --workdir DIR
 #
@@ -14,24 +11,8 @@
 # facts.json. Run as a step of deploy-proxmox-on-shakenfist, which provides
 # GITHUB_OUTPUT and GITHUB_ENV.
 #
-# WHY THE FQDN COMES FROM A TICKET. A .vv client dials the host in the
-# ticket's proxy URL, by name, and pins the certificate against the ticket's
-# host-subject. The playbook has already asserted that hostname -f, the node
-# certificate and a ticket minted on the node with pvesh all name one FQDN.
-# What it could not check is the runner's side: this mints through the API
-# token over HTTPS, exactly as a consumer will, and maps the name that
-# ticket advertises -- so if anything about minting remotely changed the
-# answer, the runner is set up for what clients will really be told, and
-# the mismatch with the facts is reported here rather than as a client's
-# TLS error.
-#
-# THE SECRET. The ::add-mask:: below is the first thing in the job that
-# reads the token file, and it runs before anything else can print it. From
-# then on the runner replaces the secret with *** anywhere in the job's log,
-# including in later steps of the consumer. The value is read with a bash
-# builtin and echoed with one, so it is never on a command line, and xtrace
-# is forced off in case it was inherited: under xtrace the echo line itself
-# would print the secret before the runner saw the mask.
+# xtrace is forced off whatever was inherited: under it, the echo that sets the
+# mask would print the token secret before the runner saw the mask.
 
 set +o xtrace
 set -o errexit
@@ -68,8 +49,12 @@ token_file="${workdir}/token"
 ca_file="${workdir}/pve-root-ca.pem"
 facts_file="${workdir}/facts.json"
 
-# 1. Mask. Whitespace is stripped because the runner matches the mask
-# literally, and the value curl sends is stripped the same way.
+# 1. Mask, before anything else in the job reads the token file; from here on
+# the runner replaces the secret with *** throughout the job's log, later
+# steps of the consumer included. The value is read and echoed with bash
+# builtins, so it is never on a command line. Whitespace is stripped because
+# the runner matches the mask literally, and the value curl sends is stripped
+# the same way.
 [ -s "${token_file}" ] || fail "no token secret at ${token_file}"
 secret="$(< "${token_file}")"
 secret="${secret//[[:space:]]/}"
@@ -110,8 +95,12 @@ done
 [[ "${facts_fqdn}" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] \
     || fail "the node FQDN in ${facts_file} is not a fully qualified name: ${facts_fqdn}"
 
-# 3. Mint, reaching the API by the facts' name pinned to the node's address,
-# because nothing on the runner resolves that name yet.
+# 3. Mint through the API token over HTTPS, as a consumer will, and map the
+# name that ticket advertises. The playbook has checked that the node's own
+# names agree; only a remote mint shows what a client will be told, so a
+# mismatch with the facts fails here rather than as a client's TLS error. The
+# API is reached by the facts' name pinned to the node's address, because
+# nothing on the runner resolves that name yet.
 bootstrap_vv="${workdir}/bootstrap.vv"
 "${mint_script}" \
     --api-url "https://${facts_fqdn}:8006" \
