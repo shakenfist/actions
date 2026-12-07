@@ -1,35 +1,20 @@
 ---
-# Switch off any enterprise repository definitions that are present, in either
-# of the two formats Proxmox ships them in.
+# Switch off any enterprise repository definitions present. Without a
+# subscription they return 401, which apt treats as a failure of the WHOLE
+# "apt update", so every later apt run on the node breaks.
 #
-# proxmox-ve installs a repository definition pointing at enterprise.proxmox.com
-# (and the Ceph ones appear if ceph is ever installed). Without a subscription
-# those return 401, and apt treats that as a failure of the WHOLE "apt update"
-# rather than of that one repository -- so every later apt run on the box
-# breaks.
+# Both formats, because the format follows the PVE major and this play
+# deploys two: deb822 .sources (PVE 9, with an Enabled field) and a one-line
+# .list (PVE 8, disabled by commenting it out). Handle only one and the other
+# major matches nothing, skips silently and goes green with the 401 in place;
+# see "Proxmox node" in docs/ansible.md.
 #
-# BOTH formats, because the format follows the PVE major and this play
-# deploys two of them. pve-manager 9.3.1 ships
-# /etc/apt/sources.list.d/pve-enterprise.sources, deb822, which has an Enabled
-# field for exactly this; pve-manager 8.4.21 ships
-# /etc/apt/sources.list.d/pve-enterprise.list holding one line,
-# "deb https://enterprise.proxmox.com/debian/pve bookworm pve-enterprise",
-# which has no such field and is disabled by commenting it out. (Both read out
-# of the published packages; see the fixtures in
-# tests/test_proxmox_install_tasks.py.) Handling only the deb822 form is
-# what this file did when it was written against PVE 9 alone: on bookworm it
-# matched nothing, skipped silently, and left the 401 in place for every
-# later apt run on the node.
-#
-# Included twice, deliberately: once before install.yml's own apt work (where
-# it is a no-op on a fresh box, and the thing that lets a re-run get past the
-# repositories the previous run installed), and once immediately after
-# proxmox-ve is installed (where the files first appear).
+# Included twice, deliberately: before install.yml's own apt work, so a re-run
+# gets past the repositories the previous run installed, and right after
+# proxmox-ve is installed, where the files first appear.
 
-# The regexes are anchored on purpose. ansible.builtin.find matches "contains"
-# with re.match, not re.search, so a bare "enterprise.proxmox.com" silently
-# matches nothing at all and the whole task skips -- which is exactly the bug
-# that shipped the first time this was written.
+# The regexes are anchored on purpose: ansible.builtin.find applies "contains"
+# with re.match, not re.search, so an unanchored pattern matches nothing.
 - name: Find the deb822 enterprise repository definitions
   ansible.builtin.find:
     paths: /etc/apt/sources.list.d

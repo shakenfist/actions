@@ -31,7 +31,6 @@
 78 59 ansible/tasks/create-topology-node.yml
 77 48 ansible/tasks/install-ci-log-shipper.yml
 49 49 ansible/tasks/install-kolla-prerequisites.yml
-30 30 ansible/tasks/proxmox/disable-enterprise-repos.yml
 77 53 ansible/tasks/proxmox/guest-resolver-check.yml
 16 16 ansible/tasks/proxmox/install.yml
 39 23 ansible/tasks/proxmox/network.yml
