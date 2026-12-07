@@ -297,10 +297,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci_headroom_collect.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_ci_dependencies_downloads.py",
       "author": "mikal"
     },
@@ -553,10 +549,6 @@
       "author": "mikal"
     },
     {
-      "path": "docs/consuming.md",
-      "author": "mikal"
-    },
-    {
       "path": "tools/report-ci-outage.sh",
       "author": "mikal"
     },
@@ -689,10 +681,6 @@
       "author": "mikal"
     },
     {
-      "path": ".github/workflows/smoke-cluster.yml",
-      "author": "mikal"
-    },
-    {
       "path": "renovate.json",
       "author": "mikal"
     },
@@ -718,10 +706,6 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/mermaid-lint.sh",
       "author": "mikal"
     },
     {

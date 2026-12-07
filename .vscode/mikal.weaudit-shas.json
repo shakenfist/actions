@@ -45,10 +45,6 @@
       "sha": "e26503ce741b47a1e1fa6edceae8ab710619ac54",
       "date": "2026-11-22"
     },
-    ".github/workflows/smoke-cluster.yml": {
-      "sha": "ccfe8ee7f64e4ba1e5bf3d2084b438b2ddb244be",
-      "date": "2026-12-05"
-    },
     ".gitleaks.toml": {
       "sha": "3356d24cc9173f00903be688807febacdff3838d",
       "date": "2026-09-25"
@@ -248,10 +244,6 @@
     "docs/component-docs.md": {
       "sha": "a0e1bc7d0b9b50747a62e2defad6287065ad8efe",
       "date": "2026-10-10"
-    },
-    "docs/consuming.md": {
-      "sha": "a4dac8a1b2c9c7c7e30faca90df255a6406dc8f8",
-      "date": "2026-12-04"
     },
     "etc/ovirt-45-rocky-8-answers.conf.j2": {
       "sha": "4802c385bd667ac7a7dd9fa7dda3f85df861f3bc",
@@ -561,10 +553,6 @@
       "sha": "47f0eeec3d6d3d743608fb79b4756b9eb07541b6",
       "date": "2026-09-07"
     },
-    "tools/ci_headroom_collect.sh": {
-      "sha": "57bc0f867deecbe4fe49bb2ad4d7a825e1c2b1a9",
-      "date": "2026-10-16"
-    },
     "tools/ci_headroom_launch.sh": {
       "sha": "07bd48d18d84fdfcb239d7b969f0d8b79b89ff44",
       "date": "2026-10-16"
@@ -612,10 +600,6 @@
     "tools/install-collection.sh": {
       "sha": "1d9ebf524d60d259501860e782bda3df94d356e8",
       "date": "2026-11-19"
-    },
-    "tools/mermaid-lint.sh": {
-      "sha": "f8835b26b89a3560b21eaf10540d493f9639680a",
-      "date": "2026-12-05"
     },
     "tools/network_allocation_torture.sh": {
       "sha": "0ca9739a3893579bb61787a014435b0dc38a7a1f",
