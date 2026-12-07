@@ -1130,8 +1130,8 @@ unconditionally and with what resolve validated, straight after the
 hooks step.
 `.vscode/review-scope.toml` is checked too --
 every pattern in it must match a tracked file, and the two files its
-header argues are out of scope must stay out -- because a typo there
-fails nothing and silently shrinks what gets reviewed.
+exclude list leaves out with a reason each must stay out -- because a
+typo there fails nothing and silently shrinks what gets reviewed.
 
 The ansible playbooks get `tests/test_ansible_readiness.py`. It parses
 every YAML file under `ansible/`, works out which plays create Shaken
