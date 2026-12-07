@@ -9,8 +9,9 @@
 #
 # A caller defines fail() before sourcing this, so each message keeps its own
 # prefix, and must not enable xtrace, which would print the caller's secrets
-# (THE SECRETS in proxmox-mint-vv.sh). Callers source this from beside
-# themselves: copy it with them, and never into a directory others can write.
+# (docs/actions.md, "deploy-proxmox-on-shakenfist"). Callers source this from
+# beside themselves: copy it with them, and never into a directory others can
+# write.
 
 # The bracket ranges and [:print:] below follow the locale, where a range can
 # match more than ASCII; pin C at source time, for every caller of the guards.
