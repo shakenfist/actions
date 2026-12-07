@@ -787,6 +787,12 @@ reboot, and fails naming #3300 if the black hole is there.
 `tasks/proxmox/resolver-check.yml` describes the durable fix, should it
 ever be needed.
 
+On that image systemd-resolved comes from shakenfist/images'
+`debian-12-extras` and `debian-13-extras`. Its per-link lists are fed
+by the networkd file cloud-init renders from `network_data.json` and by
+DHCP, and on a `dns: true` network Shaken Fist names only the network's
+router in both, which is where the durable fix has to reach.
+
 **The console account holds two privileges, and they are the proven
 two.** Whatever brokers the node's consoles gets a dedicated
 `kerbside@pve` user and a privilege-separated API token, never
