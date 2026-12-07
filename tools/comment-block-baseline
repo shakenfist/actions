@@ -11,7 +11,6 @@
 # request description why it should stay that long.
 # Comments here are not preserved when the tool rewrites this file.
 
-97 29 .github/workflows/ci.yml
 17 17 .github/workflows/codeql-analysis.yml
 68 29 .github/workflows/export-repo-config.yml
 22 22 .github/workflows/issue-link-check.yml
