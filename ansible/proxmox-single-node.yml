@@ -1,68 +1,16 @@
 ---
-# Bring up a single-node Proxmox VE 9 hypervisor as an instance in the
-# runner's own ShakenFist namespace, installed the officially supported way --
-# layered onto a stock Debian 13 base image with apt -- and leave a booted
-# guest with a SPICE console on it, a API token holding only VM.Audit and VM.Console on /vms for it, and a
-# runner that can reach the node.
+# Bring up a single-node Proxmox VE hypervisor as an instance in the runner's
+# own ShakenFist namespace, layered onto a stock Debian base with apt rather
+# than installed from the ISO, so cloud-init, the SSH key and the agent survive
+# the install; see docs/ansible.md, "Proxmox node". It returns three files and
+# never prints a credential; the facts file's node_address is fabric-internal,
+# meaningful only when running_in_ci is true. Usually run by the
+# deploy-proxmox-on-shakenfist action; by hand, from a CI runner:
 #
-# WHY NOT THE ISO. Proxmox has had an answer-file driven unattended installer
-# since PVE 8.2 (proxmox-auto-install-assistant, answer.toml fetched from the
-# ISO, a labelled partition, or HTTP), and ShakenFist can boot an ISO as a
-# type=cdrom disk, so that route is open. It is still the wrong one here: it
-# means building an ISO per deployment, booting it blind, and hoping a
-# first-boot hook planted a key. The install-on-Debian path keeps cloud-init,
-# the injected SSH key and the ShakenFist agent alive the whole way through, so
-# this stays an ordinary Ansible run against an ordinary host -- the same
-# reason kerbside's oVirt lane layers ovirt-engine onto a Rocky image rather
-# than installing oVirt Node.
-#
-# TOPOLOGY (the runner's own namespace, one ShakenFist network "proxmox")
-# ----------------------------------------------------------------------
-#   pve1  10.0.2.2 (+ floating)  the hypervisor: API on 8006, spiceproxy on
-#                                3128. The instance is pve1-<identifier>; the
-#                                host and the PVE node are both "pve1".
-#   vmbr0 10.10.0.1/24           a PORTLESS bridge on the host, for the smoke
-#                                guest's NIC. NAT and DHCP for it are off by
-#                                default; see vars/proxmox.yml.
-#   the runner                   joins "proxmox" as a second interface, as in
-#                                kerbside-single-node.yml, so it can reach
-#                                10.0.2.2 directly.
-#
-# The bridge has no ports on purpose. Enslaving the ShakenFist NIC to it would
-# tear down the address this playbook is connected over, and bridging a second
-# ShakenFist NIC instead runs into the fabric filtering traffic from addresses
-# it did not hand out. vars/proxmox.yml has the long version.
-#
-# RESOURCE FOOTPRINT: 4 vCPU / 8 GB RAM / 100 GB of disk in one instance. The
-# second (blank) disk becomes an LVM-thin pool called local-lvm, which is what
-# the ISO installer would have built and what makes VM storage on this node
-# behave like a real one. The runner's size is separate from this, and is the
-# caller's choice; docs/actions.md gives the minimum.
-#
-# Normally run by the deploy-proxmox-on-shakenfist composite action. By hand,
-# from a CI runner:
-#
-#   ansible-playbook -i /home/debian/ansible-hosts \
-#       ansible/proxmox-single-node.yml \
-#       -e identifier=$(hostname) \
-#       -e proxmox_token_file=/tmp/proxmox/token \
+#   ansible-playbook -i /home/debian/ansible-hosts ansible/proxmox-single-node.yml \
+#       -e identifier=$(hostname) -e proxmox_token_file=/tmp/proxmox/token \
 #       -e proxmox_ca_file=/tmp/proxmox/pve-root-ca.pem \
-#       -e proxmox_facts_file=/tmp/proxmox/facts.json
-#
-# No smoke guest (and so no ticket half to the FQDN assertion):
-#       -e proxmox_smoke_enabled=false
-#
-# WHAT COMES BACK is three files on the runner, never a printed credential:
-#   proxmox_token_file   the API token secret, mode 0600, and nothing else
-#   proxmox_ca_file      the node's root CA, /etc/pve/pve-root-ca.pem
-#   proxmox_facts_file   JSON: node name, FQDN, address, PVE version, token
-#                        id, smoke vmid and whether /dev/kvm existed
-#
-# The facts file's node_address is proxmox_node_address, the node's address
-# on the fabric-internal "proxmox" network. It is only reachable from a
-# runner on that network, so it is meaningful only when running_in_ci is
-# true; a caller running with running_in_ci=false reaches the node on its
-# floating address instead, which the facts file does not carry.
+#       -e proxmox_facts_file=/tmp/proxmox/facts.json [-e proxmox_smoke_enabled=false]
 
 # -------------------------------------------------------
 # Play 1: provision the hypervisor and put the runner on its network

@@ -28,8 +28,8 @@ the playbook: 8 GiB since October 2026, as a trial down from 12 GiB so
 that three of shakenfist's slim-primary merge queue jobs can fit on the
 under-cloud at once rather than two. Three fit only when sfcbr has more
 than about 177,000 MiB claimable, which is the upper part of its usual
-range; below that, two still do. The comment beside the value has the
-measurements behind it and what would end the trial.
+range; below that, two still do. The measurements behind it and what
+would end the trial follow.
 
 The trial reaches every caller of `slim-primary`, not only shakenfist's
 merge queue: the canary and any other repository or branch that builds
@@ -38,6 +38,31 @@ is a deploy. No caller can opt out, so if one starts OOM-killing guests,
 the fix is a commit here putting `sf_node_ram_mb` back to 12288.
 `slim-tier`'s nodes stay at 12 GiB, as do those of
 `ci-topology-slim-primary-released.yml`, which no workflow runs.
+
+**The measurements.** shakenfist's 140 slim-primary functional test runs
+of 2026-10-12 to 2026-10-18 (28 per job) built 700 sf-N nodes, 686 of
+which have RSS samples. The highest host-side RSS each of those reached
+had a median of 5.5 GiB, a p90 of 6.9 GiB and a maximum of 8.1 GiB; two
+nodes went above 8 GiB, both in the Debian 13 cluster job. That RSS
+includes the nested guests and the node's own page cache, and the cache
+shrinks to fit a smaller node. Five nodes at 12 GiB allocate 69,632 MiB
+per run with the primary and the runner, which the conductor claims on
+sfcbr at 1.2x, 83,559 MiB; against sfcbr's roughly 170,000-190,000 MiB of
+claimable memory only two jobs fit at once. At 8 GiB the allocation is
+49,152 MiB and the claim 58,983 MiB, and three claims need 176,949 MiB.
+The conductor sizes the claim from the last 14 days of runs, so the
+claim follows `sf_node_ram_mb` about two weeks after it changes.
+
+Inside the nested cloud this halves guest headroom: a plain hypervisor
+idles with about 4.4 GiB free above its 2 GiB reservation, and sf-1, the
+network node, has about 2.5 GiB above a reservation clamped to half the
+node. That still fits node lifecycle's two 1 GiB guests pinned to every
+hypervisor, sf-1 included, but not by much. The trial is judged against
+that week on whether three slim-primary jobs actually run at once on
+sfcbr, allowing for days when claimable memory is below 177,000 MiB,
+whether merge groups finish sooner once the claim has followed, and
+whether the smoke tests' pass rate and duration hold. `slim-tier` is
+left out of it deliberately: its nodes reach 11.4 GiB.
 
 ## Instance readiness
 
@@ -351,6 +376,16 @@ module's full log is published to the build log: a line added to
 would be published from here. At the time of writing it names them --
 `ssh_key`, `user_data` and `namespace` are logged by key, not value.
 
+It prints the whole log rather than selecting lines from it, because
+the wording is shakenfist/shakenfist's to change, and a filter here
+would be an allow-list over prose this repository does not own. A
+`placed|placement` filter both dropped the refusal and replay lines it
+was meant to surface and would have published any later line that
+happened to use one of those words. Checked against the module, every
+optional parameter is logged by name only (`Instance dirty: <key> has
+changed`), and only `name`, `cpu`, `ram` and the disk and video
+specifications have their values printed.
+
 To change the budget, set it as an extra var:
 `--extra-vars capacity_wait_budget=N`. Setting it to 0 turns the wait
 off. No action input sets this, so CI runs use the values in the table.
@@ -610,6 +645,35 @@ CI section of `kerbside-single-node.yml` uses). It is wrapped by the
 `deploy-proxmox-on-shakenfist` composite action; see
 [actions.md](actions.md#deploy-proxmox-on-shakenfist) for its inputs
 and outputs.
+
+**Installed onto Debian, not from the ISO.** Proxmox has had an
+answer-file driven unattended installer since PVE 8.2
+(`proxmox-auto-install-assistant`, with `answer.toml` fetched from the
+ISO, a labelled partition or HTTP), and Shaken Fist can boot an ISO as
+a `type=cdrom` disk, so that route is open. It is still the wrong one
+here: it means building an ISO per deployment, booting it blind, and
+hoping a first-boot hook planted a key. Layering PVE onto a stock
+Debian image with apt keeps cloud-init, the injected SSH key and the
+Shaken Fist agent alive the whole way through, so the deploy stays an
+ordinary Ansible run against an ordinary host -- the same reason
+kerbside's oVirt lane layers ovirt-engine onto a Rocky image rather
+than installing oVirt Node.
+
+The node is one instance, `pve1-<identifier>`, of 4 vCPU, 8 GB of RAM
+and 100 GB of disk, on a Shaken Fist network called `proxmox`
+(`10.0.2.0/24`), at `10.0.2.2` plus a floating address. The host and
+the PVE node are both `pve1`; the API listens on 8006 and `spiceproxy`
+on 3128. The second, blank disk becomes an LVM-thin pool called
+`local-lvm`, which is what the ISO installer would have built and what
+makes VM storage on the node behave like a real one's. The smoke
+guest's NIC is on `vmbr0`, `10.10.0.1/24`, the portless bridge
+described below. In CI the runner joins `proxmox` as a second
+interface and reaches the node on its internal address, which is the
+`node_address` the facts file carries; a caller off the fabric sets
+`running_in_ci=false` and reaches the node on its floating address,
+which the facts file does not carry. The runner's own size is separate
+from the node's; [actions.md](actions.md#deploy-proxmox-on-shakenfist)
+gives its minimum.
 
 **Which Proxmox.** A PVE release is built on one Debian release and
 the two are not interchangeable: a trixie suite against a bookworm
@@ -1005,11 +1069,25 @@ enables `orphan_file` by default. The `none,` prefix is the part doing
 the work, and the part most likely to be dropped as redundant -- `-O`
 adds to and subtracts from the `mke2fs.conf` set rather than replacing
 it, so an explicit list without `none` still inherits whatever a future
-e2fsprogs decides to turn on. The trade, which the comment on the task
-argues at length, is that a desirable future default never reaches this
-disk either, and a renamed or retired feature fails the build outright.
-Both are preferable to the format drifting quietly under a disk the
-whole fleet mounts.
+e2fsprogs decides to turn on. The trade is that a desirable future
+default never reaches this disk either, and a renamed or retired
+feature fails the build outright. Both are preferable to the format
+drifting quietly under a disk the whole fleet mounts.
+
+The span of kernels is set by the oldest boot labels still in use:
+`ubuntu2004-ci-template.qcow2` on 5.4, and the debian-11 and rocky-9
+labels on 5.10 and 5.14. The `orphan_file` change would not in fact
+have broken any of them. It is a COMPAT feature, so a kernel that does
+not implement it ignores it and still mounts read-write, and the
+`RO_COMPAT_ORPHAN_PRESENT` bit that would hold such a kernel back is set
+only while the orphan file holds entries and is cleared by the clean
+unmount the playbook does before snapshotting. The objection was not
+that it was dangerous but that nobody chose it. The pinned list is
+exactly what e2fsprogs 1.47.2 produces, and it keeps
+`metadata_csum_seed`, which trixie enables and bullseye did not. That
+one is INCOMPAT -- a kernel that does not know it refuses the mount
+outright -- but it has been in Linux since 4.4 and every consumer is far
+past that, so it is kept on purpose rather than dropped out of caution.
 
 The second is that the downloads are `get_url`, run by ansible-core
 2.19.0 or later, and the playbook's first task asserts that version.
@@ -1029,6 +1107,11 @@ against the download's own response rather than a separate `HEAD`, so
 an image rebuilt upstream mid-build cannot fail a good download, and it
 needs no per-image checksums against images that are rebuilt nightly
 (issue #82).
+
+The `uri` difference is measured, not assumed: against a server
+advertising 1000000 bytes and closing after 500000, `get_url` fails with
+"Incomplete read" and `uri` writes the half file and reports "OK
+(1000000 bytes)".
 
 The third is the pair of assertions that run on the builder
 immediately before the unmount, which are covered with the other image
@@ -1055,6 +1138,11 @@ runner changes the images' ctime, since git compares both; breaking
 either brings the rewrite back silently, as a slow prepare step. The
 tree is owned by the `debian` user, created that way by running the
 clone as `debian` rather than by a recursive chown afterwards.
+
+Before the index was refreshed, every runner's first `git reset`
+rewrote every image, about 4.7 GiB, before the job had fetched
+anything, which made instar's prepare step slower with this disk than
+with a fresh clone.
 
 The conductor's image builder builds it nightly and publishes it as
 the `ci-images/instar-testdata` label. A hand run publishes to
@@ -1414,7 +1502,28 @@ This exists because an ephemeral runner is deleted seconds after its job
 ends -- private-ci's cloud-init runs `run.sh` in the foreground and then
 `sleep 30; sf-client instance poweroff` -- so nothing it wrote survives.
 Shipping is therefore continuous; there is no teardown hook to hang it
-off.
+off. Capturing more when a runner actually fails is separate work,
+shakenfist/private-ci#50.
+
+The unit runs Alloy as root on purpose. It reads the system journal
+and `/srv/ci/runner/_diag`, which belongs to the runner user and is
+created after boot, so a dedicated account would need `systemd-journal`
+membership and a group on a directory that does not exist yet. On a
+single-job throwaway VM whose own bootstrap runs `chmod ugo+rw
+/var/run/docker.sock`, where any job already has a one-line path to
+root, a separate account buys nothing real.
+
+The hostname wait is a retry loop, not a fail-fast gate. The poll gives
+up after twenty minutes and `Restart=on-failure` brings it straight
+back, so a host that never gets an `sfcbr-` name retries about every
+twenty minutes for as long as it lives. That is deliberate both ways: a
+slow boot on a loaded hypervisor still gets its logs, since the
+readiness gate alone can take about twenty minutes on one host (see
+*Instance readiness*), and a host that is not a runner never starts
+Alloy, because no logs beat mislabelled ones. The `sfcbr-*` glob
+matches rocky's `sfcbr-XXXXXXXX.local` on purpose: that is rocky's
+settled name, not a step on the way to the short one, so a stricter
+match would poll out and never ship on any rocky runner.
 
 ### What ships
 
@@ -1461,6 +1570,15 @@ together; the checksum is cross-checked against Grafana's published
 rather than `apt.grafana.com` and `rpm.grafana.com` because one artifact
 covers both package managers here, and because a repository key expiry
 would fail the nightly image rebuild for every label at once.
+
+That has happened on the managed fleet, which installs from those
+repositories (`mach33labs/33fl` commit 68378cbe, "Stop an expired apt
+key failing the fleet"), where it cost one deploy rather than every CI
+image. The zip is not a new supply chain: it is Grafana's own build of
+the same revision the fleet's deb carries. Checked on 2026-09-13, both
+reported `v1.19.2 (revision: becfd48)` with identical build tags,
+including `promtail_journal_enabled`, which `loki.source.journal` needs
+and whose absence would fail silently.
 
 Three things about the config resist casual editing, and all of them
 fail silently rather than loudly:

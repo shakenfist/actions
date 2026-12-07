@@ -1,34 +1,16 @@
-# Hold the deployment's VIP in IPAM before anything else is allocated.
+# Hold the deployment's VIP in IPAM before anything else is allocated. Shaken
+# Fist allocates from a network's block at random and knows only the addresses
+# it allocated, so the VIP keepalived brings up (kolla_internal_vip_address in
+# kerbside-patches) looks free, and the next interface allocated here, usually
+# the runner's, can be given it. The reservation takes the address out of the
+# pool and does nothing else.
 #
-# Shaken Fist allocates addresses from a network's block at random and only
-# knows about the addresses it allocated itself. The VIP a deployment brings
-# up with keepalived is written into its own configuration (kerbside-patches
-# pins kolla_internal_vip_address at 10.0.2.3), so as far as IPAM is
-# concerned that address is free, and eventually it hands it to an interface
-# -- the CI runner's own interface on this network is the usual victim, since
-# that is the next thing allocated here. The deployment then refuses to
-# install, because its prechecks ping the VIP and something answers
-# (kerbside-patches CI run 35202102331).
-#
-# The reservation takes the address out of the pool and does nothing else:
-# no interface, no DHCP entry, no routing.
-#
-# Three failures are tolerated on purpose, because a merge here reaches the
-# whole fleet at once and a hard failure would break every consumer until the
-# server, the client and the runner images have all rolled out:
-#
-#   * An sf-client which does not know the verb, or is not installed at all.
-#     That is what the probe below is for. An old client answers "No such
-#     command 'reserve-address'" with rc 2 and a missing one rc 127, and the
-#     reservation task could not tell either apart from a real refusal.
-#   * A cluster which does not advertise the reserve-addresses capability.
-#     The client raises IncapableException, whose text says the server "does
-#     not support" the request.
-#   * An address which is already reserved, which is this playbook being
-#     re-run against a network that still exists, and is a no-op.
-#
-# Anything else -- an unauthenticated client, a malformed address, a server
-# error -- is a real failure and stops the run.
+# Three failures are tolerated, because a merge here reaches the whole fleet
+# at once: an sf-client without the verb, or none at all (the probe below,
+# since rc 2 and rc 127 look like a real refusal afterwards); a cluster
+# without the reserve-addresses capability, whose IncapableException says
+# "does not support"; and an address already reserved, a re-run. Anything else
+# stops the run. See docs/ansible.md, "The deployment VIP".
 - name: The deployment VIP must be an address in the test network
   assert:
     that:

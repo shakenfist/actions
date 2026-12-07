@@ -1,41 +1,15 @@
 ---
 # Proxmox VE layered onto a stock Debian base image, for
-# proxmox-single-node.yml. See docs/ansible.md for the mechanics and the
-# gotchas; this file is just the knobs.
-#
-# Everything here is a plain variable file loaded with vars_files, so -e
-# extra-vars still outrank it: -e proxmox_smoke_enabled=false works.
+# proxmox-single-node.yml: the knobs, loaded with vars_files so -e extra-vars
+# still outrank them. docs/ansible.md, "Proxmox node", has the mechanics.
 
-# WHICH PROXMOX. A PVE release is built on one Debian release and the two are
-# not interchangeable -- a trixie suite against a bookworm base, or the
-# reverse, resolves into a broken dependency set rather than failing cleanly.
-# So everything that follows from the base image is derived from it here,
-# rather than set alongside it and kept in step by hand: that was the shape
-# this file had when it supported one image, and the comment claiming the
-# suite was derived was already aspirational.
-#
-# proxmox_base_image lives here, and only here. It is read in two plays -- the
-# first, against localhost, which creates the instance from it, and the third,
-# against the node, which indexes the table below -- and a play var does not
-# cross that boundary, so a default set in one play is undefined in the other.
-# Both plays load this file instead, which is a definition both can see. The
-# deploy path still overrides it: tools/proxmox-deploy.sh passes the action's
-# base_image input as an extra-var, and extra-vars outrank a vars_files entry.
-#
-# Each entry names the Debian suite, the keyring Proxmox publishes for it, and
-# the PVE major that pair installs. The major is asserted against what the
-# node actually reports at the end of install.yml, because otherwise a matrix
-# entry that silently installed the other major would pass: the whole value of
-# having two entries is that each one tests the release it says it does.
-#
-# Note the keyring URLs are not one templated name. Proxmox renamed the file
-# between these two releases -- proxmox-release-bookworm.gpg became
-# proxmox-archive-keyring-trixie.gpg -- and it publishes a different digest
-# algorithm for each on its own wiki page, sha512 for bookworm and sha256 for
-# trixie. Both are recorded as published rather than recomputed here, so what
-# is pinned is what the publisher said, and get_url verifies it on download:
-# a mirror serving something else fails at the download rather than at
-# signature-check time.
+# A PVE release is built on one Debian release, so everything that follows from
+# the base image is derived from it here. proxmox_base_image lives here alone:
+# play 1 creates the instance from it and play 3 indexes the table below, and a
+# play var does not cross plays. tools/proxmox-deploy.sh still overrides it as
+# an extra-var. Each entry's pve_major is asserted against the node at the end
+# of install.yml. The keyring names and digest algorithms differ per release
+# and are pinned as Proxmox publishes them; see "Which Proxmox" in that section.
 proxmox_base_image: "debian:13"
 proxmox_release_by_image:
   # https://pve.proxmox.com/wiki/Install_Proxmox_VE_on_Debian_13_Trixie
@@ -125,27 +99,15 @@ proxmox_vm_prefix: 24
 proxmox_vm_dhcp_start: "10.10.0.100"
 proxmox_vm_dhcp_end: "10.10.0.200"
 proxmox_vm_dhcp_lease: "12h"
-# Guests get DHCP from a dnsmasq bound to vmbr0 only. PVE's SDN stack can do
-# this too, but SDN wants its own zone/vnet/subnet objects and an IPAM, which is
-# a lot of moving parts for "the smoke guest should get an address".
+# Guests get DHCP from a dnsmasq bound to vmbr0 only, rather than PVE's SDN
+# stack, whose zone, vnet, subnet and IPAM objects are a lot of moving parts
+# for "the smoke guest should get an address".
 #
-# Both default OFF here. Nothing on a console path needs the guest to have an
-# address or egress: a SPICE console is served by qemu on the host and reached
-# through the host's spiceproxy, and the smoke guest paints its console whether
-# or not it ever gets a lease.
-#
-# Turning proxmox_enable_dhcp on is now checked rather than merely possible.
-# tasks/proxmox/guest-resolver-check.yml runs when it is set and refuses two
-# states a deployment reaches silently: dnsmasq with no forwarders at all
-# (addresses and routes work, every lookup comes back REFUSED -- see the
-# forwarder comment in tasks/proxmox/network.yml), and the leaked libvirt
-# resolver of shakenfist/shakenfist#3300 on the guest's path, where it costs
-# a ~5 second timeout per cache miss inside the guest. That check is
-# exercised in CI by the bookworm entry of proxmox-substrate.yml, which sets
-# this true for exactly that reason.
-#
-# NAT is a separate switch, and guest DNS does not need it: dnsmasq forwards
-# through the node's own egress.
+# Both default OFF: a SPICE console is served by qemu on the host through its
+# spiceproxy, so nothing on a console path needs the guest to have an address
+# or egress. Turning DHCP on also runs tasks/proxmox/guest-resolver-check.yml;
+# see "Guest DNS" in docs/ansible.md, "Proxmox node". NAT is a separate switch
+# and guest DNS does not need it: dnsmasq forwards through the node's egress.
 proxmox_enable_dhcp: false
 proxmox_enable_nat: false
 

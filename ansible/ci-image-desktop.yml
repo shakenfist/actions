@@ -268,27 +268,14 @@
       until: apt_action is success
       when: ansible_pkg_mgr == "apt"
 
-    # The actions#66 pattern: end the build by exercising the thing
-    # the image exists to provide. Here that is a graphical session on
-    # the console -- gdm3 up on seat0, driving the Xorg/wayland and
-    # QXL stack a SPICE console can see -- and every part of it can
-    # break while the image still boots, sudos and dist-upgrades
-    # perfectly well. The label is published either way, so the
-    # failure surfaces when a human opens a console and finds a black
-    # screen.
-    #
-    # None of that stack is installed by this playbook. It arrives in
-    # the base image, from the gnome-desktop element in
-    # shakenfist/images, which is exactly why checking it here is
-    # worth the time: this playbook cannot see a regression in
-    # something it does not install, and neither can that repository
-    # see what its element produced once it is snapshotted.
-    #
-    # These run on the test instance rather than the builder. The
-    # builder was booted from the base image, which already had a
-    # working desktop before this playbook touched anything, so it
-    # would pass whatever the snapshot ended up containing. Only an
-    # instance booted from the snapshot speaks for the artifact.
+    # End by exercising what the image provides: a graphical session on the
+    # console that a SPICE console can see. All of that stack comes from the
+    # base image's gnome-desktop element in shakenfist/images, so it can
+    # break while the image still boots and upgrades, and the label is
+    # published either way. These run on the test instance: the builder had a
+    # working desktop before this playbook touched it, so it proves nothing
+    # about the snapshot. See docs/ansible.md, "Verifying what an image
+    # provides".
     - name: Confirm the image boots into the graphical target
       command: systemctl get-default
       register: desktop_default_target
@@ -301,39 +288,17 @@
       changed_when: false
       failed_when: desktop_display_manager.stdout | trim != 'active'
 
-    # The end to end assertion: seat0 -- the physical console -- has an
-    # active session, and it is a graphical one. The two checks above
-    # both pass on an image whose session dies the moment it starts;
-    # this one does not.
+    # The end to end check: seat0, the physical console, has an active
+    # session. Ask the seat, not a user: ansible's own ssh login satisfies
+    # both user-scoped loginctl forms, so they pass on an image with no
+    # desktop at all. On these images that session is gdm3's greeter, since
+    # autologin does not fire, and it proves the stack works.
     #
-    # It deliberately asks the *seat* rather than a user. Measured on
-    # the published debian-gnome:13 image, booted under KVM with gdm3
-    # running and then stopped:
-    #
-    #   check                                   gdm3 up   gdm3 stopped
-    #   loginctl show-user <u> -p State          active   active
-    #   loginctl show-user <u> -p Display        9        9
-    #   loginctl show-seat seat0 -p ActiveSession c1       (empty)
-    #
-    # Both user-scoped forms are satisfied by ansible's own ssh
-    # login: pam_systemd registers a session for it, a session with no
-    # seat is unconditionally active, and logind will happily nominate
-    # that session as the user's Display when there is no graphical
-    # one. Either would pass on an image with no desktop at all.
-    #
-    # Asking the seat also sidesteps autologin, which does not fire on
-    # these images -- the gnome-desktop element creates the desktop
-    # account with no password, so it is locked, and gdm3 stops at the
-    # greeter. The greeter is a graphical session on seat0 and proves
-    # the stack works, which is what this is here to establish.
-    #
-    # No failed_when here, and that is load bearing. Both loginctl
-    # calls exit 0 and print nothing when there is no session, so
-    # there is no non-zero rc to suppress -- and adding
-    # "failed_when: false" anyway suppresses the failure ansible
-    # raises when the retries are exhausted, which was measured: the
-    # poll went thirty rounds, reported ok, and let the play carry on
-    # to the task below with an empty session id.
+    # Do not add failed_when: false. loginctl exits 0 with nothing to print,
+    # so there is no rc to suppress, and failed_when: false also suppresses
+    # the failure when the retries run out: measured, the poll went thirty
+    # rounds, reported ok, and carried on with an empty session id. See
+    # docs/ansible.md, "Verifying what an image provides".
     - name: Wait for a graphical session on the console seat
       command: loginctl show-seat seat0 --property=ActiveSession --value
       register: desktop_seat_session

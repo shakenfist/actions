@@ -1,53 +1,16 @@
-# What a kolla-ansible target host needs before it can be bootstrapped.
-#
-# kolla-ansible's baremetal role opens with
-#
-#   TASK [openstack.kolla.baremetal : Gather package facts]
-#
-# and ansible's package_facts module needs the apt python bindings to
-# select its apt backend. Without python3-apt it does not fall back to
-# anything, it reports that it could not detect a package manager at all:
-#
-#   Could not detect a supported package manager from the following list:
-#   ['apk', 'apt', 'pacman', ...], or the required Python library is not
-#   installed.
-#
-# and the deploy dies there, before the role has installed a thing. The
-# role cannot bootstrap its way out of this, because the fact gathering
-# runs ahead of every install it does.
-#
-# The debian:12 base image shipped python3-apt, so nothing ever had to ask
-# for it. debian:13 does not. The all-in-one topologies kept working on
-# debian:13 by coincidence rather than by design: there the kolla host is
-# also the deploy host, and kerbside-patches' install-build-dependencies.sh
-# -- which setup-kerbside-environment runs over ssh on the deploy host and
-# nowhere else -- pulls python3-apt in. A multinode topology has no such
-# coincidence, and every node except the deploy host failed.
-#
-# Include these tasks from a play targeting the provisioned hosts, and put
-# that play after the readiness gate: cloud-init holds the apt lock while
-# it runs, so an install racing it fails on the lock rather than on
-# anything real. See tasks/wait-for-cloud-init.yml.
-#
-# Deliberately apt-get rather than the apt module. That module needs
-# python3-apt too, and although it will try to install it for itself when
-# it is missing, this is precisely the host state where that recovery path
-# would be load bearing rather than incidental. apt-get needs nothing.
+# What a kolla-ansible target host needs before it can be bootstrapped:
+# python3-apt, without which package_facts finds no package manager and kolla's
+# baremetal role dies at its first task, before it can install anything.
+# debian:13 does not ship it; see docs/ansible.md, "Kolla node prerequisites".
+# Include this from a play after the readiness gate, since cloud-init holds the
+# apt lock while it runs. apt-get rather than the apt module, which needs
+# python3-apt itself.
 
-# Not os_family: the question here is which package manager the host has,
-# and asking for the binary answers it from the same evidence the pkg_mgr
-# fact collector used to. The playbooks that import this file run their
-# readiness play with gather_facts: false, so nothing has been gathered
-# yet.
-#
-# raw rather than that collector, because setup is a module and a module
-# needs Python 3.9 or newer on the managed node. The oVirt lane's Rocky 8
-# guest has 3.6, so fact gathering died there in Ansible's own module
-# wrapper -- one play after the readiness gate, which used to fail the
-# same way and no longer does. See tasks/wait-for-cloud-init.yml and
-# shakenfist/kerbside#446. Every host that reaches the apt block below is
-# Debian, where modules run perfectly well; it is only the question that
-# has to be asked without one.
+# Ask for the binary, not os_family: the question is the package manager. raw,
+# not the pkg_mgr fact, because setup is a module and a module needs Python 3.9
+# on the target, which the oVirt lane's Rocky 8 guest lacks
+# (shakenfist/kerbside#446). Only the question must avoid modules: the hosts
+# that reach the apt block below are Debian.
 - name: Work out which package manager the host has
   ansible.builtin.raw: command -v apt-get
   register: apt_get_probe
