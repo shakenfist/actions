@@ -71,7 +71,6 @@
 16 16 tools/ovirt-patch-ovn.sh
 23 23 tools/ovirt-prepare-host.sh
 29 29 tools/proxmox-api-lib.sh
-35 35 tools/proxmox-audit-probe.sh
 25 25 tools/proxmox-deploy.sh
 32 32 tools/proxmox-publish-node.sh
 23 23 tools/proxmox-self-check.sh

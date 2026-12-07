@@ -7,34 +7,13 @@
 #       --vmid 100 --token-id 'kerbside@pve!console' \
 #       --token-file /path/to/token --ca-file /path/to/pve-root-ca.pem
 #
-# WHY THIS EXISTS. The console account this repository creates holds
-# exactly VM.Audit and VM.Console on /vms (see ansible/vars/proxmox.yml).
-# A mint proves VM.Console: without it PVE answers "403 Permission check
-# failed". Nothing proved VM.Audit, because the mint was the only
-# token-authenticated call here, so dropping VM.Audit from the role would
-# have left this repository's own lane green and broken the consumer's
-# scrape instead -- in another repository, as a 403 on a call this one
-# never makes ([#239](https://github.com/shakenfist/actions/issues/239)).
-#
-# GET .../status/current needs VM.Audit on /vms/<vmid> and nothing else, so
-# it 403s when that half of the pair is missing and succeeds when it is
-# there. It is read-only, it changes nothing about the guest, and its answer
-# holds no credential -- unlike a VM's config, which can carry a cloud-init
-# password -- so this script may print what it got.
-#
-# THE SECRET. The API token secret never reaches argv or a shell variable:
-# it is streamed from --token-file into a 0600 header file inside a 0700
-# temporary directory which is removed on exit, and curl reads the header
-# from there. So this script must never run with xtrace, and it turns
-# xtrace off before anything else in case it was inherited; do not add
-# set -x, and do not add curl --verbose or --trace, which print the
-# Authorization header. See proxmox-mint-vv.sh, which handles the same
-# credential and a ticket besides.
-#
-# No --resolve, unlike the mint: this is called from the self-check, after
-# proxmox-publish-node.sh has put the node's FQDN in the runner's
-# /etc/hosts, so it reaches the API by name through the runner's own
-# resolver -- which is the point, since so will a consumer.
+# It proves the console account's VM.Audit, which no mint exercises:
+# .../status/current needs that and nothing else. Its answer holds no
+# credential, unlike a VM's config, so it may be printed. The token secret
+# must not be: never add set -x, or curl's --verbose or --trace. No --resolve,
+# unlike the mint: the self-check calls this once the node's FQDN is in the
+# runner's /etc/hosts, so it resolves the name as a consumer will.
+# docs/ansible.md, "Proxmox node", says why the probe exists.
 
 set +o xtrace
 set -o errexit
