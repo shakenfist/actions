@@ -18,6 +18,5 @@
 70 39 tools/ci-prune-reviews.sh
 17 17 tools/ci_drain_check.sh
 16 16 tools/ovirt-patch-ovn.sh
-18 18 tools/report-canary-outage.sh
 17 17 tools/report-proxmox-substrate-outage.sh
 35 35 tools/review-tracking.sh
