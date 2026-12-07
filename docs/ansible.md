@@ -28,8 +28,8 @@ the playbook: 8 GiB since October 2026, as a trial down from 12 GiB so
 that three of shakenfist's slim-primary merge queue jobs can fit on the
 under-cloud at once rather than two. Three fit only when sfcbr has more
 than about 177,000 MiB claimable, which is the upper part of its usual
-range; below that, two still do. The comment beside the value has the
-measurements behind it and what would end the trial.
+range; below that, two still do. The measurements behind it and what
+would end the trial follow.
 
 The trial reaches every caller of `slim-primary`, not only shakenfist's
 merge queue: the canary and any other repository or branch that builds
@@ -38,6 +38,31 @@ is a deploy. No caller can opt out, so if one starts OOM-killing guests,
 the fix is a commit here putting `sf_node_ram_mb` back to 12288.
 `slim-tier`'s nodes stay at 12 GiB, as do those of
 `ci-topology-slim-primary-released.yml`, which no workflow runs.
+
+**The measurements.** shakenfist's 140 slim-primary functional test runs
+of 2026-10-12 to 2026-10-18 (28 per job) built 700 sf-N nodes, 686 of
+which have RSS samples. The highest host-side RSS each of those reached
+had a median of 5.5 GiB, a p90 of 6.9 GiB and a maximum of 8.1 GiB; two
+nodes went above 8 GiB, both in the Debian 13 cluster job. That RSS
+includes the nested guests and the node's own page cache, and the cache
+shrinks to fit a smaller node. Five nodes at 12 GiB allocate 69,632 MiB
+per run with the primary and the runner, which the conductor claims on
+sfcbr at 1.2x, 83,559 MiB; against sfcbr's roughly 170,000-190,000 MiB of
+claimable memory only two jobs fit at once. At 8 GiB the allocation is
+49,152 MiB and the claim 58,983 MiB, and three claims need 176,949 MiB.
+The conductor sizes the claim from the last 14 days of runs, so the
+claim follows `sf_node_ram_mb` about two weeks after it changes.
+
+Inside the nested cloud this halves guest headroom: a plain hypervisor
+idles with about 4.4 GiB free above its 2 GiB reservation, and sf-1, the
+network node, has about 2.5 GiB above a reservation clamped to half the
+node. That still fits node lifecycle's two 1 GiB guests pinned to every
+hypervisor, sf-1 included, but not by much. The trial is judged against
+that week on whether three slim-primary jobs actually run at once on
+sfcbr, allowing for days when claimable memory is below 177,000 MiB,
+whether merge groups finish sooner once the claim has followed, and
+whether the smoke tests' pass rate and duration hold. `slim-tier` is
+left out of it deliberately: its nodes reach 11.4 GiB.
 
 ## Instance readiness
 

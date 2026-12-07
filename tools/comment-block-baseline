@@ -16,7 +16,6 @@
 37 21 .github/workflows/prune-reviews.yml
 54 33 ansible/ci-image-desktop.yml
 112 31 ansible/ci-instar-testdata.yml
-96 35 ansible/ci-topology-slim-primary.yml
 16 16 ansible/tasks/proxmox/network.yml
 31 31 ansible/tasks/reserve-deployment-vip.yml
 19 19 tools/ansible-syntax-check.sh

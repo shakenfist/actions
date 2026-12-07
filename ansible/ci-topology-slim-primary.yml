@@ -15,59 +15,22 @@
     # wait off. See "Waiting for capacity" in docs/ansible.md.
     capacity_wait_budget: 600
 
-    # RAM for each of sf-1 to sf-5, in MiB. The primary stays at 4096.
-    #
-    # 8 GiB is a trial, down from 12 GiB. shakenfist's 140 slim-primary
-    # Functional tests runs of 2026-10-12 to 2026-10-18 (28 per job) built
-    # 700 sf-N nodes, 686 of which have RSS samples. The highest host-side
-    # RSS each of those 686 reached had a median of 5.5 GiB, a p90 of 6.9
-    # GiB and a maximum of 8.1 GiB. Two nodes went above 8 GiB, both in the
-    # Debian 13 cluster job. That RSS includes the nested guests and the
-    # node's own page cache, and the cache shrinks to fit a smaller node.
-    #
-    # Why it matters: five nodes at 12 GiB allocate 69,632 MiB per run with
-    # the primary and the runner, and the conductor claims that on sfcbr at
-    # 1.2x, 83,559 MiB. Against sfcbr's roughly 170,000-190,000 MiB of
-    # claimable memory only two of the five slim-primary jobs fit at once.
-    # At 8 GiB the allocation is 49,152 MiB and the claim 58,983 MiB. Three
-    # claims need 176,949 MiB, so three fit only when sfcbr has more than
-    # about 177,000 MiB claimable, the upper part of that range; below it,
-    # two still do. The conductor sizes the claim from the last 14 days of
-    # runs, so the claim follows this value about two weeks after it changes.
-    #
-    # Inside the nested cloud this halves guest headroom: a plain hypervisor
-    # idles with about 4.4 GiB free above its 2 GiB reservation, and sf-1,
-    # the network node, has about 2.5 GiB above a reservation clamped to half
-    # the node. That still fits node lifecycle's two 1 GiB guests pinned to
-    # every hypervisor, sf-1 included, but not by much.
-    #
-    # Every caller of this topology is part of the trial, the canary
-    # included. It is judged against the week above on whether three
-    # slim-primary jobs actually run at once on sfcbr, allowing for days when
-    # claimable memory is below 177,000 MiB, and merge groups finish sooner
-    # once the claim has followed, and on whether the smoke tests' pass rate
-    # and duration hold. If guests are OOM-killed or the suites slow down,
-    # put this back to 12288. The slim-tier topology's nodes reach
-    # 11.4 GiB and are deliberately not part of the trial, and
-    # ci-topology-slim-primary-released.yml stays at 12 GiB.
+    # RAM for each of sf-1 to sf-5, in MiB; the primary stays at 4096. 8 GiB
+    # is a trial, down from 12 GiB, so three slim-primary jobs fit on sfcbr at
+    # once rather than two. It reaches every caller, the canary included. If
+    # guests are OOM-killed or the suites slow down, put this back to 12288.
+    # docs/ansible.md has the measurements and what ends the trial.
     sf_node_ram_mb: 8192
 
     # DELIBERATELY MISSING NODE -- DO NOT "FIX" THIS BY CREATING IT.
     #
-    # sf-absent is listed as a hypervisor in the deploy inventory (via
-    # ci-include-common-localhost.yml, which appends absent_deploy_hypervisors
-    # to the topology facts consumed by ci-make-inventory.py), but this topology
-    # creates NO sf_instance for it. Its egress/mesh addresses (10.0.0.29 /
-    # 10.0.1.29) are outside the .10/.20-.24 block the real nodes use, so nothing
-    # answers on them and the node is unreachable for the whole run.
-    #
-    # Its absence IS the test. It is the regression guard for the 2026-07-20
-    # sfcbr deploy, where one dead hypervisor (a failed disk) made the
-    # collection's cross-hypervisor MTU reduction dereference a fact that only
-    # exists on reachable hosts and abort the deploy on EVERY healthy node. The
-    # fix lives in the shakenfist repo (examples/_shared/site.yml, "absent-node
-    # tolerance"); this phantom keeps it honest by proving a real slim-primary
-    # deploy still succeeds with a hypervisor that never comes up. Giving it an
+    # sf-absent is a hypervisor in the deploy inventory (appended to the
+    # topology facts by ci-include-common-localhost.yml), but nothing creates
+    # an instance for it, and nothing answers on its addresses, which sit
+    # outside the real nodes' block. Its absence is the test: it guards the
+    # collection's absent-node tolerance (examples/_shared/site.yml in
+    # shakenfist), after one dead hypervisor made the cross-hypervisor MTU
+    # reduction abort the deploy on every healthy node. Giving it an
     # instance, or removing it, silently deletes that coverage.
     absent_deploy_hypervisors:
       - name: sf-absent
@@ -240,27 +203,12 @@
         src: "{{ lookup('ansible.builtin.env', 'GITHUB_WORKSPACE') }}/agent-python/dist/{{hostvars['localhost']['agent_wheel_file']}}"
         dest: "/root/{{hostvars['localhost']['agent_wheel_file']}}"
 
-    # Which tool configures the mesh interface is a property of the image
-    # rather than of the distribution release. These tasks used to decide
-    # it from ansible_distribution_version -- "Debian 12 or newer,
-    # therefore netplan" -- and that inference broke the moment the CI
-    # under-cloud moved to Debian 13. The trixie image ships
-    # systemd-networkd and no netplan at all, deliberately: see
-    # elements/debian-13-extras/finalise.d/81-networkd in shakenfist/images,
-    # which enables systemd-networkd because trixie dropped ifupdown from
-    # the default install. So the template failed with "Destination
-    # directory /etc/netplan does not exist" and took every multi-node
-    # lane with it. Ask the guest what it has instead: a release test
-    # cannot be right about an image built after the test was written.
-    #
-    # The ifupdown arm below still reads the release, and that one is
-    # safe to infer: it selects a path for Debian 10 and 11, both long
-    # frozen, so there is no later image for the inference to be wrong
-    # about. What broke was choosing between two live tools by version.
-    #
-    # The stat runs everywhere, including on the releases that use
-    # ifupdown and never consult it, so the fact below is always defined
-    # and no branch has to reason about a skipped register.
+    # Probe for netplan rather than infer it from the release: the Debian 13
+    # image ships systemd-networkd and no netplan, and a release test sent
+    # every multi-node lane to /etc/netplan, which did not exist. The
+    # ifupdown arm may read the release, because Debian 10 and 11 are frozen.
+    # The stat runs everywhere so the fact below is never a skipped register.
+    # See "The mesh interface" in docs/ansible.md.
     - name: Detect whether netplan manages the network
       ansible.builtin.stat:
         path: /usr/sbin/netplan
@@ -334,29 +282,14 @@
       shell: netplan apply
       when: mesh_style == 'netplan'
 
-    # 05- rather than a high number. systemd-networkd applies only the
-    # first .network file, in lexical order, whose [Match] fits a link,
-    # and cloud-init writes 10-cloud-init-*.network on an image it renders
-    # with the networkd backend. A 99- file would lose to anything
-    # cloud-init had already written for this NIC, and would lose
-    # silently: networkctl would report success having re-applied the
-    # other file, and the node would come up with no mesh address.
-    #
-    # The [Match] is on MAC alone, and this file does not rename the link.
-    # It does not need to. Every CI image boots with "net.ifnames=0
-    # biosdevname=0" (build.sh in shakenfist/images, since 1a638a6), so
-    # the mesh NIC is already eth1 -- the name networkctl is given below,
-    # and the name tools/ci-make-inventory.py hands to the deploy as
-    # node_mesh_nic. A .network file could not rename it in any case;
-    # that needs a .link file and a udev re-trigger, which is no use on a
-    # link that already exists. If that guarantee ever changes, the
-    # assertion after these arms is what says so.
-    #
-    # networkctl reload re-reads the unit directory and reconfigure applies
-    # it to this one link, which leaves eth0 alone -- and eth0 is the
-    # interface ansible is connected over. Restarting systemd-networkd
-    # would also apply the file, and would put that connection at risk to
-    # do it.
+    # 05- because systemd-networkd applies only the first .network file, in
+    # lexical order, that matches a link, and cloud-init writes
+    # 10-cloud-init-*.network: a later file loses silently. The match is on
+    # MAC and nothing renames the link, since every CI image boots with
+    # net.ifnames=0, so the mesh NIC is already eth1; the assertion after the
+    # arms says if that changes. reload and reconfigure apply it to eth1
+    # alone: restarting systemd-networkd would risk eth0, which ansible is
+    # connected over.
     - name: Configure the mesh interface (systemd-networkd)
       template:
         src: files/networkd-eth1.network
