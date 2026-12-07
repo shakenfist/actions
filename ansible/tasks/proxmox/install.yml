@@ -1,21 +1,19 @@
 ---
-# Debian -> Proxmox VE, following the upstream "Install Proxmox VE on Debian 13
-# Trixie" procedure. This is the officially supported install path, and it is
-# the one worth using here rather than the answer-file ISO installer: it keeps
-# cloud-init, the injected SSH key and the ShakenFist agent alive throughout,
-# so the deployment stays an ordinary Ansible run against an ordinary host
-# instead of a blind wait on an installer.
+# Debian -> Proxmox VE, following upstream's "Install Proxmox VE on Debian"
+# procedure for the base image's release: the officially supported path, and
+# the one worth using rather than the answer-file ISO installer, since it
+# keeps cloud-init, the injected SSH key and the ShakenFist agent alive, so
+# the deployment stays an ordinary Ansible run against an ordinary host.
 
 # Before anything is downloaded, and with the supported list in the message:
 # indexing proxmox_release_by_image on an unknown image raises an
 # undefined-key error naming the image, which sends a reader to
 # vars/proxmox.yml rather than to the --base-image they passed.
 #
-# proxmox-single-node.yml makes the same assertion in its first play, so by
-# this playbook's path the image was already refused before the instance was
-# booked. This copy is for the task file itself: it is included by name, and
-# a caller that reached here another way gets the same message rather than
-# the undefined-key error.
+# proxmox-single-node.yml makes the same assertion in its first play, before
+# the instance is booked. This copy is for the task file itself: it is
+# included by name, and a caller that reached here another way gets the same
+# message rather than the undefined-key error.
 - name: Check the base image is one this play knows how to layer PVE onto
   ansible.builtin.assert:
     that:

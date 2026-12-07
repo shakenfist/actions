@@ -1,31 +1,19 @@
 ---
-# Loki-aware CI log gather playbook.
+# Loki-aware CI log gather; see "Gathering logs" in docs/ansible.md. It
+# differs from ci-gather-logs.yml in two ways:
+#   (a) clingwrap gathers with the Loki-aware config
+#       (files/shakenfist-ci-failure-loki.cwd), shipped to each node and
+#       passed as `clingwrap gather --target <path>`: clingwrap reads a
+#       --target that is an existing file path directly, so the built-in
+#       "shakenfist-ci-failure" target is not used.
+#   (b) a last play dumps Loki's view of the run into the bundle as
+#       loki/loki-shakenfist.json, useful even when a node's shipper failed.
 #
-# A copy of ci-gather-logs.yml that:
-#   (a) ships the Loki-aware clingwrap config
-#       (files/shakenfist-ci-failure-loki.cwd) to each node and points
-#       `clingwrap gather --target` at that file path. clingwrap resolves
-#       a --target that is an existing file path by reading the file
-#       directly (clingwrap/main.py gather(): os.path.exists(target) ->
-#       open(target)). The built-in target name "shakenfist-ci-failure"
-#       is NOT used here.
-#   (b) ends with a play on the primary which dumps Loki's view of the
-#       run ({job="shakenfist"}) with tools/ci_loki_dump.py and fetches it
-#       into the bundle as loki/loki-shakenfist.json, so the central Loki
-#       view lands in the aggregated artifact -- useful even when the
-#       per-node shipper itself failed.
-#
-# The localhost play below is the CI RUNNER, not the primary: ansible is
-# run from the runner with connection: local. The dump used to curl
-# localhost:3100 from that play, found nothing listening, and wrote an
-# empty file behind a green task in every bundle (shakenfist/actions#16).
-# Loki is installed only on the primary, which every topology names
-# "primary" in the inventory, so the dump now runs there.
-#
-# This is the playbook CI actually runs: smoke-cluster.yml and
-# shakenfist's functional-tests.yml both invoke it. The pre-Loki
-# ci-gather-logs.yml and clingwrap's built-in .cwd are left unchanged
-# beside it.
+# The localhost play below is the CI RUNNER, not the primary (connection:
+# local). Do not dump Loki from it: nothing listens on localhost:3100 there,
+# so every bundle carried an empty file behind a green task
+# (shakenfist/actions#16). Loki is installed only on the primary, which
+# every topology names "primary" in the inventory.
 
 - hosts: localhost
   gather_facts: yes

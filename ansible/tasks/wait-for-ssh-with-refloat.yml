@@ -1,13 +1,8 @@
 # Wait for a newly created instance to answer SSH, retrying once via a
-# defloat / refloat cycle if it never does.
-#
-# The 2026-07-19 nightly image build investigation found that roughly a
-# fifth of instance creations on the shared ci-images network never
-# become reachable on their floating IP within the wait window, while
-# the guest itself is healthy (the in-guest agent is up and sshd is
-# listening). Removing and re-adding the floating IP rebuilds the veth
-# pair, DNAT rule and ARP state on the network node, which forces the
-# whole floating datapath to be reconstructed.
+# defloat / refloat cycle if it never does: on the shared ci-images network
+# an instance can be healthy yet unreachable on its floating IP, and
+# re-adding the IP rebuilds the floating datapath on the network node. See
+# "Instance readiness" in docs/ansible.md.
 #
 # Required vars:
 #   wait_host: the inventory hostname registered via add_host. Its
@@ -15,7 +10,7 @@
 #     sf_interface_uuid.
 #
 # Uses the play-level float_builder var: without a floating IP there is
-# nothing to rebuild, so the timeout is simply fatal as before.
+# nothing to rebuild, so the timeout is simply fatal.
 - name: Check whether the in-guest agent reports ready
   # Diagnostic only: if this fails but SSH works we don't care, and if
   # SSH then times out the build log now shows whether the guest was

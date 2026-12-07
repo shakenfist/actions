@@ -309,27 +309,18 @@
         enabled: no
         state: stopped
 
-    # Which tool configures the mesh interface is a property of the image
-    # rather than of the distribution release. These tasks used to decide
-    # it from ansible_distribution_version -- "Debian 12 or newer,
-    # therefore netplan" -- and that inference broke the moment the CI
-    # under-cloud moved to Debian 13. The trixie image ships
-    # systemd-networkd and no netplan at all, deliberately: see
-    # elements/debian-13-extras/finalise.d/81-networkd in shakenfist/images,
-    # which enables systemd-networkd because trixie dropped ifupdown from
-    # the default install. So the template failed with "Destination
-    # directory /etc/netplan does not exist" and took every multi-node
-    # lane with it. Ask the guest what it has instead: a release test
-    # cannot be right about an image built after the test was written.
+    # Which tool configures the mesh interface is a property of the image,
+    # not of its Debian release, so ask the guest. Do not infer it from
+    # ansible_distribution_version: the trixie image ships systemd-networkd
+    # and no netplan, and a "12 or newer, therefore netplan" test took every
+    # multi-node lane down. See "Choosing a renderer" in docs/ansible.md.
     #
-    # The ifupdown arm below still reads the release, and that one is
-    # safe to infer: it selects a path for Debian 10 and 11, both long
-    # frozen, so there is no later image for the inference to be wrong
-    # about. What broke was choosing between two live tools by version.
+    # The ifupdown arm still reads the release, safely: Debian 10 and 11 are
+    # frozen, so no later image can prove that inference wrong.
     #
-    # The stat runs everywhere, including on the releases that use
-    # ifupdown and never consult it, so the fact below is always defined
-    # and no branch has to reason about a skipped register.
+    # The stat runs everywhere, including on the ifupdown releases that never
+    # consult it, so the fact below is always defined and no branch has to
+    # reason about a skipped register.
     - name: Detect whether netplan manages the network
       ansible.builtin.stat:
         path: /usr/sbin/netplan
@@ -403,29 +394,21 @@
       shell: netplan apply
       when: mesh_style == 'netplan'
 
-    # 05- rather than a high number. systemd-networkd applies only the
-    # first .network file, in lexical order, whose [Match] fits a link,
-    # and cloud-init writes 10-cloud-init-*.network on an image it renders
-    # with the networkd backend. A 99- file would lose to anything
-    # cloud-init had already written for this NIC, and would lose
-    # silently: networkctl would report success having re-applied the
-    # other file, and the node would come up with no mesh address.
+    # 05- rather than a high number: systemd-networkd applies only the first
+    # .network file, in lexical order, whose [Match] fits a link, and
+    # cloud-init writes 10-cloud-init-*.network on a networkd image. A 99-
+    # file would lose silently, networkctl reporting success and the node
+    # coming up with no mesh address.
     #
-    # The [Match] is on MAC alone, and this file does not rename the link.
-    # It does not need to. Every CI image boots with "net.ifnames=0
-    # biosdevname=0" (build.sh in shakenfist/images, since 1a638a6), so
-    # the mesh NIC is already eth1 -- the name networkctl is given below,
-    # and the name tools/ci-make-inventory.py hands to the deploy as
-    # node_mesh_nic. A .network file could not rename it in any case;
-    # that needs a .link file and a udev re-trigger, which is no use on a
-    # link that already exists. If that guarantee ever changes, the
-    # assertion after these arms is what says so.
+    # The [Match] is on MAC alone and nothing renames the link: every CI
+    # image boots with "net.ifnames=0 biosdevname=0", so the mesh NIC is
+    # already eth1, the name networkctl is given below. If that ever
+    # changes, the assertion after these arms says so. See "Choosing a
+    # renderer" in docs/ansible.md.
     #
-    # networkctl reload re-reads the unit directory and reconfigure applies
-    # it to this one link, which leaves eth0 alone -- and eth0 is the
-    # interface ansible is connected over. Restarting systemd-networkd
-    # would also apply the file, and would put that connection at risk to
-    # do it.
+    # networkctl reload and reconfigure apply the file to this one link and
+    # leave eth0 alone, the interface ansible is connected over; restarting
+    # systemd-networkd would put that connection at risk.
     - name: Configure the mesh interface (systemd-networkd)
       template:
         src: files/networkd-eth1.network

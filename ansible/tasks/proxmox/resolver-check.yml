@@ -1,24 +1,13 @@
 ---
 # Refuse to carry on with the hypervisor's libvirt default-network gateway
-# (192.168.122.1) among the node's resolvers. shakenfist/shakenfist#3300
-# reported ShakenFist guests getting it ahead of the real resolver, where it
-# is a black hole: every cache miss costs a ~5s timeout, which sshd pays on
-# each new connection, so a run of this length slows to a crawl rather than
-# failing.
+# (192.168.122.1) among the node's resolvers: shakenfist/shakenfist#3300 is
+# guests getting it, where every cache miss costs a ~5s timeout that sshd
+# pays per connection, so a run slows to a crawl rather than failing.
 #
-# A check, not an edit, because of how this image gets its resolver. The
-# debian:13 image (shakenfist/images, debian-12-extras + debian-13-extras)
-# installs systemd-resolved, which makes /etc/resolv.conf a symlink to its
-# stub file -- one "nameserver 127.0.0.53" line, rewritten on every boot.
-# The upstream servers live in resolved's per-link lists, fed by the
-# networkd file cloud-init renders from network_data.json and by DHCP; on a
-# dns: true network ShakenFist names only the network's router in both.
-# The lineinfile this replaces stripped the black hole from /etc/resolv.conf
-# and so could never have matched here (every lane run reported it
-# unchanged), nor survived the kernel reboot if it had. Checking the list
-# resolved actually uses, before the install and again after that reboot,
-# is what turns the #3300 regression into a named failure instead of a
-# slow one.
+# A check, not an edit: on the debian:13 image /etc/resolv.conf is
+# systemd-resolved's stub, rewritten every boot, with the upstreams in its
+# per-link lists, so an edit can neither find the black hole nor survive the
+# kernel reboot; see "Proxmox node" in docs/ansible.md.
 #
 # If this ever fires, the durable fix for this image is a networkd drop-in
 # for the file "networkctl status" names ("[Network]" with an empty DNS=

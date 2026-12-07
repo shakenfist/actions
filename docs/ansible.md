@@ -52,6 +52,18 @@ regenerates the host keys and restarts sshd, so a connection landing in
 that window is dropped with "connection refused". On a busy hypervisor
 that window is wide enough to be hit regularly.
 
+`ci-image.yml` wraps that wait in `tasks/wait-for-ssh-with-refloat.yml`,
+for a failure the wait alone cannot recover from. The 2026-07-19
+nightly image build investigation found that roughly a fifth of
+instance creations on the shared ci-images network never became
+reachable on their floating IP within the wait window, while the guest
+itself was healthy: the in-guest agent was up and sshd was listening.
+Removing and re-adding the floating IP rebuilds the veth pair, DNAT
+rule and ARP state on the network node, so on a timeout the task file
+logs diagnostics, defloats, refloats and waits once more. A builder with
+no floating IP (`float_builder` false) has nothing to rebuild, and there
+the timeout is fatal.
+
 The real gate is `ansible/tasks/wait-for-cloud-init.yml`, imported by a
 short play targeting the freshly created hosts:
 
@@ -786,6 +798,12 @@ resolved actually uses, before the install and again after that
 reboot, and fails naming #3300 if the black hole is there.
 `tasks/proxmox/resolver-check.yml` describes the durable fix, should it
 ever be needed.
+
+On that image systemd-resolved comes from shakenfist/images'
+`debian-12-extras` and `debian-13-extras`. Its per-link lists are fed
+by the networkd file cloud-init renders from `network_data.json` and by
+DHCP, and on a `dns: true` network Shaken Fist names only the network's
+router in both, which is where the durable fix has to reach.
 
 **The console account holds two privileges, and they are the proven
 two.** Whatever brokers the node's consoles gets a dedicated
