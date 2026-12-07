@@ -527,10 +527,41 @@ message changed -- the anchor is the earliest Shaken Fist log line plus
 **What Loki cannot see.** Kernel lines (`apparmor="DENIED"`, segfaults),
 an abseil or gRPC fatal on a daemon's stderr, and systemd's unit-state
 lines never reach Loki, which carries only Shaken Fist's Python logs.
-`tools/ci_node_checks.sh`, which `ansible/ci-node-checks.yml` runs on
-every node, gates them from each node's journal. Shaken Fist keeps its
-state in MariaDB, so the syslog script's etcd checks have no Loki
-successor.
+Shaken Fist keeps its state in MariaDB, so the syslog script's etcd
+checks have no Loki successor.
+
+The "Per-node system-level checks" step covers the rest:
+`ansible/ci-node-checks.yml` runs `tools/ci_node_checks.sh` as root on
+every node, and a failure on any reachable node fails the job. It reads
+two things on each node, systemd's failed-unit list and this boot's
+journal, and uses two scopes:
+
+| Pattern | Origin | Read from |
+|---|---|---|
+| `apparmor="DENIED"` | kernel audit | the whole boot journal |
+| `segfault` | kernel | the whole boot journal |
+| `*** Check failure stack trace: ***` | abseil or gRPC C++ fatal | `sf-*` and `kerbside-*` unit journals |
+| `State 'stop-sigterm' timed out. Killing.` | systemd | `sf-*` and `kerbside-*` unit journals |
+| `Main process exited, code=exited` | systemd | `sf-*` and `kerbside-*` unit journals |
+| `Failed with result 'exit-code'.` | systemd | `sf-*` and `kerbside-*` unit journals |
+
+The systemd patterns are scoped to Shaken Fist's units because other
+units, notably the distribution's dnsmasq, which Shaken Fist restarts as
+networks come and go, routinely log a transient, self-recovered exit.
+systemd records a unit's state messages in that unit's journal, so
+`journalctl -u 'sf-*.service'` still catches a genuine `sf-database`
+crash. The Kerbside SPICE proxy, which the `kerbside` deploy profile
+installs, logs through Python logging to the journal and none of its
+normal startup lines matches a pattern, so its units take the same
+patterns, and a host without them has nothing for the globs to match.
+Its `kerbside-api.service` restarts always, so a crash loop never shows
+as a failed unit; any restart of a loaded Kerbside unit fails the check
+instead.
+
+A job whose name matches `*lifecycle*` kills and restarts nodes on
+purpose, so for it the failed-unit, restart and unit-exit checks are
+skipped. The kernel and C++ checks still run, since a segfault is a
+fault whatever the job.
 
 ## Adding a bot-triggered workflow
 
