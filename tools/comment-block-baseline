@@ -15,7 +15,6 @@
 22 22 .github/workflows/issue-link-check.yml
 47 31 .github/workflows/pr-re-review.yml
 18 18 .github/workflows/pr-retest.yml
-38 22 .github/workflows/proxmox-substrate.yml
 37 21 .github/workflows/prune-reviews.yml
 23 23 .gitleaks.toml
 37 21 .pre-commit-config.yaml

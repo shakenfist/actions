@@ -1,19 +1,12 @@
-# Pre-merge and drift-detection lane for deploy-proxmox-on-shakenfist.
+# Pre-merge and drift-detection lane for deploy-proxmox-on-shakenfist. It is
+# a real pre-merge test: the action resolves its playbook, task files and
+# helpers through github.action_path, so the relative reference below runs
+# the pull request's version of all of them, not main's (docs/ci.md,
+# "Path-filtered lane -- proxmox-substrate.yml").
 #
-# Unlike most of what "what you can and cannot verify before merging" in
-# AGENTS.md describes, this is a real pre-merge test: the action resolves
-# its playbook, task files and helpers through github.action_path, so a relative reference to this action here
-# runs the PULL REQUEST'S version of all of them, not main's. That is the one
-# composite action in this repository this is true for today -- every
-# other one is still only exercised post-merge, by canary.yml.
-#
-# This lane is advisory, not required: it is path-filtered, and a
-# required check that can be skipped by a path filter blocks a pull
-# request forever the day it never runs (ryll's docs/ci.md, "It is
-# deliberately not a gate", makes the same argument for its mermaid
-# lane). It also does not exercise a consumer's use of the action; that
-# is the job of each consumer's own lane, such as ryll's
-# proxmox-functional.yml.
+# Advisory, not required: a required check that a path filter can skip
+# blocks a pull request forever the day it never runs. A consumer's use of
+# the action is proven by that consumer's own lane, not this one.
 name: Proxmox substrate
 
 on:
@@ -74,28 +67,17 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
-    # One entry per Proxmox release this action claims to support, because
-    # a release nothing deploys is a release nothing would notice breaking.
-    # ansible/tasks/proxmox/install.yml picks the repository suite, the
-    # archive keyring and the kernel from the base image, so the two paths
-    # genuinely differ, and a change that worked on 9 and not on 8 used to
-    # merge green here (#235).
+    # One entry per Proxmox release this action claims to support: a
+    # release nothing deploys is a release nothing would notice breaking,
+    # and install.yml picks the suite, keyring and kernel from the base
+    # image, so the paths genuinely differ. Each entry books an `m` runner
+    # for up to 75 minutes on every Proxmox-touching pull request; the path
+    # filter, not the matrix, bounds that.
     #
-    # COST. Each entry books an `m` runner and deploys a hypervisor for up
-    # to 75 minutes, so this doubles what the lane costs -- on every
-    # Proxmox-touching pull request, not only the weekly run. It is
-    # deliberate, and it is bounded by the path filter above: the lane does
-    # not run for a change that touches nothing Proxmox.
-    #
-    # fail-fast: false because the question each entry answers is its own.
-    # Cancelling the bookworm deploy because trixie failed, or the reverse,
-    # loses exactly the comparison the matrix was added to make, and the
-    # runner is already booked by then.
-    #
-    # The release label is only for the job name and the outage report;
-    # what decides the deploy is base_image, and the action asserts the
-    # node came up on the PVE major its table says that image gives, so a
-    # label and a deploy cannot silently disagree.
+    # fail-fast: false because each entry answers its own question, and
+    # cancelling one loses the comparison the matrix exists to make. The
+    # release label only names the job and the outage report: base_image
+    # decides the deploy, and the action asserts the PVE major it got.
     strategy:
       fail-fast: false
       matrix:
