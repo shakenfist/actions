@@ -1,79 +1,28 @@
-# Readiness gate for a freshly provisioned instance.
+# Readiness gate for a freshly provisioned instance. The banner wait_for on
+# port 22 passes before cloud-init regenerates the host keys and restarts sshd,
+# and a connection in that window is dropped. Import this, with no vars, from a
+# play targeting the new hosts after the banner wait; every play that creates
+# instances must be followed by one (tests/test_ansible_readiness.py).
 #
-# A "wait_for" on port 22 with search_regex: OpenSSH only proves that sshd
-# is listening and has emitted a banner. It neither authenticates nor waits
-# for cloud-init to finish: sshd presents a banner early in boot, the wait
-# passes, and then cloud-init regenerates the host keys and restarts sshd.
-# Anything connecting in that window is dropped with "connection refused",
-# which is a load-dependent CI flake (shakenfist/actions issue #2).
-#
-# Include these tasks from a play targeting the provisioned hosts
-# themselves, after the cheap banner wait_for -- that wait is still worth
-# keeping as an early fast failure for a guest that never booted at all.
-#
-# There are no required vars: the play's hosts supply the connection
-# details established by the provisioning play's add_host.
-#
-# tests/test_ansible_readiness.py checks that every playbook which creates
-# instances imports this file after doing so, so a new playbook cannot
-# quietly go back to the banner-only wait.
-#
-# Nothing in this file may run an Ansible module on the target, which is
-# why the probe below is an ssh command run on the controller and the
-# cloud-init wait is raw. A module reaches a managed node as an AnsiballZ
-# wrapper whose first statement is "from __future__ import annotations",
-# and it imports module_utils, which declares _PY_MIN = (3, 9). Both want
-# a Python the oVirt lane's guest does not have: Rocky 8's python3 is
-# 3.6, where that import is a syntax error, so every module dies there
-# before it can report anything. This gate used wait_for_connection,
-# whose probe is the ping module, and that is exactly how it failed --
-# 300 seconds of the same KeyError, reported as "timed out waiting for
-# ping module test: 'ping'", against a guest which was up and taking ssh
-# the whole time. See shakenfist/kerbside#446. Readiness is an ssh
-# question, so ask it over ssh, and the gate keeps working on any guest
-# we can log into rather than only on the ones Ansible can still manage.
-#
-# The probe is a command delegated to the controller rather than a raw
-# task with until/retries because retries do not apply to an unreachable
-# host: Ansible ignores that host on the first attempt and the play moves
-# on. It would step over the sshd restart window this file exists to
-# close, and do it silently.
-#
-# The retry loop is inside the command, under one `timeout`, rather than
-# being Ansible's until/retries. until bounds the number of attempts, not
-# the time they take, and the two are only the same while a failed attempt
-# costs nothing. A refused connection does return instantly, but the
-# attempt this gate exists for is the other kind -- a loaded hypervisor
-# where sshd accepts and is then slow, or a guest mid-bounce that drops
-# rather than refuses -- and that attempt costs its full cap. Sixty of
-# those would have been 60 * (30 + 5) = 2100s, seven times the 300s the
-# wait_for_connection this replaced was allowed, and the budget in
-# docs/ansible.md is written against that 300s. A wall-clock timeout is
-# what wait_for_connection was doing, so do that: the outer timeout is
-# the hard bound and the inner one only stops a single hung attempt from
-# eating it.
+# Nothing here may run an Ansible module on the target: a module needs Python
+# 3.9 there, and the oVirt lane's Rocky 8 guest has 3.6. Do not go back to
+# wait_for_connection, whose probe is the ping module (shakenfist/kerbside#446).
+# The probe is ssh, run as a command on the controller, because until/retries
+# do not apply to an unreachable host; its retry loop sits under one wall-clock
+# timeout, because until bounds attempts rather than time. See docs/ansible.md,
+# "Instance readiness", for the budget.
 - name: Wait for SSH to accept an authenticated connection
   delegate_to: localhost
-  # hostvars[inventory_hostname] rather than the bare connection vars: in
-  # a delegated task those resolve against the delegate, which here is the
-  # controller, so the bare names would probe localhost and pass the gate
-  # without ever touching the guest.
-  # Both spellings of each connection variable, and the port, because
-  # this is the one place in the tree that reads them by name instead of
-  # letting the ssh connection plugin resolve them. Everything under
-  # ansible/ uses the ansible_ssh_* spelling today and no host sets a
-  # port, so this is about the next host added rather than any host
-  # here: reading one spelling only would fail it with a Jinja traceback,
-  # and ignoring the port would probe 22 and could pass against whatever
-  # answered there.
+  # hostvars[inventory_hostname], because in a delegated task the bare
+  # connection vars resolve against the controller, and the gate would probe
+  # localhost and pass. Both spellings of each, and the port, because this is
+  # the one place that reads them by name: one spelling would fail a host using
+  # the other, and ignoring the port could pass against whatever answers on 22.
   #
-  # Hoisted into vars rather than written inline in cmd below, because a
-  # folded block scalar keeps the newline on any line indented further
-  # than its first -- so a filter expression wrapped across two lines
-  # arrives in the command with a newline in the middle of it, which the
-  # shell reads as the end of one command and the start of another. That
-  # exact mistake made the probe loop for its whole budget against a
-  # guest which was up.
+  # In vars rather than inline in cmd: a folded block scalar keeps the newline
+  # on a line indented past its first, so a wrapped expression splits the shell
+  # command, and the probe then loops for its whole budget against a guest
+  # which is up.
   vars:
     gate_target: "{{ hostvars[inventory_hostname] }}"
     gate_key: "{{ gate_target.ansible_ssh_private_key_file | default(gate_target.ansible_private_key_file) }}"
@@ -103,43 +52,19 @@
   register: gate_connection
   changed_when: false
 
-# `--wait` blocks until cloud-init reaches a terminal state, then exits
-# non-zero if that state is "error" or "degraded". This gate exists to wait
-# out the cloud-init window (so sshd has stopped bouncing), not to assert
-# that cloud-init succeeded -- a genuinely broken guest surfaces with a
-# clearer error in the real tasks that follow. So tolerate the exit code:
-# we only care that --wait returned, meaning cloud-init is done. The same
-# tolerance covers an image with no cloud-init installed at all, which
-# raw reports as the shell's own rc 127.
+# Tolerate the exit code: this waits out the cloud-init window, it does not
+# assert cloud-init succeeded, and a broken guest fails more clearly in the
+# tasks that follow. That covers an image without cloud-init too (rc 127).
+# --wait has no timeout of its own, so timeout 600 stops a cloud-init that
+# never reaches a terminal state from burning the workflow's timeout; the
+# worst case for the whole gate is in docs/ansible.md, "Instance readiness".
 #
-# --wait has no timeout of its own and will block forever on a guest whose
-# cloud-init never reaches a terminal state, which in CI means burning the
-# whole workflow timeout rather than failing the job. Cap it with
-# coreutils timeout so that case costs ten minutes and then proceeds to
-# the real tasks, which fail with something diagnosable. Counting the
-# retry below, the worst case for one gate is closer to twenty minutes:
-# 300s here, an unreachable attempt, 300s waiting for the replacement
-# sshd, and 600s in the retry. ci-image.yml and ci-image-desktop.yml
-# import this file twice each. On the normal path, where cloud-init has
-# already finished, the whole gate costs seconds.
-#
-# One case --wait does not cover: on older cloud-init the wait loop only
-# re-polls while the status is "running", so a status of "not run" returns
-# rc 0 immediately rather than waiting. That needs cloud-init to not have
-# started at all, which the task above has already ruled out -- Shaken
-# Fist delivers the ssh key by config drive, so cloud-init has run its
-# init stage before any authenticated connection can succeed.
-#
-# become is not strictly needed to read the status, but it is what the
-# original kerbside gate did and it is harmless here for the same reason
-# the paragraph above gives: the default user's sudoers drop-in and its
-# ssh key are both written by cloud-init's init stage, so a host which
-# has authenticated us can also sudo. If become did somehow fail,
-# failed_when: false would swallow it and this gate would wait for
-# nothing, so the tasks at the bottom of this file call that case out on
-# a line of its own rather than reporting it as an unremarkable unknown.
-#
-# ignore_unreachable is the other half of the sshd bounce, handled below.
+# Older cloud-init returns 0 at once from --wait on "not run", which the probe
+# above rules out: the ssh key arrives by config drive, so cloud-init's init
+# stage has run before a login succeeds. The same stage writes the user's
+# sudoers drop-in, so become is safe; if it failed, failed_when: false would
+# hide it, which is why the last tasks here report a missing rc on its own
+# line. ignore_unreachable is the other half of the sshd bounce, handled below.
 - name: Wait for cloud-init to finish
   become: true
   ansible.builtin.raw: timeout 600 cloud-init status --wait
@@ -183,24 +108,15 @@
       ignore_unreachable: true
       register: cloud_init_retry
 
-# A task skipped by its block's when: still registers, as a result whose
-# only interesting key is skipped: true. Registering the retry over the
-# first attempt's variable therefore erased it on the normal path, where
-# the retry does not run -- so the two tasks below saw no rc at all and
-# reported every healthy gate as one that "never ran". Keep the two
-# results apart and choose between them here instead. set_fact is an
-# action plugin, evaluated on the controller, so this costs the target
-# nothing.
+# Do not register the retry over the first attempt: a task skipped by its
+# block's when: still registers, as skipped: true, so on the normal path the
+# rc was erased and every healthy gate reported that it "never ran". set_fact
+# is an action plugin, so choosing here costs the target nothing.
 #
-# The three fields the tasks below read, rather than the result dict they
-# came from: a fact set from a template that renders a container is
-# recovered by literal_eval on ansible-core before 2.19, and a stdout it
-# could not parse would leave the fact a string. rc would then be
-# undefined on a host that answered perfectly well, and this gate would
-# report the "did not actually wait" warning -- the exact false alarm the
-# task exists to remove. Scalars need no recovery on any version. The
-# empty string is the "no result at all" case, which only reaching this
-# without either attempt having run can produce.
+# Three scalars rather than the result dict: before ansible-core 2.19 a fact
+# templated from a container is recovered by literal_eval, and a stdout it
+# could not parse leaves the fact a string with no rc -- the false "did not
+# actually wait" alarm. The empty string is the case where neither attempt ran.
 - name: Settle which cloud-init result to report
   vars:
     cloud_init_result: >-

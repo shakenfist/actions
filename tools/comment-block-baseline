@@ -23,7 +23,6 @@
 77 53 ansible/tasks/proxmox/guest-resolver-check.yml
 16 16 ansible/tasks/proxmox/network.yml
 31 31 ansible/tasks/reserve-deployment-vip.yml
-129 54 ansible/tasks/wait-for-cloud-init.yml
 57 36 ansible/vars/proxmox.yml
 19 19 tools/ansible-syntax-check.sh
 36 20 tools/ci-check-mermaid-lint-fail.sh
