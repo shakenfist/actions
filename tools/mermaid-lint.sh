@@ -275,21 +275,13 @@ if [ "${#existing[@]}" -ne 0 ]; then
                 next
 
             # Three readings of the info string, because mmdc reads
-            # one exact form and GitHub renders a family.
-            #
-            # info is the first word with surrounding whitespace
-            # stripped. It answers "is this fence about mermaid at
-            # all", and it is also the closing test, since a closing
-            # fence is one that carries nothing else.
-            #
-            # raw keeps the leading whitespace, because mmdc wants the
-            # language hard against the backticks: `` ` mermaid `` is
-            # a fence GitHub renders and mmdc reads nothing in.
-            #
-            # full is the whole info string, trimmed at both ends but
-            # not cut at the first word, because mmdc also wants the
-            # language to be all there is: ```` ```mermaid title=x ````
-            # is likewise rendered by GitHub and ignored by mmdc.
+            # one exact form and GitHub renders a family. info is the
+            # first word, whitespace stripped: it says whether the
+            # fence is about mermaid at all, and whether it closes one.
+            # raw keeps the leading whitespace, since mmdc wants the
+            # language hard against the backticks. full is the whole
+            # info string trimmed at both ends, since mmdc also wants
+            # the language to be all there is.
             info = substr(line, run + 1)
             sub(/^[ \t]+/, "", info)
             sub(/[ \t].*$/, "", info)
@@ -315,29 +307,21 @@ if [ "${#existing[@]}" -ne 0 ]; then
             name = FILENAME
             sub(/^\.\//, "", name)
 
-            # Every refusal is printed, not just the first of its
-            # kind in the file. Suppressing the rest would make an
-            # author fix one fence, re-run, and be told about the
-            # next -- the same round trip the refusals fall through
-            # to the render step to avoid. The selection is deduped
-            # instead, because each name printed there becomes an
-            # operand for the renderer and a file listed twice would
-            # be rendered twice.
+            # Every refusal is printed, not only the first in the file,
+            # so an author fixes them all in one round trip. The
+            # selection is deduped instead, because each name printed
+            # there becomes an operand for the renderer.
             #
             # A record is kind, line and name joined by colons and
-            # terminated by a NUL, because a tracked path may begin
-            # or end with a space and a whitespace-delimited protocol
-            # would lose it. kind carries no colon and the line is
-            # digits, so the reader can split the two off the front
-            # and keep everything after as the name.
+            # ended by a NUL, because a tracked path may begin or end
+            # with a space. kind has no colon and the line is digits,
+            # so the reader splits those two off the front and keeps
+            # the rest as the name.
             #
-            # Exactly one linted form: three backticks, then
-            # "mermaid", then nothing. Each of the three ways to
-            # depart from it is rendered by GitHub and ignored by
-            # mmdc, so each is refused rather than selected -- a
-            # selected fence mmdc cannot read is worse than a skipped
-            # one, because the file is then counted in the "Linting N
-            # file(s)" line and reported ok.
+            # Exactly one linted form: three backticks, then "mermaid",
+            # then nothing. GitHub renders each departure and mmdc
+            # ignores it, so each is refused rather than selected: a
+            # selected fence mmdc cannot read is reported ok.
             spaced_fault = (raw != "mermaid")
             long_fault = (run > 3)
             extra_fault = (full != "mermaid")
@@ -569,24 +553,13 @@ docker run --rm --network none -u "$(id -u):$(id -g)" \
         mmdc=/home/mermaidcli/node_modules/.bin/mmdc
         rc=0
         while IFS= read -r f; do
-            # stdin closed, for the reason the awk scan has it
-            # closed: this loop is reading files.txt, so a renderer
-            # that read stdin would swallow the rest of the list and
-            # the run would report success having rendered only the
-            # first file. The pinned image does not, measured rather
-            # than assumed; a future node or puppeteer might.
-            # A per-file ceiling, so that a chromium which wedges
-            # fails as one file rather than consuming the whole
-            # timeout-minutes budget of the calling job. A job
-            # timeout reads as infrastructure flakiness and names no
-            # file; this reads as a FAIL against the file that hung.
-            # 120s against a render that costs about 1.4s amortised:
-            # far enough above a slow first render not to be a false
-            # failure, far enough below the documented 15 minutes
-            # that one file cannot take the tree with it. busybox
-            # timeout, which the pinned image has, exits 143 on the
-            # kill rather than 124 as GNU does; any non-zero is a
-            # FAIL here, so the difference does not matter.
+            # stdin closed, as in the awk scan: this loop reads
+            # files.txt, so a renderer that read stdin would swallow
+            # the rest of the list and report success on the first
+            # file. The pinned image does not; a later one might.
+            # A per-file ceiling, so that a wedged chromium fails as
+            # one file rather than as a job timeout that names none;
+            # docs/actions.md, "mermaid-lint", says why 120s.
             #
             # No apostrophe anywhere in this block: it is inside a
             # single-quoted string in the outer bash, so one closes
@@ -616,23 +589,16 @@ docker run --rm --network none -u "$(id -u):$(id -g)" \
                         "renderer may have wedged"
                 fi
                 # Trim the puppeteer stack trace through mermaid.js,
-                # which says nothing about the diagram. What is left
-                # is the parse error and its caret, which is what a
-                # person needs.
-                # Prefixed with a literal "| " rather than with
-                # spaces alone. These lines carry repository content
-                # -- mmdc quotes the offending diagram source, and
-                # the whole block of it for a diagram whose type it
-                # cannot detect -- and the Actions runner strips
-                # leading whitespace before matching a workflow
-                # command, so an indented line of diagram text
-                # beginning "::error::" or "::stop-commands::" is
-                # executed as a command rather than shown. A
-                # non-blank first character means nothing out of this
-                # container can reach that parser, whatever mmdc
-                # prints and however its output later changes. Six
-                # spaces plus the bar keeps the eight-column indent,
-                # so the caret under a parse error still lines up.
+                # which says nothing about the diagram, leaving the parse
+                # error and its caret.
+                # Prefix a literal "| ", never spaces alone: these lines
+                # quote repository content, and the runner strips leading
+                # whitespace before matching a workflow command, so an
+                # indented diagram line beginning "::error::" or
+                # "::stop-commands::" would run as a command. A non-blank
+                # first character keeps every line from that parser. Six
+                # spaces and the bar keep the caret under a parse error
+                # lined up.
                 sed "/mermaidcli\/node_modules/,\$d" /work/log \
                     | sed "s/^/      | /"
             fi
