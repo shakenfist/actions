@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Mint a SPICE console .vv for one Proxmox VE guest, through the node's API
+# Mint a SPICE console .vv for one Proxmox VE guest through its node's API
 # with an API token, the way a console broker does.
 #
 #   proxmox-mint-vv.sh --api-url https://pve1.example:8006 --node pve1 \
@@ -8,44 +8,13 @@
 #       --token-file /path/to/token --ca-file /path/to/pve-root-ca.pem \
 #       --out /path/to/console.vv [--resolve 10.0.2.2]
 #
-# On success it writes --out, mode 0600: a "[virt-viewer]" line, then one
-# key=value line per field of the API's answer, and prints exactly one line
-# to stdout -- the time the mint was requested, as epoch seconds with a
-# fractional part. It is taken just BEFORE the request, so "now - that" is
-# an upper bound on the ticket's age. Proxmox tickets are good for about 30
-# seconds, so open the .vv straight away.
-#
-# THE SECRETS. This runs in public CI logs, and handles two credentials:
-#
-#   * The API token secret. It never reaches argv (where ps, /proc and any
-#     xtrace would show it) or a shell variable: it is streamed from
-#     --token-file into a 0600 header file inside a 0700 temporary
-#     directory, and curl reads the header from there with -H @file. That
-#     directory is removed on exit, whatever the exit.
-#   * The ticket itself -- a SPICE password and a CONNECT pseudo-hostname
-#     carrying a proxy ticket. It goes to --out, 0600, and is never printed,
-#     including on failure.
-#
-# So this script must never run with xtrace, and it turns xtrace off before
-# anything else in case it was inherited (SHELLOPTS=xtrace in the
-# environment would otherwise switch it on here). Do not add set -x, and do
-# not add curl --verbose or --trace: both print the Authorization header.
-#
-# --resolve ADDRESS pins the API URL's host to ADDRESS for this one request,
-# as curl --resolve does. deploy-proxmox-on-shakenfist uses it once, to mint
-# the ticket it then takes the node's FQDN from, before that FQDN resolves
-# on the runner. Everything after that should leave it off, so that the name
-# is resolved the way any other client on the runner will resolve it.
-#
-# The API host is never sent through an HTTP proxy, whatever http_proxy,
-# https_proxy and no_proxy say: a Proxmox node deployed by this repository
-# sits on a network the fleet's squid cannot route to, and the runner image
-# exports https_proxy.
-#
-# Tickets are minted WITHOUT the API's optional "proxy" parameter. Proxmox
-# then advertises "http://<hostname -f>:3128" (PVE::AccessControl::
-# remote_viewer_config), which is what a real .vv carries and what a client
-# under test ought to be dialling.
+# It writes --out, mode 0600, and prints only the epoch time taken just before
+# the request, which bounds the ticket's age; a ticket lasts about 30 seconds.
+# This runs in public CI logs, so the token and the ticket (a SPICE password
+# and a CONNECT pseudo-hostname) are never printed: never add set -x, or curl's
+# --verbose or --trace. The API host bypasses any proxy, which cannot reach the
+# node. Without a "proxy" parameter PVE advertises "http://<hostname -f>:3128",
+# as a real .vv does. More in docs/actions.md, "deploy-proxmox-on-shakenfist".
 
 set +o xtrace
 set -o errexit

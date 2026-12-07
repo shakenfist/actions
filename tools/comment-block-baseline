@@ -78,7 +78,6 @@
 29 29 tools/proxmox-api-lib.sh
 35 35 tools/proxmox-audit-probe.sh
 25 25 tools/proxmox-deploy.sh
-46 46 tools/proxmox-mint-vv.sh
 32 32 tools/proxmox-publish-node.sh
 23 23 tools/proxmox-self-check.sh
 18 18 tools/report-canary-outage.sh
