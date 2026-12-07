@@ -1,64 +1,20 @@
 ---
-# Create one node of a CI topology and add it to the inventory.
-#
-# Included once per node, in a loop over the topology's node list, with
-# the item as node:
-#
-#   - include_tasks: tasks/create-topology-node.yml
-#     loop: "{{ topology_nodes }}"
-#     loop_control:
-#       loop_var: node
-#       label: "{{ node.hostname }}"
-#
-# Each node is a dict with:
-#
-#   hostname  inventory name, such as primary or sf1
-#   suffix    the part of the under-cloud instance name after the run
-#             suffix, so t-<run>-<suffix>
-#   cpu       vCPUs
-#   ram       MiB
-#   address   address on the run's egress network
-#   mesh_ip   address on the mesh network, configured by the deploy
-#             rather than by Shaken Fist, which allocates none
-#   groups    groups the node joins besides allsf, comma separated
-#   await     optional, true to wait for the instance to boot
-#
-# Every node is awaited at least to placement, because an unawaited create
-# returns before the scheduler's verdict and capacity_wait could not see a
-# preflight capacity abort (shakenfist/actions#207). await_placement is
-# passed only when the installed collection has it (shakenfist/shakenfist#4746),
-# so a shakenfist checkout without it still builds; a node awaited only to
-# placement gets a 300 second await_timeout. tools/probe-await-placement.py
-# asks, and the option is omitted unless the answer is a definite yes. See
-# "Waiting for capacity" in docs/ansible.md.
-#
-# The calling play provides identifier, instance_suffix, base_image,
-# base_image_user, sshkey, ssh_private_key, meshnetwork,
-# capacity_wait_budget and sf_capacity_waited.
-#
-# This is an include rather than a looped sf_instance task so that each
-# create is counted before the next one starts. No other task runs
-# between the items of a looped task, so every create would see the same
-# sf_capacity_waited and be handed the whole budget; a looped include
-# runs its set_fact between items. kerbside-create-instance.yml does the
-# same, and "Waiting for capacity" in docs/ansible.md describes the
-# budget.
+# Create one node of a CI topology and add it to the inventory. Included in a
+# loop over the topology's nodes with loop_var node: a dict of hostname,
+# suffix (the instance is t-<run>-<suffix>), cpu, ram (MiB), address (on the
+# egress network), mesh_ip (set by the deploy; Shaken Fist allocates none),
+# groups (comma separated, besides allsf) and an optional await. The calling
+# play provides identifier, instance_suffix, base_image, base_image_user,
+# sshkey, ssh_private_key, meshnetwork, capacity_wait_budget and
+# sf_capacity_waited. An include rather than a looped sf_instance task, so each
+# create's wait is counted before the next starts; "Waiting for capacity" in
+# docs/ansible.md has the budget and why await_placement is probed.
 
-# Asked by the first include only, and on the controller, whose collection
-# supplies the module code. Ansible rejects an option the module does not
-# know even when it is false, so it must be omitted rather than turned off.
-#
-# The probe answers yes, no or unknown, and only yes passes the option. The
-# third answer is the point: ansible-doc exits 0 printing "{}" for a module
-# it cannot find, so a missing collection, one that failed to load and an
-# option that is genuinely absent all look alike from here, and reporting a
-# broken collection as a deliberate "no" hides a build that lost its replay.
-# The parsing lives in the script because a set_fact has no failed_when, so
-# from_json raising on output that opens with "{" and is not JSON aborted
-# the play -- in a probe meant to fail soft.
-# argv rather than a command string, because the command module splits a
-# string on whitespace and a checkout path containing a space would break the
-# invocation.
+# Asked once, on the controller, whose collection supplies the module code:
+# Ansible rejects an option the module does not know even when it is false.
+# Only a "yes" passes it; tools/probe-await-placement.py says why "unknown" is
+# a third answer, and why the parsing lives there rather than in a set_fact.
+# argv: the command module splits a string on whitespace, and a path may hold one.
 - name: Ask the installed collection whether sf_instance has await_placement
   command:
     argv:
@@ -137,25 +93,13 @@
   set_fact:
     sf_capacity_waited: "{{ sf_capacity_waited | int + topology_node.capacity_waited.seconds | default(0) | int }}"
 
-# Ansible prints the module's log only when the task fails, so this is the
-# one place a successful build shows how each node was awaited -- including a
-# refusal that was replayed, which is the case most worth seeing.
-#
-# It prints the whole log rather than selecting lines from it. The wording is
-# shakenfist/shakenfist's to change, so matching on it here is an allow-list
-# over prose this repository does not own: a "placed|placement" filter both
-# dropped the refusal and replay lines it was meant to surface, and would
-# have started publishing any future log line that happened to use one of
-# those words. capacity_waited goes with it, because how long a node waited
-# is the other half of the story and was printed nowhere.
-#
-# This publishes whatever sf_instance puts in log, so it was checked against
-# that module: ssh_key, user_data, namespace and every other optional
-# parameter are logged by name only ("Instance dirty: <key> has changed"),
-# and only name, cpu, ram and the disk and video specifications have their
-# values printed. Nothing here echoes a credential today. A log line added
-# there which printed one would publish it from here, which is why
-# docs/ansible.md says the whole log is published.
+# Ansible prints the module's log only when the task fails, so this is the one
+# place a successful build shows how each node was awaited, a replayed refusal
+# included. Print the whole log: the wording is shakenfist/shakenfist's, and a
+# "placed|placement" filter dropped the very refusal and replay lines it was
+# meant to surface. That publishes whatever sf_instance logs, which today names
+# parameters rather than printing them; see "Waiting for capacity" in
+# docs/ansible.md.
 - name: Log how {{ node.hostname }} was awaited
   debug:
     msg:

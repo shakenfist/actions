@@ -351,6 +351,16 @@ module's full log is published to the build log: a line added to
 would be published from here. At the time of writing it names them --
 `ssh_key`, `user_data` and `namespace` are logged by key, not value.
 
+It prints the whole log rather than selecting lines from it, because
+the wording is shakenfist/shakenfist's to change, and a filter here
+would be an allow-list over prose this repository does not own. A
+`placed|placement` filter both dropped the refusal and replay lines it
+was meant to surface and would have published any later line that
+happened to use one of those words. Checked against the module, every
+optional parameter is logged by name only (`Instance dirty: <key> has
+changed`), and only `name`, `cpu`, `ram` and the disk and video
+specifications have their values printed.
+
 To change the budget, set it as an extra var:
 `--extra-vars capacity_wait_budget=N`. Setting it to 0 turns the wait
 off. No action input sets this, so CI runs use the values in the table.
