@@ -345,6 +345,10 @@
       "sha": "39499da82b6fdaeb3d02fcbebfc9a5e22ed103eb",
       "date": "2026-10-14"
     },
+    "tests/test_ansible_syntax_check.py": {
+      "sha": "d862de418dd261ecb35dae01dfa0590745fd0ba4",
+      "date": "2026-12-09"
+    },
     "tests/test_cache_action_archives.py": {
       "sha": "2a33a8d5986f4ed7a1b0e161519da6ed9aef9b8c",
       "date": "2026-11-19"
@@ -417,9 +421,17 @@
       "sha": "9ecf438779c53da602d259c92f91560dc777952c",
       "date": "2026-12-04"
     },
+    "tests/test_extract_review_json.py": {
+      "sha": "18320d295ccea5a421bea22203680ec22e1dc8fd",
+      "date": "2026-12-09"
+    },
     "tests/test_mermaid_lane.py": {
       "sha": "8d80bdb08a010283c3086f060f96ff5d52a38a3f",
       "date": "2026-12-05"
+    },
+    "tests/test_mermaid_lint.py": {
+      "sha": "92ce6b3a85daf2d9a5753213a2fc38af2dbbc5ca",
+      "date": "2026-12-09"
     },
     "tests/test_mesh_interface.py": {
       "sha": "df93f0d1c703c5a38b2745105b409c945564091f",
@@ -473,6 +485,10 @@
       "sha": "31f31aaaa4740c5699886c04686f73629a22dcd2",
       "date": "2026-10-22"
     },
+    "tests/test_review_pr_with_claude.py": {
+      "sha": "73a05c9b9462791b11cbe1f77bbc757cb568f178",
+      "date": "2026-12-09"
+    },
     "tests/test_run_remote.py": {
       "sha": "a0778f7c03c11c37d2472b12fe3ffa6ff7facacf",
       "date": "2026-09-07"
@@ -500,6 +516,10 @@
     "tests/test_vip_reservation.py": {
       "sha": "cd5f1ccbb843737639899242acd0d4ccfcb70608",
       "date": "2026-09-19"
+    },
+    "tests/test_workflow_references.py": {
+      "sha": "1083ea6931ae238a4314909fb10358160b8da4a1",
+      "date": "2026-12-09"
     },
     "tools/buffer.py": {
       "sha": "f619f14e53364cd0c9270b855ea4c8004cb63832",

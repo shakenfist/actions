@@ -647,6 +647,26 @@
     {
       "path": "docs/ci.md",
       "author": "mikal"
+    },
+    {
+      "path": "tests/test_mermaid_lint.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_extract_review_json.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_review_pr_with_claude.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_ansible_syntax_check.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_workflow_references.py",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
