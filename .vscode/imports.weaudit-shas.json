@@ -22,6 +22,17 @@
         "commit": "d8055a5e16965c0780483c737cca94caeabe81d8",
         "verified": true
       }
+    },
+    "tools/source-size-ratchet.py": {
+      "sha": "fa4cad633ebc6d52162fbb058b49244fd7f2658e",
+      "date": "2026-12-08",
+      "imported": {
+        "repo": "shakenfist/development",
+        "reviewer": "mikal",
+        "path": "templates/source-size-ratchet/source-size-ratchet.py",
+        "commit": "facbd4fc8f0265cba40e81c07b8e1f718ca9d008",
+        "verified": true
+      }
     }
   }
 }

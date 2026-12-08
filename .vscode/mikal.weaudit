@@ -277,10 +277,6 @@
       "author": "mikal"
     },
     {
-      "path": "tests/test_ansible_syntax_check.py",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_check_dist.py",
       "author": "mikal"
     },
@@ -405,10 +401,6 @@
       "author": "mikal"
     },
     {
-      "path": "tests/test_workflow_references.py",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_mermaid_lane.py",
       "author": "mikal"
     },
@@ -458,10 +450,6 @@
     },
     {
       "path": "tests/test_proxmox_install_tasks.py",
-      "author": "mikal"
-    },
-    {
-      "path": "ARCHITECTURE.md",
       "author": "mikal"
     },
     {
