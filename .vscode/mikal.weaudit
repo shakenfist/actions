@@ -631,6 +631,198 @@
     {
       "path": "review-pr-with-claude/extract-review-json.py",
       "author": "mikal"
+    },
+    {
+      "path": "docs/actions.md",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/ansible.md",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/consuming.md",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/ci.md",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_mermaid_lint.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_extract_review_json.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_review_pr_with_claude.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_ansible_syntax_check.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_workflow_references.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/deploy-collection.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ovirt-gather-artifacts.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/proxmox-deploy.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci_loki_dump.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci-make-inventory.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/proxmox-mint-vv.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/mermaid-lint.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci_drain_check.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ovirt-install-base.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci_headroom_verdict.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci_log_checks.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/report-ci-outage.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci-deploy-cluster.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci-check-mermaid-pin.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci-ship-test-env.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/gitleaks-scan.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci_node_checks.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ansible-galaxy-retry.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ovirt-prepare-host.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/pr-review-ref.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci-check-mermaid-lint-fail.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ovirt-enable-el9-spice.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/proxmox-audit-probe.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/proxmox-self-check.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/proxmox-publish-node.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/install-collection.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/proxmox-api-lib.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci_log_checks_loki.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/report-canary-outage.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci_headroom_collect.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ovirt-patch-ovn.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci_headroom_launch.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/report-proxmox-substrate-outage.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ansible-syntax-check.sh",
+      "author": "mikal"
+    },
+    {
+      "path": ".gitleaks.toml",
+      "author": "mikal"
+    },
+    {
+      "path": "ARCHITECTURE.md",
+      "author": "mikal"
+    },
+    {
+      "path": "AGENTS.md",
+      "author": "mikal"
+    },
+    {
+      "path": ".pre-commit-config.yaml",
+      "author": "mikal"
+    },
+    {
+      "path": "PUSH-AUDIT.md",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
