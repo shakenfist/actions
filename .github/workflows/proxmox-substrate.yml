@@ -63,21 +63,13 @@ jobs:
     if: |
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    # s-cloud, not plain m: this job builds a cloud, and the two cloud
-    # tokens exist so that such a job does not set the capacity claim of
-    # every small job sharing its (image, size) combination -- a large
-    # claim is refused on capacity far more often than a small one. Both
-    # have exactly s's footprint, 2 vCPU and 4096 MB, so this changes
-    # which pending pool the job joins rather than the machine it gets.
-    #
-    # That footprint is enough because the hypervisor is a Shaken Fist
-    # instance rather than anything on the runner: the runner only drives
-    # the ansible that builds it. build-smoke-cluster, which drives its
-    # ansible from the runner the same way, measures about 2.7 GB. No
-    # measurement here has ever shown a need for more. If a deploy does
-    # exceed 4096 MB, the fix is a plain size again carrying
-    # "audit-ok: cloud-runner-size" and the measurement as its reason --
-    # not a silent return to m, which is what this replaced.
+    # A cloud token, not a plain size: this job builds a cloud, and must
+    # not set the capacity claim of the small jobs in the plain s pool.
+    # s-cloud is s's footprint, 2 vCPU and 4096 MB, which is enough
+    # because the hypervisor is a Shaken Fist instance and the runner only
+    # drives the ansible. A deploy that outgrows it takes a plain size
+    # with an "audit-ok: cloud-runner-size" marker giving the measurement;
+    # see docs/consuming.md, "Runner sizes for jobs that build a cloud".
     runs-on: [self-hosted, vm, debian-13, s-cloud]
     timeout-minutes: 90
     permissions:

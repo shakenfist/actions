@@ -337,16 +337,6 @@ copy lives in shakenfist/development at
   entry with a reason in the pull request, not a shorter comment.
 <!-- shared-block-end -->
 
-In this project: the last bullet does not apply yet. The ratchet at
-`tools/source-size-ratchet.py` can baseline comment blocks, but this
-repository has no `tools/comment-block-baseline`, so that half is
-inert -- the script says so on every run -- and a comment block cannot
-fail the hook on its own length. A long block here is judged on the
-proportionality test above and nothing else, and needs no baseline
-entry. Adopting the comment-block baseline is a decision of its own,
-because this repository carries a large backlog of oversize blocks;
-when it is taken, this note goes and the bullet applies as written.
-
 <!-- shared-block: source-file-size v2 -->
 Source file size (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at

@@ -187,8 +187,13 @@ runner, so it is sized in shakenfist's `functional-lanes.yml`.
 
 The tokens exist only at `s`'s footprint: a cloud-building job whose
 runner genuinely needs more than `s` keeps its plain size, and marks the
-line `audit-ok: cloud-runner-size` with the measurement so that the
-criterion reports the jobs that merely never asked.
+line with the measurement so that the `cloud-runner-size` consistency
+criterion reports only the jobs that merely never asked. The marker
+goes on the `runs-on:` line or the line immediately above it:
+
+```yaml
+runs-on: [self-hosted, vm, debian-13, m]  # audit-ok: cloud-runner-size -- peaks at 5.1 GB, measured 2026-12
+```
 
 The cluster's lifetime is the job: nothing tears it down explicitly, the
 under-cloud reaper collects the test instances afterwards. The deploy
