@@ -49,6 +49,26 @@
       "sha": "bc169c26a997333e7954a1b054c2a57cda1be517",
       "date": "2026-12-08"
     },
+    ".gitleaks.toml": {
+      "sha": "f61220423c5baa31181a03a86a006a4a1462ab55",
+      "date": "2026-12-09"
+    },
+    ".pre-commit-config.yaml": {
+      "sha": "5e88af790e9a74338d1b4560beb1e8d35b20ea43",
+      "date": "2026-12-09"
+    },
+    "AGENTS.md": {
+      "sha": "18e73b45ba813af0e9f6076f73cbe16be25ad838",
+      "date": "2026-12-09"
+    },
+    "ARCHITECTURE.md": {
+      "sha": "a3c7b4c0dc647c7947aaee6ad58aa23feebfcbfe",
+      "date": "2026-12-09"
+    },
+    "PUSH-AUDIT.md": {
+      "sha": "819b81b87b099d8112fab2365befe884a3036892",
+      "date": "2026-12-09"
+    },
     "README.md": {
       "sha": "2c87ed53750886f56dd4c165050d59bea8bba364",
       "date": "2026-12-04"
