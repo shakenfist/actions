@@ -542,12 +542,13 @@ echo "Linting ${#files[@]} file(s) containing mermaid diagrams."
 # which is the point of this script, and a pipeline reports the filter's.
 # It is captured rather than left to set -e, which would lose the refusals
 # already counted, and kept as $? so that a 125 from a failed image pull
-# stays distinguishable from a diagram that does not parse. --network none
-# because this is a third-party image driving a browser over repository
-# content, and rendering needs no network: chromium and mmdc keep the
-# loopback they need, the daemon its pull, and a diagram that fetches a
-# remote font fails here rather than render differently on a runner with
-# another egress path.
+# stays distinguishable from a diagram that does not parse.
+#
+# --network none is there because this is a third-party image driving a
+# browser over repository content, and rendering needs no network. chromium
+# and mmdc keep their loopback, the daemon keeps its pull, and a diagram
+# that fetches a remote font fails here rather than rendering differently
+# on a runner with another egress path.
 docker run --rm --network none -u "$(id -u):$(id -g)" \
     -v "${repo_root}":/src:ro \
     -v "${workdir}":/work \

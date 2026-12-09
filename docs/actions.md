@@ -946,15 +946,15 @@ container is a third-party image driving a browser over repository
 content, so it runs with `--network none` and a read-only mount of the
 checkout. That also makes a diagram reaching for a remote font fail
 loudly rather than render one way here and another way on a runner
-with a different egress path. The image is pinned to a tag *and* that tag's
-digest, and `tools/mermaid-lint.sh` is the fleet's only copy of that
-pin. Renovate's stock managers do not read a docker reference out of a
-shell script, so a custom regex manager in `renovate.json` does: it
-matches the tag line and the digest line together, which is what keeps
-a tag update from landing while the digest still pins the old image.
-Before it existed the pin moved only when somebody noticed a missing
-mermaid feature, chromium and puppeteer security fixes included. See
-*Dependency lane* in [ci.md](ci.md).
+with a different egress path. The image is pinned to a tag *and* that
+tag's digest, and `tools/mermaid-lint.sh` is the fleet's only copy of
+that pin. Renovate's stock managers do not read a docker reference out
+of a shell script, so a custom regex manager in `renovate.json` does:
+it matches the tag line and the digest line together, which is what
+keeps a tag update from landing while the digest still pins the old
+image. Before it existed the pin moved only when somebody noticed a
+missing mermaid feature, chromium and puppeteer security fixes
+included. See *Dependency lane* in [ci.md](ci.md).
 
 A DOM-free checker is ruled out. mermaid's own `parse()` under plain
 node throws "DOMPurify.addHook is not a function" for `flowchart` and
