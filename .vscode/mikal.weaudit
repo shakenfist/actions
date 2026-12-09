@@ -673,10 +673,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/mermaid-lint.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tools/ci_drain_check.sh",
       "author": "mikal"
     },
@@ -773,10 +769,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/ci_headroom_launch.sh",
-      "author": "mikal"
-    },
-    {
       "path": "tools/report-proxmox-substrate-outage.sh",
       "author": "mikal"
     },
@@ -802,10 +794,6 @@
     },
     {
       "path": "PUSH-AUDIT.md",
-      "author": "mikal"
-    },
-    {
-      "path": "docs/actions.md",
       "author": "mikal"
     },
     {

@@ -257,10 +257,6 @@
       "sha": "116f874cb8207836eef1ea481969f6320027bae5",
       "date": "2026-12-05"
     },
-    "docs/actions.md": {
-      "sha": "cbe7306a4d1a551a919d66e38c2d554107ed7998",
-      "date": "2026-12-10"
-    },
     "docs/ansible.md": {
       "sha": "b3dc1ebd976e77b3b03dc3e5dc7317cf8d541963",
       "date": "2026-12-09"
@@ -609,10 +605,6 @@
       "sha": "ad7850e683ebd5878ef333b56488cea39b8487d1",
       "date": "2026-12-09"
     },
-    "tools/ci_headroom_launch.sh": {
-      "sha": "de68f803afb31e4840e2814da986f36b6be09c05",
-      "date": "2026-12-09"
-    },
     "tools/ci_headroom_verdict.sh": {
       "sha": "245eb57449c1dfb05ae120cb56d736708531345a",
       "date": "2026-12-09"
@@ -660,10 +652,6 @@
     "tools/mermaid-lint-exclude": {
       "sha": "c584ad21e9c1927e63dd0983882bd444a8833bd3",
       "date": "2026-12-10"
-    },
-    "tools/mermaid-lint.sh": {
-      "sha": "fe2f0d04acb53b93600d9a95713a166f54eb599b",
-      "date": "2026-12-09"
     },
     "tools/network_allocation_torture.sh": {
       "sha": "0ca9739a3893579bb61787a014435b0dc38a7a1f",
