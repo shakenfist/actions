@@ -543,9 +543,11 @@ echo "Linting ${#files[@]} file(s) containing mermaid diagrams."
 # It is captured rather than left to set -e, which would lose the refusals
 # already counted, and kept as $? so that a 125 from a failed image pull
 # stays distinguishable from a diagram that does not parse. --network none
-# leaves chromium and mmdc the loopback they need and the daemon its pull,
-# and makes a diagram that fetches a remote font fail here rather than
-# render differently on a runner with another egress path.
+# because this is a third-party image driving a browser over repository
+# content, and rendering needs no network: chromium and mmdc keep the
+# loopback they need, the daemon its pull, and a diagram that fetches a
+# remote font fails here rather than render differently on a runner with
+# another egress path.
 docker run --rm --network none -u "$(id -u):$(id -g)" \
     -v "${repo_root}":/src:ro \
     -v "${workdir}":/work \

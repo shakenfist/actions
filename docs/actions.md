@@ -942,10 +942,11 @@ mkdocs sites. This step is the only thing in CI that reads a diagram.
 
 `mmdc` renders through puppeteer, so it needs a browser; running it
 from the upstream container keeps chromium off the runners. The
-container runs with `--network none` and a read-only mount of the
-checkout, so a diagram reaching for a remote font fails loudly rather
-than rendering one way here and another way on a runner with a
-different egress path. The image is pinned to a tag *and* that tag's
+container is a third-party image driving a browser over repository
+content, so it runs with `--network none` and a read-only mount of the
+checkout. That also makes a diagram reaching for a remote font fail
+loudly rather than render one way here and another way on a runner
+with a different egress path. The image is pinned to a tag *and* that tag's
 digest, and `tools/mermaid-lint.sh` is the fleet's only copy of that
 pin. Renovate's stock managers do not read a docker reference out of a
 shell script, so a custom regex manager in `renovate.json` does: it
