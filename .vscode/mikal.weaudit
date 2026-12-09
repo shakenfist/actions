@@ -803,6 +803,34 @@
     {
       "path": "PUSH-AUDIT.md",
       "author": "mikal"
+    },
+    {
+      "path": "docs/actions.md",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/proxmox-substrate.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/mermaid-lint-exclude",
+      "author": "mikal"
+    },
+    {
+      "path": "SECURITY.md",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_proxmox_shell_validation.py",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/ci.md",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/consuming.md",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],

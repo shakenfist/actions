@@ -37,6 +37,10 @@
       "sha": "189610eb241bbecbf11c6459f874c97ff80c0359",
       "date": "2026-10-20"
     },
+    ".github/workflows/proxmox-substrate.yml": {
+      "sha": "e0797c3f2a9f192b05d8ff6884fa70664ccd10cb",
+      "date": "2026-12-10"
+    },
     ".github/workflows/prune-reviews.yml": {
       "sha": "e26503ce741b47a1e1fa6edceae8ab710619ac54",
       "date": "2026-11-22"
@@ -68,6 +72,10 @@
     "README.md": {
       "sha": "2c87ed53750886f56dd4c165050d59bea8bba364",
       "date": "2026-12-04"
+    },
+    "SECURITY.md": {
+      "sha": "85a3dfb5efb7dc49ad45b31cf94f0e8fbd2b6e64",
+      "date": "2026-12-10"
     },
     "ansible/ci-dependencies.yml": {
       "sha": "b5b70aa1f49028e8f45fc5e8261d435350e00723",
@@ -249,13 +257,25 @@
       "sha": "116f874cb8207836eef1ea481969f6320027bae5",
       "date": "2026-12-05"
     },
+    "docs/actions.md": {
+      "sha": "cbe7306a4d1a551a919d66e38c2d554107ed7998",
+      "date": "2026-12-10"
+    },
     "docs/ansible.md": {
       "sha": "b3dc1ebd976e77b3b03dc3e5dc7317cf8d541963",
       "date": "2026-12-09"
     },
+    "docs/ci.md": {
+      "sha": "c8ec45e0cb38393d5701636579345e0f42276436",
+      "date": "2026-12-10"
+    },
     "docs/component-docs.md": {
       "sha": "a0e1bc7d0b9b50747a62e2defad6287065ad8efe",
       "date": "2026-10-10"
+    },
+    "docs/consuming.md": {
+      "sha": "a3f390aacbbd208e98eb7b88c170ddc519129c2f",
+      "date": "2026-12-10"
     },
     "etc/ovirt-45-rocky-8-answers.conf.j2": {
       "sha": "4802c385bd667ac7a7dd9fa7dda3f85df861f3bc",
@@ -465,6 +485,10 @@
       "sha": "0c6ad227639a462b4a3469d62aff544ef033452a",
       "date": "2026-12-05"
     },
+    "tests/test_proxmox_shell_validation.py": {
+      "sha": "3ea84b2626370801ea977d0aaa6182ff01848d24",
+      "date": "2026-12-10"
+    },
     "tests/test_render_review.py": {
       "sha": "08a529c95c20ebcce76834d9f49af4eb8eacb872",
       "date": "2026-10-22"
@@ -632,6 +656,10 @@
     "tools/install-collection.sh": {
       "sha": "613c9d4fda551ac6f5bd9b4fe6defd9c7efd5df8",
       "date": "2026-12-09"
+    },
+    "tools/mermaid-lint-exclude": {
+      "sha": "c584ad21e9c1927e63dd0983882bd444a8833bd3",
+      "date": "2026-12-10"
     },
     "tools/mermaid-lint.sh": {
       "sha": "fe2f0d04acb53b93600d9a95713a166f54eb599b",
