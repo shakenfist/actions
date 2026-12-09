@@ -589,10 +589,13 @@ Ansible run from the runner itself, the same reason `build-smoke-cluster`
 gives for its own minimum, and a sizeless `vm` job silently falls back
 to `xs` (see `AGENTS.md`, *A `vm` runs-on must also name a size*). A
 caller that fits `s` names `s-cloud` in its place, since the job builds
-a cloud (`runs-on: [self-hosted, vm, <image>, s-cloud]`); one that needs
-more keeps its plain size, as `proxmox-substrate.yml` does with `m`. See
-"Runner sizes for jobs that build a cloud" in
-[consuming.md](consuming.md).
+a cloud (`runs-on: [self-hosted, vm, <image>, s-cloud]`), which is what
+`proxmox-substrate.yml`, this repository's own caller, does. A caller
+that genuinely needs more than `s`'s 4096 MB keeps its plain size and
+marks the line `audit-ok: cloud-runner-size` with the measurement, since
+the cloud tokens exist only at that footprint. "Runner sizes for jobs
+that build a cloud" in [consuming.md](consuming.md) shows the marker's
+form.
 
 **Inputs:**
 

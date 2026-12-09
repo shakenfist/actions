@@ -63,16 +63,23 @@ jobs:
     if: |
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, vm, debian-13, m]
+    # A cloud token, not a plain size: this job builds a cloud, and must
+    # not set the capacity claim of the small jobs in the plain s pool.
+    # s-cloud is s's footprint, 2 vCPU and 4096 MB, which is enough
+    # because the hypervisor is a Shaken Fist instance and the runner only
+    # drives the ansible. A deploy that outgrows it takes a plain size
+    # with an "audit-ok: cloud-runner-size" marker giving the measurement;
+    # see docs/consuming.md, "Runner sizes for jobs that build a cloud".
+    runs-on: [self-hosted, vm, debian-13, s-cloud]
     timeout-minutes: 90
     permissions:
       contents: read
     # One entry per Proxmox release this action claims to support: a
     # release nothing deploys is a release nothing would notice breaking,
     # and install.yml picks the suite, keyring and kernel from the base
-    # image, so the paths genuinely differ. Each entry books an `m` runner
-    # for up to 75 minutes on every Proxmox-touching pull request; the path
-    # filter, not the matrix, bounds that.
+    # image, so the paths genuinely differ. Each entry books an `s-cloud`
+    # runner for up to 75 minutes on every Proxmox-touching pull request;
+    # the path filter, not the matrix, bounds that.
     #
     # fail-fast: false because each entry answers its own question, and
     # cancelling one loses the comparison the matrix exists to make. The
