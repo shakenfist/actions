@@ -4,8 +4,9 @@
 #
 # Run on the CI runner: copy shakenfist's tools/ci_headroom_probe.py to the
 # cluster primary and start it in the background, sampling cluster resources
-# through the test step. The probe and its summariser live in shakenfist, so
-# this script holds no analysis logic.
+# through the test step. Keep the analysis out of this script: the probe and
+# its summariser live in shakenfist so that both halves of their JSONL format
+# are unit-tested on an ordinary pull request, which a change here cannot be.
 #
 # max-seconds is required, and the caller derives it from the test step's
 # timeout. The probe caps itself because smoke-cluster.yml sets
