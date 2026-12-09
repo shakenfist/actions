@@ -37,10 +37,6 @@
       "sha": "189610eb241bbecbf11c6459f874c97ff80c0359",
       "date": "2026-10-20"
     },
-    ".github/workflows/proxmox-substrate.yml": {
-      "sha": "baa9203267232b7ba78ea74584ca08e5a38c4958",
-      "date": "2026-12-08"
-    },
     ".github/workflows/prune-reviews.yml": {
       "sha": "e26503ce741b47a1e1fa6edceae8ab710619ac54",
       "date": "2026-11-22"
@@ -253,25 +249,13 @@
       "sha": "116f874cb8207836eef1ea481969f6320027bae5",
       "date": "2026-12-05"
     },
-    "docs/actions.md": {
-      "sha": "2ad0746d158d04b0ce24c834910654c19ca095e6",
-      "date": "2026-12-09"
-    },
     "docs/ansible.md": {
       "sha": "b3dc1ebd976e77b3b03dc3e5dc7317cf8d541963",
-      "date": "2026-12-09"
-    },
-    "docs/ci.md": {
-      "sha": "840abfe499fddf196eb03120c3dab5eed0b2819d",
       "date": "2026-12-09"
     },
     "docs/component-docs.md": {
       "sha": "a0e1bc7d0b9b50747a62e2defad6287065ad8efe",
       "date": "2026-10-10"
-    },
-    "docs/consuming.md": {
-      "sha": "faeb9d52ae8cd460bdc7913b5c4c551dc075ee48",
-      "date": "2026-12-09"
     },
     "etc/ovirt-45-rocky-8-answers.conf.j2": {
       "sha": "4802c385bd667ac7a7dd9fa7dda3f85df861f3bc",
@@ -479,10 +463,6 @@
     },
     "tests/test_proxmox_install_tasks.py": {
       "sha": "0c6ad227639a462b4a3469d62aff544ef033452a",
-      "date": "2026-12-05"
-    },
-    "tests/test_proxmox_shell_validation.py": {
-      "sha": "87411846f85b38660e3fe62518f015b78008188b",
       "date": "2026-12-05"
     },
     "tests/test_render_review.py": {
