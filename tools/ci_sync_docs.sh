@@ -27,6 +27,7 @@ for external in \
         clingwrap \
         development \
         agent-python \
+        andris \
         hunkydory \
         instar \
         kerbside \
@@ -40,6 +41,24 @@ for external in \
     mv ${GITHUB_WORKSPACE}/mkdocs.yml.new ${GITHUB_WORKSPACE}/mkdocs.yml
     git add docs/components/${external}
 done
+
+# Every placeholder in the template must have been substituted by the loop
+# above. One left over means the template names a component this script does
+# not sync -- the two repositories were changed out of order -- and committing
+# it would publish an mkdocs.yml which is not valid YAML, taking the whole
+# site down rather than just omitting a section. Stop instead, with the
+# unsubstituted names in the log.
+leftover=$(grep -o '%%[^%]*%%' ${GITHUB_WORKSPACE}/mkdocs.yml || true)
+if [ -n "${leftover}" ]; then
+    echo "Unsubstituted mkdocs.yml placeholders:"
+    echo "${leftover}"
+    echo
+    echo "Each names a component in shakenfist's mkdocs.yml.tmpl which this"
+    echo "script does not sync. Add it to the loop above, and to the checkout"
+    echo "steps in shakenfist's sync-external-docs.yml, or remove it from the"
+    echo "template. Nothing has been committed."
+    exit 1
+fi
 
 mv ${GITHUB_WORKSPACE}/mkdocs.yml ${GITHUB_WORKSPACE}/shakenfist/mkdocs.yml
 
