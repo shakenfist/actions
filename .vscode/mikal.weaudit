@@ -811,6 +811,38 @@
     {
       "path": "docs/consuming.md",
       "author": "mikal"
+    },
+    {
+      "path": "tools/ci_headroom_launch.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci_sync_docs.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci-prune-reviews.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/mermaid-lint.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/source-size-ratchet.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_ci_sync_docs.py",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/component-docs.md",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/actions.md",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],

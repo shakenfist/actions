@@ -257,6 +257,10 @@
       "sha": "116f874cb8207836eef1ea481969f6320027bae5",
       "date": "2026-12-05"
     },
+    "docs/actions.md": {
+      "sha": "3e48927a58bb2ed7b52e6f3c42a896704dbeee61",
+      "date": "2026-12-11"
+    },
     "docs/ansible.md": {
       "sha": "b3dc1ebd976e77b3b03dc3e5dc7317cf8d541963",
       "date": "2026-12-09"
@@ -264,6 +268,10 @@
     "docs/ci.md": {
       "sha": "c8ec45e0cb38393d5701636579345e0f42276436",
       "date": "2026-12-10"
+    },
+    "docs/component-docs.md": {
+      "sha": "7e19199da2322a054001404ca6020b62e1476caf",
+      "date": "2026-12-11"
     },
     "docs/consuming.md": {
       "sha": "a3f390aacbbd208e98eb7b88c170ddc519129c2f",
@@ -429,6 +437,10 @@
       "sha": "0b0cf1599fdf5fdbff465b6c5ed8c6caeef3b2c2",
       "date": "2026-10-22"
     },
+    "tests/test_ci_sync_docs.py": {
+      "sha": "b8f5a7cf731d0d554e19203dc7a049a7fbbdd181",
+      "date": "2026-12-11"
+    },
     "tests/test_documentation_links.py": {
       "sha": "72342d376d1ec685076d50c0bb8f8982e06d3a40",
       "date": "2026-09-07"
@@ -577,6 +589,10 @@
       "sha": "8e290bf9bf7e6f4c7874b571b07c99c713673ef0",
       "date": "2026-12-09"
     },
+    "tools/ci-prune-reviews.sh": {
+      "sha": "3c00a9489c0b571bfdd0d1f1170344cfc33b44ff",
+      "date": "2026-12-11"
+    },
     "tools/ci-redeploy-check.py": {
       "sha": "d0d1ddea382935bbdf95e25a0d0e9d63bd333d5f",
       "date": "2026-10-10"
@@ -601,6 +617,10 @@
       "sha": "ad7850e683ebd5878ef333b56488cea39b8487d1",
       "date": "2026-12-09"
     },
+    "tools/ci_headroom_launch.sh": {
+      "sha": "873fb24f76efe474cf416f1e16f47bed2d90e859",
+      "date": "2026-12-11"
+    },
     "tools/ci_headroom_verdict.sh": {
       "sha": "245eb57449c1dfb05ae120cb56d736708531345a",
       "date": "2026-12-09"
@@ -620,6 +640,10 @@
     "tools/ci_node_checks.sh": {
       "sha": "4aee6c380d84d1da06be323b4636113ba0f03f6d",
       "date": "2026-12-09"
+    },
+    "tools/ci_sync_docs.sh": {
+      "sha": "41d8b69066921dff39dabb65859f82fa1d588022",
+      "date": "2026-12-11"
     },
     "tools/clone_with_depends.py": {
       "sha": "caf9375af0cc1e598b566e6b49e1ac80cb30dfc4",
@@ -644,6 +668,10 @@
     "tools/mermaid-lint-exclude": {
       "sha": "c584ad21e9c1927e63dd0983882bd444a8833bd3",
       "date": "2026-12-10"
+    },
+    "tools/mermaid-lint.sh": {
+      "sha": "f07b15e0d05a6e620a69ad8c08917d35191164fd",
+      "date": "2026-12-11"
     },
     "tools/network_allocation_torture.sh": {
       "sha": "0ca9739a3893579bb61787a014435b0dc38a7a1f",
@@ -728,6 +756,10 @@
     "tools/run_remote": {
       "sha": "606646352c6daa7bed06d00d7c87c5bb236bb6a3",
       "date": "2026-09-10"
+    },
+    "tools/source-size-ratchet.py": {
+      "sha": "fc49514ac8ef84b5999beecefc02bfcdcb1ce924",
+      "date": "2026-12-11"
     },
     "tools/start-test-target.py": {
       "sha": "184bfbc96fb816646b1de1905e4e266bcacf8a9f",
