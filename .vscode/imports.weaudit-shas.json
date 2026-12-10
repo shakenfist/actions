@@ -11,17 +11,6 @@
         "commit": "28ebac12ef1aa4d9a05d6400e073602aa8f4ecdf",
         "verified": true
       }
-    },
-    "tools/ci-prune-reviews.sh": {
-      "sha": "3c00a9489c0b571bfdd0d1f1170344cfc33b44ff",
-      "date": "2026-11-01",
-      "imported": {
-        "repo": "shakenfist/development",
-        "reviewer": "mikal",
-        "path": "templates/review-tracking/ci-prune-reviews.sh",
-        "commit": "d8055a5e16965c0780483c737cca94caeabe81d8",
-        "verified": true
-      }
     }
   }
 }
