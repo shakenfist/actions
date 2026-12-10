@@ -173,10 +173,6 @@
       "author": "mikal"
     },
     {
-      "path": "docs/component-docs.md",
-      "author": "mikal"
-    },
-    {
       "path": "tools/ci-redeploy-check.py",
       "author": "mikal"
     },
@@ -266,10 +262,6 @@
     },
     {
       "path": "tools/check-dist.py",
-      "author": "mikal"
-    },
-    {
-      "path": "tools/ci_sync_docs.sh",
       "author": "mikal"
     },
     {

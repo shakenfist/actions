@@ -265,10 +265,6 @@
       "sha": "c8ec45e0cb38393d5701636579345e0f42276436",
       "date": "2026-12-10"
     },
-    "docs/component-docs.md": {
-      "sha": "a0e1bc7d0b9b50747a62e2defad6287065ad8efe",
-      "date": "2026-10-10"
-    },
     "docs/consuming.md": {
       "sha": "a3f390aacbbd208e98eb7b88c170ddc519129c2f",
       "date": "2026-12-10"
@@ -624,10 +620,6 @@
     "tools/ci_node_checks.sh": {
       "sha": "4aee6c380d84d1da06be323b4636113ba0f03f6d",
       "date": "2026-12-09"
-    },
-    "tools/ci_sync_docs.sh": {
-      "sha": "f0df2951676381983eef782d35399b81596fff97",
-      "date": "2026-10-21"
     },
     "tools/clone_with_depends.py": {
       "sha": "caf9375af0cc1e598b566e6b49e1ac80cb30dfc4",
