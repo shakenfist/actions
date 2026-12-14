@@ -207,6 +207,6 @@ for how this works, including how to verify the attestations.
 | tools/require-ci-success.py | mikal | 2026-10-21 | de9ce7ccd838 | - |
 | tools/review-tracking.sh | mikal | 2026-11-19 | fcadd30b9cea | - |
 | tools/run_remote | mikal | 2026-09-10 | 606646352c6d | - |
-| tools/source-size-ratchet.py | mikal | 2026-12-11 | fc49514ac8ef | - |
+| tools/source-size-ratchet.py | mikal | 2026-12-11 | 9418050c80fc | development@0935cbc7834c |
 | tools/start-test-target.py | mikal | 2026-11-19 | 184bfbc96fb8 | - |
 | tools/sync_component_docs.py | mikal | 2026-10-10 | 1333849ce1ba | - |

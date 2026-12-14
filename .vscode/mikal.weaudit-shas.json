@@ -757,10 +757,6 @@
       "sha": "606646352c6daa7bed06d00d7c87c5bb236bb6a3",
       "date": "2026-09-10"
     },
-    "tools/source-size-ratchet.py": {
-      "sha": "fc49514ac8ef84b5999beecefc02bfcdcb1ce924",
-      "date": "2026-12-11"
-    },
     "tools/start-test-target.py": {
       "sha": "184bfbc96fb816646b1de1905e4e266bcacf8a9f",
       "date": "2026-11-19"

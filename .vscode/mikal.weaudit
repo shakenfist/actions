@@ -829,10 +829,6 @@
       "author": "mikal"
     },
     {
-      "path": "tools/source-size-ratchet.py",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_ci_sync_docs.py",
       "author": "mikal"
     },
