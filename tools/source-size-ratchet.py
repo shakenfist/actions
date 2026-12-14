@@ -2,14 +2,14 @@
 
 """Stop long source files, and long comment blocks, from growing silently.
 
-A ratchet on the length of source files and of their comment blocks,
-copied verbatim from shakenfist/development's
-templates/source-size-ratchet/ into tools/source-size-ratchet.py. It
-never forces a file to be split or a comment cut. A file or block over
-its threshold may stay exactly as long as it is for ever; what it may
-not do is grow, or a new one cross the threshold, without a pull request
-saying so in a place a reviewer cannot scroll past -- a one-line edit to
-a baseline. Comment blocks, below, says how blocks are found.
+A ratchet on the length of source files and of their comment blocks.
+Every copy is tools/source-size-ratchet.py, verbatim from
+templates/source-size-ratchet/ in shakenfist/development. It never
+forces a file to be split or a comment cut. A file or block over its
+threshold may stay exactly as long as it is for ever; what it may not
+do is grow, or a new one cross the threshold, without a pull request
+saying so in a place a reviewer cannot scroll past -- a one-line edit
+to a baseline. Comment blocks, below, says how blocks are found.
 
 What is counted. Every file `git ls-files` reports whose name ends in
 one of SOURCE_EXTENSIONS, so untracked trees (target/, .cargo-cache/,
@@ -44,14 +44,14 @@ COMMENT_MARKERS -- the source extensions but .css, which has no line
 comment, plus shell, YAML, TOML and .cfg -- is also searched for
 comment blocks, in the same read that counts its lines. A line is a
 comment line when, after its indent, it begins with its file's marker:
-`#`, or `//` but not a `///` or `//!` doc comment, though a `////` ruler
-is one; a first line beginning `#!` is a shebang, not a comment. A block is a run of comment lines with no code
-line between them. Blank lines neither end a block nor count towards
-it, so a file of nothing but comments is one block. A block longer than
-BLOCK_THRESHOLD lines is oversize, and a file's entry is two numbers:
-the total length of its oversize blocks and the length of its longest.
-Either rising past its entry fails, so one block cannot grow by
-another paying for it.
+`#`, or `//` but not a `///` or `//!` doc comment, though a `////`
+ruler is one; a first line beginning `#!` is a shebang, not a comment.
+A block is a run of comment lines with no code line between them. Blank
+lines neither end a block nor count towards it, so a file of nothing
+but comments is one block. A block longer than BLOCK_THRESHOLD lines is
+oversize, and a file's entry is two numbers: the total length of its
+oversize blocks and the length of its longest. Either rising past its
+entry fails, so one block cannot grow by another paying for it.
 
 The detector matches bytes at the start of a line and parses nothing
 else. A marker after code, in a string or in a URL never makes a
@@ -322,8 +322,8 @@ def scan(path, marker):
         blocks = []
         number = start = length = 0
         for number, text in enumerate(line_starts(f), start=1):
-            doc = text.startswith(excluded) and not text.startswith(readmitted)
-            if text.startswith(opener) and not doc and not (number == 1 and shebang):
+            if (text.startswith(opener) and (not text.startswith(excluded) or text.startswith(readmitted))
+                    and not (number == 1 and shebang)):
                 if not length:
                     start = number
                 length += 1
