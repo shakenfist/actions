@@ -190,9 +190,17 @@ def update_markdown_links(
             if path.startswith('./'):
                 path = path[2:]
 
-        # Pages pretend to be directories for reasons
+        # Pages pretend to be directories for reasons. A directory's
+        # index.md or README.md is the directory's page, and mkdocs serves
+        # it at the directory itself, so a link to one keeps the directory
+        # path rather than gaining a second component it would 404 on
+        # (issue #321).
         if path.endswith('.md'):
-            path = path.replace('.md', '/')
+            directory, _, basename = path.rpartition('/')
+            if basename in ('index.md', 'README.md'):
+                path = f'{directory}/' if directory else ''
+            else:
+                path = path.replace('.md', '/')
 
         # Build the new absolute path
         new_path = f'/components/{component_name}/{path}'
