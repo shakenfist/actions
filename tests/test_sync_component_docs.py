@@ -118,3 +118,55 @@ class NavSectionTitleTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class UpdateMarkdownLinksTests(unittest.TestCase):
+    """Links to a directory's own page keep the directory.
+
+    mkdocs builds commentary/index.md to commentary/index.html and serves
+    it at commentary/, and treats a README.md the same way when there is
+    no index.md. Rewriting either to commentary/index/ gives a URL nothing
+    serves, which is what instar's synced tree had five of (issue #321).
+    """
+
+    def link(self, link, file_rel_path=None):
+        return sync.update_markdown_links(
+            'See [it](%s).' % link, 'kerbside', file_rel_path)
+
+    def test_a_file_link_gains_a_slash(self):
+        self.assertEqual(
+            'See [it](/components/kerbside/notes/channels/).',
+            self.link('notes/channels.md'))
+
+    def test_a_subdirectory_index_keeps_its_directory(self):
+        self.assertEqual(
+            'See [it](/components/kerbside/commentary/).',
+            self.link('commentary/index.md'))
+
+    def test_a_subdirectory_readme_keeps_its_directory(self):
+        self.assertEqual(
+            'See [it](/components/kerbside/image_notes/).',
+            self.link('image_notes/README.md'))
+
+    def test_a_component_root_index_is_the_component_root(self):
+        self.assertEqual(
+            'See [it](/components/kerbside/).', self.link('index.md'))
+        self.assertEqual(
+            'See [it](/components/kerbside/).', self.link('./index.md'))
+
+    def test_a_relative_directory_index_resolves_to_its_directory(self):
+        self.assertEqual(
+            'See [it](/components/kerbside/plans/).',
+            self.link('../plans/index.md', Path('testing/test-images.md')))
+
+    def test_an_anchor_survives_the_rewrite(self):
+        self.assertEqual(
+            'See [it](/components/kerbside/commentary/#limits).',
+            self.link('commentary/index.md#limits'))
+
+    def test_a_file_named_like_an_index_is_not_a_directory_page(self):
+        # Only the basename decides. A file called myindex.md is a page of
+        # its own and keeps the trailing slash a page link gets.
+        self.assertEqual(
+            'See [it](/components/kerbside/notes/myindex/).',
+            self.link('notes/myindex.md'))
