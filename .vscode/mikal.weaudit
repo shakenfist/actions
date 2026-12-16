@@ -785,10 +785,6 @@
       "author": "mikal"
     },
     {
-      "path": "PUSH-AUDIT.md",
-      "author": "mikal"
-    },
-    {
       "path": ".github/workflows/proxmox-substrate.yml",
       "author": "mikal"
     },
