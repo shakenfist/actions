@@ -116,5 +116,48 @@ class NavSectionTitleTests(unittest.TestCase):
         self.assertEqual(['guide.md', 'index.md'], copied)
 
 
+class DirectoryOwnPageLinkTests(unittest.TestCase):
+    """A link to a directory's own page names the directory (issue #321).
+
+    ``update_markdown_links()`` replaced ``.md`` with ``/`` for every page,
+    so ``commentary/index.md`` became ``commentary/index/``. mkdocs builds
+    ``index.md`` to ``index.html`` and serves it at ``commentary/``, and it
+    serves a ``README.md`` the same way when there is no ``index.md``
+    beside it, so both of those links 404'd. A page which merely ends in
+    ``index.md`` is still a page of its own.
+    """
+
+    def test_a_subdirectory_index_names_its_directory(self):
+        self.assertEqual(
+            '](/components/instar/commentary/)',
+            sync.update_markdown_links('](commentary/index.md)', 'instar'))
+
+    def test_a_subdirectory_readme_names_its_directory(self):
+        self.assertEqual(
+            '](/components/instar/image_notes/)',
+            sync.update_markdown_links('](image_notes/README.md)', 'instar'))
+
+    def test_a_root_index_names_the_component_root(self):
+        self.assertEqual(
+            '](/components/instar/)',
+            sync.update_markdown_links('](index.md)', 'instar'))
+
+    def test_a_relative_index_from_a_subdirectory_resolves_first(self):
+        self.assertEqual(
+            '](/components/instar/plans/)',
+            sync.update_markdown_links(
+                '](../plans/index.md)', 'instar', Path('qcow2/page.md')))
+
+    def test_an_anchor_survives_the_directory_link(self):
+        self.assertEqual(
+            '](/components/instar/commentary/#intro)',
+            sync.update_markdown_links('](commentary/index.md#intro)', 'instar'))
+
+    def test_a_page_ending_in_index_is_still_a_page(self):
+        self.assertEqual(
+            '](/components/instar/notes/myindex/)',
+            sync.update_markdown_links('](notes/myindex.md)', 'instar'))
+
+
 if __name__ == '__main__':
     unittest.main()

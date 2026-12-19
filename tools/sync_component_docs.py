@@ -190,9 +190,18 @@ def update_markdown_links(
             if path.startswith('./'):
                 path = path[2:]
 
-        # Pages pretend to be directories for reasons
+        # Pages pretend to be directories for reasons. A directory's own
+        # page is the exception: mkdocs builds index.md to index.html and
+        # serves it at the directory, and serves a README.md the same way
+        # when there is no index.md beside it, so a link to either names
+        # the directory rather than a page inside it (issue #321). A page
+        # which merely ends in "index.md" is not a directory's page.
         if path.endswith('.md'):
-            path = path.replace('.md', '/')
+            directory, _, basename = path.rpartition('/')
+            if basename in ('index.md', 'README.md'):
+                path = f'{directory}/' if directory else ''
+            else:
+                path = path.replace('.md', '/')
 
         # Build the new absolute path
         new_path = f'/components/{component_name}/{path}'
