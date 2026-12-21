@@ -92,8 +92,10 @@ jobs:
     # tests and gitleaks-scan.sh -- on a self-hosted runner holding
     # /srv/github/id_ci, the key smoke-cluster.yml and tools/run_remote use
     # to reach every node in the CI mesh. pr-auto-review.yml carries the
-    # same condition. A skipped job still satisfies branch protection, so
-    # this wedges no required check (docs/ci.md, "Pull request lane").
+    # same condition, and this repository does not pass its
+    # allow_external input, which is the one thing that relaxes it. A
+    # skipped job still satisfies branch protection, so this wedges no
+    # required check (docs/ci.md, "Pull request lane").
     #
     # That is also why the filter must fail open: without !cancelled() a
     # failed check_paths would skip the lane and read as green. A failed

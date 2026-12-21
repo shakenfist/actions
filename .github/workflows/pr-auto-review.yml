@@ -7,30 +7,112 @@
 # a PR whose last commit is the bot's, so a bot commit cannot set off a
 # review that sets off another.
 #
+
 # SECURITY: the diff and tree the reviewer reads are untrusted, and the
 # runners are a shared, long-lived pool. review-pr-with-claude gives Claude
 # Code read-only tools in the checkout, no token and no Claude settings
-# files, but the job holds pull-requests: write and a fork's diff arrives
-# unread by any human, so only same-repository PRs are reviewed. Reviewing
-# forks would need the reviewer sandboxed first.
+# files, but the job holds pull-requests: write, so a fork's branch is
+# reviewed only where the caller passed allow_external and a maintainer
+# labelled it. Security model: development docs/ci-review-automation.md.
 
 name: Automated PR review
 
 on:
   workflow_call:
+    inputs:
+      allow_external:
+        description: >
+          Review a pull request from a fork when a maintainer has
+          labelled it. Off by default: it puts somebody else's branch in
+          front of a job holding pull-requests: write, so a project opts
+          in rather than inheriting it from whatever lands in this
+          repository. The label is read live from the API, not from the
+          event, because the maintainer applies it after the run was
+          created.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   pull-requests: write
 
+env:
+  # The one label, fleet-wide, so a reader of any pull request and the
+  # weekly audit are looking at the same name. Applying it needs write
+  # access to the repository, which is the whole of its value.
+  EXTERNAL_LABEL: external-review-ok
+
 jobs:
+  # Whether a fork pull request is one a maintainer has cleared. On a
+  # static runner, before anything reaches the scarce claude-code pool,
+  # and skipped entirely for a same-repository head, which is allowed by
+  # its origin alone.
+  #
+  # The label is read from the API rather than from
+  # github.event.pull_request.labels, which is the payload as it was when
+  # the run was *created*. For the pull requests this exists for that
+  # payload is always wrong: an external contributor's push creates a run
+  # which waits for a maintainer's approval, and the maintainer reads the
+  # patch, labels it and approves it afterwards -- so the event carries
+  # the labels from before the label was applied. A gate on the payload
+  # would refuse exactly the pull requests it was built to let through,
+  # and only on the *next* push would it start working, which is the kind
+  # of bug that gets diagnosed as "the reviewer is flaky".
+  external_gate:
+    name: "External contribution gate"
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name != github.repository &&
+      inputs.allow_external
+    runs-on: [self-hosted, static]
+    # One API call. Anything beyond this is a hang.
+    timeout-minutes: 10
+    outputs:
+      labelled: ${{ steps.label.outputs.labelled }}
+    steps:
+      - name: Look for the label
+        id: label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Fail-closed by construction: the output is written only on
+          # the path which read an answer, so a failed query leaves it
+          # empty and the review job's own check refuses. Writing
+          # "false" here and letting the step fail would be the same
+          # thing more verbosely, but an exit on the error also puts the
+          # reason in the run's own log where a reader looks for it.
+          if ! labels=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/labels" \
+              --paginate --jq '.[].name'); then
+            echo "Could not read this pull request's labels, so whether"
+            echo "a maintainer has cleared it is unknown. Refusing."
+            exit 1
+          fi
+          echo "Labels: ${labels:-<none>}"
+          if printf '%s\n' "${labels}" | grep -qxF "${EXTERNAL_LABEL}"; then
+            echo "labelled=true" >> "$GITHUB_OUTPUT"
+            echo "Cleared for review by the ${EXTERNAL_LABEL} label."
+          else
+            echo "labelled=false" >> "$GITHUB_OUTPUT"
+            echo "Not reviewing: no ${EXTERNAL_LABEL} label. A maintainer"
+            echo "adds it once they have read the change."
+          fi
+
   review:
     name: "Automated reviewer"
+    needs: [external_gate]
     # Fork PRs are excluded here rather than in each caller, so the
     # restriction cannot be lost when a project edits its CI workflow.
-    if: |
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+    # always() is what lets this run at all for a same-repository head,
+    # whose gate job is skipped; it is safe because every disjunct below
+    # is positive. A skipped, failed or cancelled gate leaves
+    # needs.external_gate.outputs.labelled empty, which is not 'true'.
+    if: >-
+      always() && github.event_name == 'pull_request' &&
+      (github.event.pull_request.head.repo.full_name == github.repository ||
+       needs.external_gate.outputs.labelled == 'true')
     runs-on: [self-hosted, claude-code]
     # A review normally finishes in three to six minutes. Without this
     # the job inherits the six hour GitHub default, so a wedged Claude
@@ -93,6 +175,22 @@ jobs:
         if: steps.check_bot.outputs.is_bot != 'true'
         # No "force" here, so the action skips a PR the bot has already
         # reviewed. pr-re-review.yml passes force to override that.
+        #
+        # review-scope is what makes an external contribution iterate.
+        # On an internal pull request a round ends with somebody
+        # commenting the re-review trigger, and only a user with write
+        # access may use it -- so on a fork the loop would stop after
+        # one review, with the contributor pushing fixes nothing looks
+        # at. Scoping the gate to the head reviews each new commit
+        # instead. It cannot run away: every push from a fork needs a
+        # maintainer's approval before any workflow runs at all, so the
+        # approval click already bounds how often this happens.
         uses: shakenfist/actions/review-pr-with-claude@main
         with:
           pr-number: ${{ github.event.pull_request.number }}
+          review-scope: >-
+            ${{ github.event.pull_request.head.repo.full_name
+                == github.repository && 'pull-request' || 'head' }}
+          external-contribution: >-
+            ${{ github.event.pull_request.head.repo.full_name
+                != github.repository }}

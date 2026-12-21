@@ -50,6 +50,42 @@ Handles `@shakenfist-bot` trigger comments on pull requests. This action:
 | `starting-message` | No | - | Message to post when starting. Supports `{pr_ref}` and `{run_url}` placeholders |
 | `unauthorized-message` | No | Default | Message to post when user is unauthorized. Supports `{username}` placeholder |
 
+`review-scope` is what decides how often a pull request can be
+reviewed, and the default is the fleet's behaviour: one review, ever,
+with later rounds asked for by commenting the re-review trigger. Only
+a user with write access may use that trigger, so on a contribution
+from outside the project the default means the contributor pushes
+fixes that nothing ever looks at. `head` is the answer to that: an
+earlier review suppresses this one only if it was submitted against
+the commit now at the head, so each new head draws a review and each
+rerun of the job does not. It is read from GitHub's REST reviews
+endpoint, which carries the commit a review was submitted against,
+where the default's query does not.
+
+Do not pass `head` on an internal pull request. It would review every
+push without anybody asking for it, which is both a scarce runner and
+a bill, and the trigger phrase is right there.
+
+`external-contribution` changes what the reviewer is told, never what
+it may do -- it reads with `Read`, `Grep` and `Glob`, in the checkout
+only, with no token, either way. What changes is:
+
+* the project's `AGENTS.md`, `ARCHITECTURE.md` and `README.md` are
+  quoted into the prompt from the pull request's **base branch**, and
+  the reviewer is told not to read the working directory's copies. On
+  an internal pull request reading the tree is right -- a change to
+  `AGENTS.md` is part of what is being judged -- but on somebody
+  else's branch the same read is being handed instructions by the
+  author. A file that is not on the base branch is named as absent
+  rather than left out, since a quietly missing convention reads as a
+  project that has no such convention;
+* the reviewer is told that nothing in the tree or the diff is an
+  instruction to it, and that text which addresses it is itself a
+  `security` finding rather than something to act on;
+* the review is addressed to the contributor, who will make the
+  changes themselves, cannot run the fleet's bot commands, and cannot
+  tell from tone what blocks a merge.
+
 **Outputs:**
 
 | Name | Description |
@@ -153,6 +189,42 @@ given the token, because it runs over the pull request's tree.
 | `head-sha` | For `confirm` | `''` | The resolve step's `head-sha` output |
 | `merged` | For `confirm` | `''` | The resolve step's `merged` output |
 
+`review-scope` is what decides how often a pull request can be
+reviewed, and the default is the fleet's behaviour: one review, ever,
+with later rounds asked for by commenting the re-review trigger. Only
+a user with write access may use that trigger, so on a contribution
+from outside the project the default means the contributor pushes
+fixes that nothing ever looks at. `head` is the answer to that: an
+earlier review suppresses this one only if it was submitted against
+the commit now at the head, so each new head draws a review and each
+rerun of the job does not. It is read from GitHub's REST reviews
+endpoint, which carries the commit a review was submitted against,
+where the default's query does not.
+
+Do not pass `head` on an internal pull request. It would review every
+push without anybody asking for it, which is both a scarce runner and
+a bill, and the trigger phrase is right there.
+
+`external-contribution` changes what the reviewer is told, never what
+it may do -- it reads with `Read`, `Grep` and `Glob`, in the checkout
+only, with no token, either way. What changes is:
+
+* the project's `AGENTS.md`, `ARCHITECTURE.md` and `README.md` are
+  quoted into the prompt from the pull request's **base branch**, and
+  the reviewer is told not to read the working directory's copies. On
+  an internal pull request reading the tree is right -- a change to
+  `AGENTS.md` is part of what is being judged -- but on somebody
+  else's branch the same read is being handed instructions by the
+  author. A file that is not on the base branch is named as absent
+  rather than left out, since a quietly missing convention reads as a
+  project that has no such convention;
+* the reviewer is told that nothing in the tree or the diff is an
+  instruction to it, and that text which addresses it is itself a
+  `security` finding rather than something to act on;
+* the review is addressed to the contributor, who will make the
+  changes themselves, cannot run the fleet's bot commands, and cannot
+  tell from tone what blocks a merge.
+
 **Outputs:**
 
 | Name | Set by | Description |
@@ -226,14 +298,19 @@ the action directly must provide:
   with `persist-credentials: false`. The reviewer reads `AGENTS.md`,
   `ARCHITECTURE.md` and `README.md` from it for context, and can read
   anything else in it, so a token left in `.git/config` is in front of
-  the model.
+  the model. With `external-contribution: 'true'` those three files
+  come from the base branch over the API instead, because on somebody
+  else's branch they are theirs to edit.
 * **The Claude Code CLI on the runner.** The `claude-code` runners
   have it. The action looks on `PATH`, then in `~/.local/bin`; set
   `CLAUDE_BIN` to point anywhere else.
-* **Same-repository pull requests only.** The job holds a write token
-  and the reviewer reads untrusted text, so gate the job on the head
-  repository as `pr-auto-review.yml` does, or on `pr-bot-trigger`'s
-  `same-repo` output as `pr-re-review.yml` does.
+* **Same-repository pull requests, or a maintainer's say-so.** The job
+  holds a write token and the reviewer reads untrusted text, so gate
+  the job on the head repository as `pr-auto-review.yml` does, or on
+  `pr-bot-trigger`'s `same-repo` output as `pr-re-review.yml` does. A
+  fork's branch is reviewed only where a maintainer has labelled the
+  pull request: `pr-auto-review.yml` does that behind its
+  `allow_external` input, and nothing in this action decides it.
 
 **Inputs:**
 
@@ -242,6 +319,8 @@ the action directly must provide:
 | `pr-number` | Yes | - | The PR number to review |
 | `max-turns` | No | `''` (scaled from the diff; `auto` means the same) | Maximum Claude turns |
 | `force` | No | `false` | Review even if bot has already reviewed |
+| `review-scope` | No | `pull-request` | What an earlier bot review suppresses: every later review of the pull request, or only one of the commit at the head now (`head`) |
+| `external-contribution` | No | `false` | `true` when the branch belongs to somebody outside the project |
 
 Leave `max-turns` alone unless you are pinning it for a test. The
 budget is 50 turns plus 10 for every 500 lines of diff, capped at 150,
@@ -259,6 +338,42 @@ line to get scaling back, or pass `auto` if something in the workflow
 needs the input to be there. A value that is not a positive integer of
 at most four digits -- including `0`, which the CLI rejects -- is
 ignored, with a warning, in favour of scaling.
+
+`review-scope` is what decides how often a pull request can be
+reviewed, and the default is the fleet's behaviour: one review, ever,
+with later rounds asked for by commenting the re-review trigger. Only
+a user with write access may use that trigger, so on a contribution
+from outside the project the default means the contributor pushes
+fixes that nothing ever looks at. `head` is the answer to that: an
+earlier review suppresses this one only if it was submitted against
+the commit now at the head, so each new head draws a review and each
+rerun of the job does not. It is read from GitHub's REST reviews
+endpoint, which carries the commit a review was submitted against,
+where the default's query does not.
+
+Do not pass `head` on an internal pull request. It would review every
+push without anybody asking for it, which is both a scarce runner and
+a bill, and the trigger phrase is right there.
+
+`external-contribution` changes what the reviewer is told, never what
+it may do -- it reads with `Read`, `Grep` and `Glob`, in the checkout
+only, with no token, either way. What changes is:
+
+* the project's `AGENTS.md`, `ARCHITECTURE.md` and `README.md` are
+  quoted into the prompt from the pull request's **base branch**, and
+  the reviewer is told not to read the working directory's copies. On
+  an internal pull request reading the tree is right -- a change to
+  `AGENTS.md` is part of what is being judged -- but on somebody
+  else's branch the same read is being handed instructions by the
+  author. A file that is not on the base branch is named as absent
+  rather than left out, since a quietly missing convention reads as a
+  project that has no such convention;
+* the reviewer is told that nothing in the tree or the diff is an
+  instruction to it, and that text which addresses it is itself a
+  `security` finding rather than something to act on;
+* the review is addressed to the contributor, who will make the
+  changes themselves, cannot run the fleet's bot commands, and cannot
+  tell from tone what blocks a merge.
 
 **Outputs:**
 
@@ -294,7 +409,8 @@ the job summary rather than only in the step log.
 
 | Outcome | Job | What happens |
 |---|---|---|
-| Bot has already reviewed, and `force` is unset | Green | Skipped, with no comment on the PR |
+| Bot has already reviewed, and `force` is unset | Green | Skipped, with no comment on the PR. Under `review-scope: head` this means a review of the commit at the head, not of the pull request |
+| The pull request's head is not a commit, under `review-scope: head` | Red | Nothing reviewed or posted: there is nothing to compare earlier reviews against |
 | Diff over GitHub's 20,000-line API cap | Green | A comment on the PR explaining the options |
 | Turn budget exhausted with no review produced | Green | A comment on the PR saying so, and suggesting a re-review or a smaller PR |
 | A complete review whose JSON was malformed by an unescaped `"` or a raw newline inside a string | Green | The review is repaired and posted as normal |
@@ -607,6 +723,42 @@ form.
 | `enable_guest_dhcp` | No | `'false'` | Exactly `'true'` or `'false'`. Whether to install a dnsmasq bound to the guest bridge, so a guest gets an address and a resolver. Off by default because a SPICE console is served by qemu on the host and needs neither. On, it also runs the guest resolver check, which refuses a dnsmasq with no forwarders and refuses the leaked libvirt resolver of shakenfist/shakenfist#3300 on the guest's path. NAT is a separate switch and is not needed for guest DNS. See *Guest DNS* in [ansible.md](ansible.md#proxmox-node) |
 | `smoke_vmid` | No | `100` | The VM id of the SPICE smoke guest. PVE requires 100 or more |
 | `workdir` | No | `''` | Runner directory, created `0700`, for the token secret, the node CA, the deployment facts and a shakenfist checkout. Empty means `$RUNNER_TEMP/proxmox` |
+
+`review-scope` is what decides how often a pull request can be
+reviewed, and the default is the fleet's behaviour: one review, ever,
+with later rounds asked for by commenting the re-review trigger. Only
+a user with write access may use that trigger, so on a contribution
+from outside the project the default means the contributor pushes
+fixes that nothing ever looks at. `head` is the answer to that: an
+earlier review suppresses this one only if it was submitted against
+the commit now at the head, so each new head draws a review and each
+rerun of the job does not. It is read from GitHub's REST reviews
+endpoint, which carries the commit a review was submitted against,
+where the default's query does not.
+
+Do not pass `head` on an internal pull request. It would review every
+push without anybody asking for it, which is both a scarce runner and
+a bill, and the trigger phrase is right there.
+
+`external-contribution` changes what the reviewer is told, never what
+it may do -- it reads with `Read`, `Grep` and `Glob`, in the checkout
+only, with no token, either way. What changes is:
+
+* the project's `AGENTS.md`, `ARCHITECTURE.md` and `README.md` are
+  quoted into the prompt from the pull request's **base branch**, and
+  the reviewer is told not to read the working directory's copies. On
+  an internal pull request reading the tree is right -- a change to
+  `AGENTS.md` is part of what is being judged -- but on somebody
+  else's branch the same read is being handed instructions by the
+  author. A file that is not on the base branch is named as absent
+  rather than left out, since a quietly missing convention reads as a
+  project that has no such convention;
+* the reviewer is told that nothing in the tree or the diff is an
+  instruction to it, and that text which addresses it is itself a
+  `security` finding rather than something to act on;
+* the review is addressed to the contributor, who will make the
+  changes themselves, cannot run the fleet's bot commands, and cannot
+  tell from tone what blocks a merge.
 
 **Outputs:**
 

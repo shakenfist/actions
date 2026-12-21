@@ -1367,11 +1367,76 @@ class ReviewWorkflowGuardTest(unittest.TestCase):
                 for step in job.get('steps', [])
                 if step.get('uses', '').split('@')[0] == action]
 
+    def external_gate(self, name, job_name, job):
+        """The gate a claude-code job may name in place of the fork guard.
+
+        A fork pull request is reviewed only where a maintainer labelled
+        it, and the label cannot be read in an ``if:``, so the review job
+        reads a gate job's output instead. That makes the gate the whole
+        of the restriction: everything it must be is checked here, and the
+        job name is returned so the caller can require it in ``needs:``.
+        """
+        shape = re.compile(
+            r"always\(\)\s*&&\s*github\.event_name == 'pull_request'\s*&&\s*"
+            r"\(\s*%s\s*\|\|\s*needs\.([\w-]+)\.outputs\.labelled == 'true'\s*\)"
+            % re.escape(self.FORK_GUARD))
+        condition = ' '.join(str(job.get('if', '')).split())
+        match = shape.fullmatch(condition)
+        self.assertIsNotNone(
+            match, '%s in %s has a disjunction in its if: which is not the '
+            'external-contribution gate' % (job_name, name))
+        gate_name = match.group(1)
+        gate = self.workflows[name]['jobs'][gate_name]
+        self.assertNotIn(
+            'claude-code', gate.get('runs-on'),
+            '%s decides whether a fork may be reviewed, so it must not '
+            'itself hold a claude-code runner' % gate_name)
+        self.assertIn(gate_name, job_needs(job))
+
+        # The gate's own condition: opted into by the caller, and only
+        # for a fork. Without the first a project inherits fork review
+        # from whatever lands in this repository; without the second the
+        # gate would also decide same-repository pull requests, and its
+        # output is the only thing the review job reads.
+        gate_terms = self.terms(gate.get('if', ''))
+        self.assertIn('inputs.allow_external', gate_terms,
+                      '%s is not gated on the caller opting in' % gate_name)
+        self.assertIn(self.FORK_GUARD.replace('==', '!='), gate_terms,
+                      '%s does not restrict itself to a fork head' % gate_name)
+
+        # The verdict has to come from a step that asked GitHub, since a
+        # job can declare an output of any value it likes.
+        source = re.fullmatch(
+            r'\$\{\{\s*steps\.([\w-]+)\.outputs\.labelled\s*\}\}',
+            str((gate.get('outputs') or {}).get('labelled', '')).strip())
+        self.assertIsNotNone(
+            source, '%s does not publish labelled from a step' % gate_name)
+        step = {s.get('id'): s for s in gate['steps']}[source.group(1)]
+        run = step.get('run', '')
+        self.assertIn('/labels', run,
+                      '%s does not read the labels from the API' % gate_name)
+        # The event payload holds the labels as they were when the run was
+        # created, and a maintainer labels a fork pull request after that,
+        # once they have read it. A gate on the payload refuses every
+        # pull request this exists to allow.
+        self.assertNotIn('github.event.pull_request.labels', run,
+                         '%s reads the labels from the event, which predates '
+                         'the label' % gate_name)
+        return gate_name
+
     def test_every_claude_code_job_is_same_repository_only(self):
         for name in (self.AUTO, self.RE_REVIEW):
             jobs = self.workflows[name]['jobs']
             for job_name, job in self.claude_jobs(name).items():
                 with self.subTest(workflow=name, job=job_name):
+                    if '||' in str(job.get('if', '')):
+                        # The one permitted disjunction, and only in the
+                        # automatic lane: the re-review lane runs on a
+                        # comment, which is a wider trigger, and nothing
+                        # has asked for a forced review of a fork.
+                        self.assertEqual(name, self.AUTO)
+                        self.external_gate(name, job_name, job)
+                        continue
                     terms = self.terms(job.get('if', ''))
                     if self.FORK_GUARD in terms:
                         continue
@@ -1404,6 +1469,33 @@ class ReviewWorkflowGuardTest(unittest.TestCase):
         requested = self.steps_using(self.RE_REVIEW, 'shakenfist/actions/review-pr-with-claude')
         self.assertEqual(len(requested), 1)
         self.assertIn((requested[0][1].get('with') or {}).get('force'), ('true', True))
+
+    def test_the_automatic_lane_reviews_an_external_contribution_per_head(self):
+        # Scope is what makes an external contribution iterate: a round
+        # ends with the re-review trigger, which needs write access, so a
+        # contributor who pushes a fix has nothing that looks at it. Both
+        # halves matter and both are expressions, so they are pinned by
+        # value: 'head' for every pull request would review the whole
+        # fleet on every push, and an external-contribution of 'true' for
+        # every pull request would quote conventions at a reviewer that
+        # should be reading the tree's own.
+        steps = self.steps_using(self.AUTO, 'shakenfist/actions/review-pr-with-claude')
+        self.assertEqual(len(steps), 1)
+        with_ = steps[0][1].get('with') or {}
+        scope = ' '.join(str(with_.get('review-scope', '')).split())
+        self.assertEqual(
+            scope, "${{ github.event.pull_request.head.repo.full_name "
+                   "== github.repository && 'pull-request' || 'head' }}")
+        external = ' '.join(str(with_.get('external-contribution', '')).split())
+        self.assertEqual(
+            external, '${{ github.event.pull_request.head.repo.full_name '
+                      '!= github.repository }}')
+        # Both values are inputs the action declares, so a rename there
+        # would otherwise leave these silently ignored.
+        with open(os.path.join(REPO_ROOT, 'review-pr-with-claude', 'action.yml')) as f:
+            declared = yaml.safe_load(f)['inputs']
+        self.assertIn('review-scope', declared)
+        self.assertIn('external-contribution', declared)
 
     def test_the_re_review_trigger_ignores_bot_comments(self):
         # The automated review is model-generated text posted as the bot,
