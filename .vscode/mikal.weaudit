@@ -249,10 +249,6 @@
       "author": "mikal"
     },
     {
-      "path": "review-pr-with-claude/action.yml",
-      "author": "mikal"
-    },
-    {
       "path": "review-pr-with-claude/render-review.py",
       "author": "mikal"
     },
@@ -461,10 +457,6 @@
       "author": "mikal"
     },
     {
-      "path": ".github/workflows/ci.yml",
-      "author": "mikal"
-    },
-    {
       "path": ".github/workflows/codeql-analysis.yml",
       "author": "mikal"
     },
@@ -478,10 +470,6 @@
     },
     {
       "path": ".github/workflows/export-repo-config.yml",
-      "author": "mikal"
-    },
-    {
-      "path": ".github/workflows/pr-auto-review.yml",
       "author": "mikal"
     },
     {
@@ -605,10 +593,6 @@
       "author": "mikal"
     },
     {
-      "path": "review-pr-with-claude/review-pr-with-claude.sh",
-      "author": "mikal"
-    },
-    {
       "path": "review-pr-with-claude/review-schema.json",
       "author": "mikal"
     },
@@ -629,15 +613,7 @@
       "author": "mikal"
     },
     {
-      "path": "tests/test_review_pr_with_claude.py",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_ansible_syntax_check.py",
-      "author": "mikal"
-    },
-    {
-      "path": "tests/test_workflow_references.py",
       "author": "mikal"
     },
     {
@@ -777,10 +753,6 @@
       "author": "mikal"
     },
     {
-      "path": "AGENTS.md",
-      "author": "mikal"
-    },
-    {
       "path": ".pre-commit-config.yaml",
       "author": "mikal"
     },
@@ -805,10 +777,6 @@
       "author": "mikal"
     },
     {
-      "path": "docs/consuming.md",
-      "author": "mikal"
-    },
-    {
       "path": "tools/ci_headroom_launch.sh",
       "author": "mikal"
     },
@@ -830,10 +798,6 @@
     },
     {
       "path": "docs/component-docs.md",
-      "author": "mikal"
-    },
-    {
-      "path": "docs/actions.md",
       "author": "mikal"
     },
     {

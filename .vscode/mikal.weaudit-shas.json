@@ -9,10 +9,6 @@
       "sha": "f23db10f63f5a12a9e30ca8b9631ff356ecda671",
       "date": "2026-12-08"
     },
-    ".github/workflows/ci.yml": {
-      "sha": "1934bf4f51801c7893ca013fb48a48dd2fba11f5",
-      "date": "2026-12-08"
-    },
     ".github/workflows/codeql-analysis.yml": {
       "sha": "3c0d3017539e1aa4fcddd9ceeee002c3e9f69a74",
       "date": "2026-12-08"
@@ -27,10 +23,6 @@
     },
     ".github/workflows/mermaid-lint.yml": {
       "sha": "9b196cf16ec2e528864bc65dfd86a4f971ed5390",
-      "date": "2026-12-08"
-    },
-    ".github/workflows/pr-auto-review.yml": {
-      "sha": "da2326f92c64bec059b0700ed5cd8e22d6c15d27",
       "date": "2026-12-08"
     },
     ".github/workflows/pr-retest.yml": {
@@ -55,10 +47,6 @@
     },
     ".pre-commit-config.yaml": {
       "sha": "5e88af790e9a74338d1b4560beb1e8d35b20ea43",
-      "date": "2026-12-09"
-    },
-    "AGENTS.md": {
-      "sha": "18e73b45ba813af0e9f6076f73cbe16be25ad838",
       "date": "2026-12-09"
     },
     "ARCHITECTURE.md": {
@@ -257,10 +245,6 @@
       "sha": "116f874cb8207836eef1ea481969f6320027bae5",
       "date": "2026-12-05"
     },
-    "docs/actions.md": {
-      "sha": "3e48927a58bb2ed7b52e6f3c42a896704dbeee61",
-      "date": "2026-12-11"
-    },
     "docs/ansible.md": {
       "sha": "b3dc1ebd976e77b3b03dc3e5dc7317cf8d541963",
       "date": "2026-12-09"
@@ -272,10 +256,6 @@
     "docs/component-docs.md": {
       "sha": "7e19199da2322a054001404ca6020b62e1476caf",
       "date": "2026-12-11"
-    },
-    "docs/consuming.md": {
-      "sha": "a3f390aacbbd208e98eb7b88c170ddc519129c2f",
-      "date": "2026-12-10"
     },
     "etc/ovirt-45-rocky-8-answers.conf.j2": {
       "sha": "4802c385bd667ac7a7dd9fa7dda3f85df861f3bc",
@@ -309,10 +289,6 @@
       "sha": "913406c1f86b95daf2f2e0e7f0e0d5c75ee44ed1",
       "date": "2026-10-21"
     },
-    "review-pr-with-claude/action.yml": {
-      "sha": "d2dd7596f1fc9d4727ab239130eeb5572d38c72a",
-      "date": "2026-10-21"
-    },
     "review-pr-with-claude/extract-review-json.py": {
       "sha": "bffe7451e2e92812222d937143b4be0c1304db47",
       "date": "2026-12-08"
@@ -324,10 +300,6 @@
     "review-pr-with-claude/render-unparsed-review.py": {
       "sha": "0807b924d442ef0ddb0468a2abaf74fd370d65c8",
       "date": "2026-10-21"
-    },
-    "review-pr-with-claude/review-pr-with-claude.sh": {
-      "sha": "bef1f4ca09743b5bd3ba6dcb20627acff49f29e5",
-      "date": "2026-12-08"
     },
     "review-pr-with-claude/review-schema.json": {
       "sha": "dd58b84b2814e65409beeece854a416eee6ab267",
@@ -513,10 +485,6 @@
       "sha": "31f31aaaa4740c5699886c04686f73629a22dcd2",
       "date": "2026-10-22"
     },
-    "tests/test_review_pr_with_claude.py": {
-      "sha": "73a05c9b9462791b11cbe1f77bbc757cb568f178",
-      "date": "2026-12-09"
-    },
     "tests/test_run_remote.py": {
       "sha": "a0778f7c03c11c37d2472b12fe3ffa6ff7facacf",
       "date": "2026-09-07"
@@ -544,10 +512,6 @@
     "tests/test_vip_reservation.py": {
       "sha": "cd5f1ccbb843737639899242acd0d4ccfcb70608",
       "date": "2026-09-19"
-    },
-    "tests/test_workflow_references.py": {
-      "sha": "1083ea6931ae238a4314909fb10358160b8da4a1",
-      "date": "2026-12-09"
     },
     "tools/ansible-galaxy-retry.sh": {
       "sha": "9561c81a7da0c7e2fdbb1dde005f443568288ff0",
