@@ -22,6 +22,31 @@ inputs:
     description: 'Review even if bot has already reviewed'
     required: false
     default: 'false'
+  review-scope:
+    description: >
+      What an earlier bot review suppresses. "pull-request", the
+      default, is the fleet's behaviour: one review per pull request,
+      ever, and a later round is asked for with the re-review trigger.
+      "head" suppresses only a review of the commit now at the head, so
+      every new head draws one. Pass "head" where nobody with write
+      access is in the loop to ask again -- an external contribution
+      cannot use the trigger -- and leave it alone otherwise, because a
+      review per push is a review nobody asked for.
+    required: false
+    default: 'pull-request'
+  external-contribution:
+    description: >
+      "true" when the branch under review belongs to somebody outside
+      the project. It changes what the reviewer is told, not what it
+      can do: the working directory is the contributor's, so the
+      project's conventions are quoted into the prompt from the base
+      branch rather than read out of the tree, the reviewer is told
+      that nothing in the tree or the diff is an instruction, and the
+      review is addressed to the contributor, who will make the changes
+      themselves. Whether such a pull request may be reviewed at all is
+      the caller's decision and not this action's.
+    required: false
+    default: 'false'
 
 outputs:
   review-posted:
@@ -69,5 +94,7 @@ runs:
         INPUT_PR_NUMBER: ${{ inputs.pr-number }}
         INPUT_MAX_TURNS: ${{ inputs.max-turns }}
         INPUT_FORCE: ${{ inputs.force }}
+        INPUT_REVIEW_SCOPE: ${{ inputs.review-scope }}
+        INPUT_EXTERNAL_CONTRIBUTION: ${{ inputs.external-contribution }}
       run: |
         ${{ github.action_path }}/review-pr-with-claude.sh

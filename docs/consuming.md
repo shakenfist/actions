@@ -671,12 +671,11 @@ caller still granting `issues: write` can drop it; keeping it is
 harmless, since the reusable workflow narrows what it is given.
 
 The review job runs only for a `pull_request` event whose head branch
-is in the calling repository. Anything else skips it, silently and
-green: a fork pull request, and every other event the calling workflow
-runs on -- `push`, `merge_group`, and `workflow_dispatch`, which
-includes the run a retest request dispatches. Fork pull requests are
-never reviewed by the bot; to get one reviewed, push its branch to the
-repository and open a pull request from there.
+is in the calling repository, or one a maintainer has cleared (below).
+Anything else skips it, silently and green: every other event the
+calling workflow runs on -- `push`, `merge_group`, and
+`workflow_dispatch`, which includes the run a retest request
+dispatches.
 
 A pull request is reviewed exactly once this way. The reviewer skips a
 pull request the bot has already looked at unless `force` is set, and
@@ -684,3 +683,56 @@ this path deliberately does not set it, so deploy `pr-re-review.yml`
 alongside or the fixes made in response to a review are never seen. The
 shared templates for that and the other bot workflows live in
 `shakenfist/development/templates/ci-review-automation/`.
+
+### Reviewing a contribution from outside the project
+
+Off unless the caller asks for it:
+
+```yaml
+    uses: shakenfist/actions/.github/workflows/pr-auto-review.yml@main
+    with:
+      allow_external: true
+```
+
+With that, a pull request from a fork is reviewed once it carries the
+`external-review-ok` label, which only somebody with write access to
+the repository can apply. That label is the whole of the gate, and it
+is deliberately a thing a maintainer does by hand: it records that a
+person has read the change and is content for it to run here.
+
+Two consequences worth knowing before turning it on.
+
+**The caller's `needs:` is usually what skips the reviewer on a fork,
+not this workflow.** A job whose dependency was skipped is skipped
+itself, and the fork guards in a project's own CI mean several of
+those dependencies skip on a fork pull request. Gate the reviewer on
+the results it actually needs instead:
+
+```yaml
+    needs: [lint, unit-tests, smoke]
+    if: >-
+      always() && needs.lint.result == 'success'
+      && needs.unit-tests.result == 'success'
+      && needs.smoke.result != 'failure'
+```
+
+**Each new head is reviewed, where an internal pull request is
+reviewed once.** A round normally ends with somebody commenting the
+re-review trigger, which needs write access -- so a contributor
+pushing fixes would otherwise have nothing look at them. The workflow
+passes `review-scope: head` for a fork for that reason, and this is
+also why the gate's cost is bounded: GitHub holds a workflow run from
+an outside contributor until a maintainer approves it, so every review
+in that loop is one somebody asked for by clicking approve.
+
+There is no way to ask for a *fresh* review of a fork's current head.
+`pr-re-review.yml` refuses fork pull requests, and the automatic lane
+will not review a head it has already reviewed. If a review ends
+unusably -- a turn budget exhausted, say -- the next push draws
+another, and that is the whole of the recovery.
+
+What this does not change: the reviewer still reads with `Read`,
+`Grep` and `Glob` in the checkout only, holds no token, and ignores
+every settings file. What it does change is where it takes the
+project's conventions from, and who the review is written for; see
+[review-pr-with-claude](actions.md#review-pr-with-claude).

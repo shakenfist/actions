@@ -90,7 +90,11 @@ phrases are listed in [docs/ci.md](docs/ci.md).
 automatic review in `ci.yml` does not set `force`, and
 `review-pr-with-claude` skips a pull request the bot has already
 reviewed. After you push a round of fixes, comment asking the bot to
-re-review, or nothing looks at them.
+re-review, or nothing looks at them. The exception is a pull request
+from a fork, which `pr-auto-review.yml` reviews per head, because
+nobody who may use that trigger is in its loop
+([docs/consuming.md](docs/consuming.md), "Reviewing a contribution
+from outside the project").
 
 **A green `Automated reviewer` job does not mean the PR was reviewed.**
 It means the reviewer reached a known endpoint: a diff too large to
