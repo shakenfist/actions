@@ -1100,6 +1100,15 @@ if [ "${review_size}" -gt 0 ]; then
         gh pr review "${pr_number}" --comment \
             --body-file "${review_md_file}"
         echo "Review posted successfully"
+    else
+        # A staged review is a green job with nothing on the pull
+        # request, which looks exactly like a run that reviewed
+        # nothing. Say where the review went, or the only way to find
+        # out that one exists is to read this log.
+        step_summary "### :robot: Review staged for publication" '' \
+            "The review was rendered and staged rather than posted \
+from this job. It is in the run's bundle artifact until a publisher \
+posts it."
     fi
     ci_output "review_posted" "true"
 else

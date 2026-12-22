@@ -1289,6 +1289,15 @@ class BundleDeliveryTest(GateHarness, unittest.TestCase):
         run = self.run_delivery()
         self.assertEqual(run.outputs.get('review_posted'), 'true', run.log)
 
+    def test_a_staged_review_says_in_the_job_summary_where_it_went(self):
+        # A staged review leaves a green job and an untouched pull
+        # request, which is indistinguishable from a run that reviewed
+        # nothing. Without this line the only way to learn a review
+        # exists is to read the step log.
+        run = self.run_delivery()
+        self.assertIn('Review staged for publication', run.summary)
+        self.assertIn('bundle artifact', run.summary)
+
     def test_an_artifact_review_bundle_describes_the_review_it_staged(self):
         run = self.run_delivery()
         self.assertEqual(run.returncode, 0, run.log)
