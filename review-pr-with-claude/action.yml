@@ -2,8 +2,9 @@ name: 'Review PR with Claude'
 description: >
   Run an automated code review on a pull request using Claude Code.
   Produces a structured JSON review, renders it to markdown, and posts
-  it as a PR review. The calling job needs contents: read and
-  pull-requests: write permissions.
+  it as a PR review, or stages it as a build artifact for another
+  workflow to post. The calling job needs contents: read, and
+  pull-requests: write unless delivery is "artifact".
 
 inputs:
   pr-number:
@@ -47,12 +48,27 @@ inputs:
       the caller's decision and not this action's.
     required: false
     default: 'false'
+  delivery:
+    description: >
+      Where the review goes. "inline", the default, posts it to the
+      pull request from this job, which is what every caller does
+      today. "artifact" posts nothing at all: the review, or the
+      explanation a handler path would have commented, is written to a
+      bundle and uploaded as "pr-review-bundle" for a publisher
+      workflow to post instead. A pull_request run whose head is a
+      fork holds a read-only token, which no permissions: block can
+      raise, so posting from this job cannot work there -- but nothing
+      publishes a bundle until a workflow on the repository's default
+      branch does. Pass "artifact" only once that is live.
+    required: false
+    default: 'inline'
 
 outputs:
   review-posted:
     description: >
-      'true' when a review was posted to the pull request. Every green
-      run that posted nothing sets 'false', and so does a red one that
+      'true' when a review was delivered: posted to the pull request,
+      or staged in the bundle for a publisher to post. Every green run
+      that delivered nothing sets 'false', and so does a red one that
       got as far as checking for an earlier review, so a caller can
       tell "the job passed" apart from "the pull request was reviewed".
     value: ${{ steps.review.outputs.review_posted }}
@@ -67,6 +83,13 @@ outputs:
       'true' when the response was cut off: the posted review is then
       partial, or nothing could be salvaged. Empty otherwise.
     value: ${{ steps.review.outputs.review_truncated }}
+  review-bundle:
+    description: >
+      The artifact a staged bundle is uploaded as, and empty under
+      delivery: inline. It says where a publisher should look, not
+      that there is anything there: most runs stage no bundle, and
+      review-posted is what says whether this one did.
+    value: ${{ inputs.delivery == 'artifact' && 'pr-review-bundle' || '' }}
   claude-turns:
     description: 'Turns the reviewer used, or "unknown"'
     value: ${{ steps.review.outputs.claude_turns }}
@@ -96,5 +119,31 @@ runs:
         INPUT_FORCE: ${{ inputs.force }}
         INPUT_REVIEW_SCOPE: ${{ inputs.review-scope }}
         INPUT_EXTERNAL_CONTRIBUTION: ${{ inputs.external-contribution }}
+        INPUT_DELIVERY: ${{ inputs.delivery }}
+        # The script creates this directory itself, and only when it
+        # stages something, so the upload below has to tolerate its
+        # absence. The sha is the event's: it names the commit whose
+        # merge ref was reviewed, where github.sha is the merge commit
+        # itself. Off a pull_request event it is empty, as on the
+        # comment-triggered re-review lane, which posts inline.
+        INPUT_BUNDLE_DIR: ${{ runner.temp }}/pr-review-bundle
+        INPUT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
         ${{ github.action_path }}/review-pr-with-claude.sh
+
+    # always(), because a bundle staged before a later failure still
+    # has to reach whoever posts it. The delivery gate keeps the
+    # inline path -- every caller today -- from paying for a step that
+    # can only find nothing, and if-no-files-found: ignore covers the
+    # artifact runs that stage no bundle, which are most of them. The
+    # path is the directory handed to the script above; the two must
+    # agree.
+    - name: Upload the staged review bundle
+      if: always() && inputs.delivery == 'artifact'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: pr-review-bundle
+        path: ${{ runner.temp }}/pr-review-bundle
+        if-no-files-found: ignore
+        # A publisher downloads it minutes later, or never.
+        retention-days: 1

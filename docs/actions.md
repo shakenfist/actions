@@ -293,7 +293,8 @@ the action directly must provide:
 
 * **`contents: read` and `pull-requests: write`** on the job's token.
   The action posts the review and its explanations with
-  `github.token`.
+  `github.token`. Under `delivery: artifact` it posts nothing and the
+  write scope goes unused, but read that input before passing it.
 * **A checkout of the pull request as the working directory**, made
   with `persist-credentials: false`. The reviewer reads `AGENTS.md`,
   `ARCHITECTURE.md` and `README.md` from it for context, and can read
@@ -321,6 +322,7 @@ the action directly must provide:
 | `force` | No | `false` | Review even if bot has already reviewed |
 | `review-scope` | No | `pull-request` | What an earlier bot review suppresses: every later review of the pull request, or only one of the commit at the head now (`head`) |
 | `external-contribution` | No | `false` | `true` when the branch belongs to somebody outside the project |
+| `delivery` | No | `inline` | Where the review goes: posted to the pull request from this job, or staged as the `pr-review-bundle` artifact for another workflow to post (`artifact`) |
 
 Leave `max-turns` alone unless you are pinning it for a test. The
 budget is 50 turns plus 10 for every 500 lines of diff, capped at 150,
@@ -375,11 +377,44 @@ only, with no token, either way. What changes is:
   changes themselves, cannot run the fleet's bot commands, and cannot
   tell from tone what blocks a merge.
 
+`delivery` is where the review ends up. `inline` is the default, is
+what every caller in the fleet passes, and is the behaviour the rest
+of this page describes: the job that produced the review posts it, and
+posts each handler path's explanation too.
+
+`artifact` posts nothing at all. The review, or the explanation a
+handler would have commented, is written to a directory under
+`runner.temp` as `body.md` beside a `bundle.json` naming the pull
+request, the head sha the event carried, which of the two API calls to
+make, and -- on a handler path -- its reason, plus the marker the
+duplicate check below matches on where that path carries one. The
+directory is uploaded as the `pr-review-bundle` artifact.
+**Nothing in the fleet publishes that bundle yet**, so
+`artifact` today means a review that is produced, paid for and never
+delivered: pass it only once a workflow that downloads a bundle and
+posts it is live on the repository's default branch.
+
+What it is for is the one case `inline` cannot serve. GitHub hands a
+`pull_request` run whose head is a fork a read-only token, and a
+`permissions:` block cannot raise it, so `gh pr review` there fails
+with `Resource not accessible by integration` after the review has
+been paid for. A workflow triggered by the producing run instead holds
+a write-scoped token without ever checking the contributor's branch
+out.
+
+Two things change while a bundle is the delivery. The earlier-copy
+check that stops an explanation being posted twice stays on the
+`inline` path, because the producing job is no longer the job that
+posts -- the marker travels in the manifest for whoever does. And
+`review-posted` is `true` when the bundle was staged, which is not the
+same as the pull request having received anything.
+
 **Outputs:**
 
 | Name | Description |
 |------|-------------|
-| `review-posted` | `true` when a review was posted; `false` on every green path that posted nothing, and on a red one that got as far as checking for an earlier review |
+| `review-posted` | `true` when a review was delivered -- posted to the pull request, or staged in the bundle under `delivery: artifact`; `false` on every green path that delivered nothing, and on a red one that got as far as checking for an earlier review |
+| `review-bundle` | The artifact a staged bundle is uploaded as, `pr-review-bundle`, or empty under `delivery: inline`. It says where to look, not that anything is there |
 | `review-skipped` | Why nothing was posted on a green path: `already_reviewed`, `diff_too_large`, `turn_budget_exhausted` or `truncated_unusable`. Empty otherwise |
 | `review-truncated` | `true` when the response was cut off, whether or not a partial review was salvaged from it |
 | `claude-turns`, `claude-duration-ms`, `claude-cost-usd` | What the reviewer run used, or `unknown` |
@@ -406,6 +441,14 @@ job buys nothing on its own: it does not block a merge, it leaves an X
 for a human to triage. What the exit code means is therefore split by
 whose problem the outcome is, and every case says which one it was in
 the job summary rather than only in the step log.
+
+The *What happens* column is the `inline` path, which is every caller
+today. Under `delivery: artifact` this action posts none of it: a
+comment becomes a `comment` bundle and a review a `review` one,
+carrying the same body, and the job summary is written either way.
+Whether the pull request ever sees it is then down to whatever
+publishes the bundle, including the duplicate check described after
+the table, and nothing publishes one yet.
 
 | Outcome | Job | What happens |
 |---|---|---|

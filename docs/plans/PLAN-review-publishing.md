@@ -178,8 +178,12 @@ an attacker. It therefore checks that `repository` matches
 `github.repository`, that `schema` is the one it knows, that `kind` is
 one of the two, that the body is non-empty and within GitHub's comment
 size limit, and that `pr_number` resolves to a pull request in this
-repository. It reports `head_sha` against that pull request's current
-head and warns on a mismatch without refusing, because a head that has
+repository. An empty `head_sha` is "unknown", not a
+mismatch: off a `pull_request` event there is no
+`github.event.pull_request.head.sha` to pass, as on the
+comment-triggered re-review lane. Otherwise it reports `head_sha`
+against that pull request's current head and warns on a mismatch
+without refusing, because a head that has
 moved is normal and the review names the commit it read. The stricter
 alternative -- refuse, on the grounds that a newer head means a newer
 review is coming -- was considered and rejected on 2026-12-22: it holds
@@ -237,26 +241,37 @@ repository reads either output today -- only the action, its test and
 `docs/actions.md` mention them -- so this costs no consumer anything,
 and renaming would.
 
-**D11. The publisher defuses `@mentions` before it posts.** The body is
-model output, and once a write-scoped token posts it an `@mention`
-notifies a real person the moment the step runs, irreversibly. This is
-pre-existing -- the same body is posted on every same-repository pull
-request today -- and the publisher is where it gets fixed, because that
-is the one job in the lane holding the token that makes it fire.
+**D11. The reviewer already defuses `@mentions`, so the publisher
+asserts rather than rewrites. PENDING MICHAEL'S CONFIRMATION.** This
+decision was taken on a false premise and is recorded with the
+correction rather than quietly dropped.
 
-Be accurate about which half matters. GitHub honours an issue-closing
-keyword in a pull request description and in a commit message, not in a
-comment, so for this body the mention is the live hazard and the
-keyword is belt-and-braces. Both are defused anyway, because the
-reviewer writes file paths and quotes code and a divergence between the
-two scripts is a worse problem than a redundant pass.
+The premise was that nothing defuses `@mentions` in a review body, and
+that the publisher was the place to fix it. That is wrong.
+`render-review.py` runs the whole rendered body through
+`break_mentions()` at its last line, and does it more carefully than
+shakenfist/shakenfist's `tools/neutralise-pr-body.sh`: it breaks
+*every* mention including character references and mentions inside code,
+on the stated grounds that deciding what GitHub will render as code
+means parsing markdown as GitHub does, and a reading that errs towards
+code leaves a mention live in text the pull request chose.
+`render-unparsed-review.py` fences the whole response in a fence longer
+than any backtick run in it and breaks the bot's own mention. The two
+handler bodies are static heredocs carrying no model text but two
+integers. So all three bundle bodies are already safe, and a
+neutraliser in the publisher would be a second pass over text that has
+had one.
 
-shakenfist/shakenfist's `tools/neutralise-pr-body.sh` is the model, not
-a dependency: consumers check this repository out as `actions/` and run
-its scripts in place, so the shared home is here. That leaves two
-copies in the fleet. Deduplicating them -- pointing the triage lane at
-this one -- is a follow-up, recorded here so it is not lost and
-deliberately not done inside this plan.
+The closing-keyword half was never needed: GitHub honours those in a
+pull request description and a commit message, not in a comment.
+
+What is left is smaller and real. The publisher posts a body it did not
+render, so it cannot know the body came through `render-review.py` at
+all -- a later body path that skipped it would be posted raw. The
+narrowed decision is therefore an assertion in
+`tools/publish-pr-review.sh`: refuse to post a body carrying a live
+mention, as a guard on a property the renderer is responsible for
+holding. A few lines and a test, not a script.
 
 ## Open questions
 
@@ -293,6 +308,12 @@ exists.
 | 1c | high | opus | none | **The tests.** Extend `tests/test_review_pr_with_claude.py`, following its stub-`gh` harness rather than searching the script's text. Prove, each with a name that says what it proves: a run with `delivery` unset posts exactly as it does now and writes no bundle; a run with `delivery=artifact` posts nothing at all (assert `FAKE_GH_POSTED` is empty and no `gh pr review` or `gh pr comment` appears in `FAKE_GH_LOG`) and leaves a `bundle.json` whose fields match the inputs, with `kind` `review`; the diff-too-large and turn-budget handlers stage a `comment` bundle carrying their `reason` and `marker` and post nothing; an unusable `delivery` value falls back to `inline` with a warning. Then mutation-check the new assertions with the `mutation-check` skill -- a test that passes when `stage_bundle()` writes nothing is worth nothing. Run `python3 -m unittest discover -s tests -t .`. Commit subject: `tests: the reviewer's bundle delivery.` |
 
 ### Phase 2: the publisher workflow
+
+**Step 2a is suspended** until D11 is confirmed. Its premise was
+falsified in step 1b: the reviewer already breaks every `@mention`
+before a body ever reaches a bundle, so writing a neutraliser would add
+a redundant pass. If the narrowed form of D11 is taken, 2a disappears
+and 2b gains a mention assertion instead. Do not brief 2a as written.
 
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
@@ -369,8 +390,10 @@ block is what makes posting work.
 6. `tools/publish-pr-review.sh` posts nothing and exits non-zero for a
    manifest naming another repository, an unknown `schema`, an unknown
    `kind`, an empty body and an oversized body.
-7. An `@mention` in a review body is posted defused, a mention inside a
-   fence survives, and a neutraliser that fails posts nothing.
+7. Subject to D11's pending confirmation: the publisher refuses to
+   post a body carrying a live `@mention`, and the existing
+   `break_mentions()` coverage in `tests/test_render_review.py` still
+   passes untouched.
 8. Nothing in shakenfist/development's `docs/ci-review-automation.md`
    or this repository's `AGENTS.md` still presents the caller's
    `permissions:` block as sufficient for posting. Checked by reading
@@ -417,6 +440,25 @@ repository's own bug can reach; and a staging failure calls
 `if`, where `set -e` does not apply, and a half-written bundle would
 otherwise fall through to posting from the job that may hold no write
 token.
+
+**Step 1b** landed as briefed. Three findings came out of it. The
+first falsified D11, which is corrected above, and the step table for
+phase 2 carries a note so 2a is not briefed as written. The second is
+that `review-bundle` cannot be sourced from a script output --
+`test_every_output_the_script_writes_is_published` pins the script's
+`ci_output` keys to the action's outputs, and the script emits no
+bundle key -- so the output is derived from the input and names the
+artifact that delivery *would* use, which the documentation says
+plainly. The third is that `INPUT_HEAD_SHA` is empty off a
+`pull_request` event, which is now in D4 as "unknown rather than a
+mismatch".
+
+Worth knowing for phase 2: the upload step's `path` is the bundle
+directory, so `body.md` and `bundle.json` sit at the root of the
+downloaded artifact, not under a directory. The artifact name is fixed,
+so two reviewer steps in one run would collide on upload; there is one
+reviewer job per run across the fleet, and the publisher downloads by
+name, so this is left alone and written down rather than fixed.
 
 Michael settled all three open questions on the same day: a review
 whose head has moved is posted with a warning rather than refused
