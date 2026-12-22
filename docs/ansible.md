@@ -219,6 +219,7 @@ in seconds:
 |---|---|
 | `ci-topology-localhost.yml` | 2400 |
 | `kerbside-single-node.yml` | 1800 |
+| `proxmox-single-node.yml` | 1800 |
 | `ci-topology-slim-tier.yml` | 600 |
 | `ci-topology-slim-primary.yml` | 600 |
 | `kerbside-multi-node.yml` | 600 |
@@ -311,6 +312,25 @@ waiting on can afford to wait an hour, and a merge queue entry would
 rather fail fast and be re-enqueued. One number in the playbook cannot
 serve both, which is why the budget belongs with the caller. See
 shakenfist/actions#245.
+
+`proxmox-single-node.yml` waits for a different reason to
+`ci-topology-localhost.yml`: not many consumers, but no second chance.
+Its one instance is smaller than a topology primary (4 vCPU and 8192
+MB against 12 and 16384), and the cluster refuses it at
+`sufficient_idle_memory` all the same when the merge queue is holding
+memory -- and until this, the first refusal failed the run. Both legs
+of the weekly substrate matrix died that way on 2026-12-20, on a
+transient 507 this wait would have replayed -- and that lane exists to
+catch upstream Proxmox drift, so a red run for a reason which is not
+drift is worse than a slow one (shakenfist/actions#326). The create is
+awaited to boot, so no `await_placement` probe is involved. 1800 fits
+well inside the lane's own 90 minute `timeout-minutes`: a successful
+deploy is 8 to 10 minutes, so the worst case is 30 minutes of wait, 10
+of `await_timeout` and that deploy, leaving about half an hour spare.
+`deploy-proxmox-on-shakenfist` exposes no input for the budget, so a
+consumer's lane gets this number too; the sizing of every budget here
+is placeable-claims phase 7's to revisit, and this one is new rather
+than re-sized.
 
 No other playbook waits. `ci-topology-localhost-released.yml`,
 `ci-topology-localhost-upgrade.yml` and

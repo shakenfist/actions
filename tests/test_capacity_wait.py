@@ -34,9 +34,7 @@ NODE_INCLUDE = 'tasks/create-topology-node.yml'
 PROBE = 'tools/probe-await-placement.py'
 
 # The playbooks that set a budget, and the task files that create on
-# their behalf. Every other playbook is left alone on purpose: the
-# -released and -upgrade topologies are run by no workflow, and the
-# image-build playbooks belong to the conductor's ci-images builder.
+# their behalf. UNBUDGETED below names the rest.
 BUDGETED = (
     'ci-topology-localhost.yml',
     'ci-topology-slim-tier.yml',
@@ -44,11 +42,32 @@ BUDGETED = (
     'kerbside-single-node.yml',
     'kerbside-multi-node.yml',
     'kerbside-multi-node-2.yml',
+    'proxmox-single-node.yml',
 )
 CREATING = (
     'ci-topology-localhost.yml',
+    'proxmox-single-node.yml',
     INCLUDE,
     NODE_INCLUDE,
+)
+# Playbooks which create an instance and deliberately do not wait, with
+# the reason docs/ansible.md gives for each. Named here, as the creating
+# set is named in test_ansible_readiness.py, so that a playbook which
+# starts creating is a deliberate edit rather than one that silently
+# does not wait: proxmox-single-node.yml was outside this net for its
+# whole life, and the weekly substrate lane paid for that on 2026-12-20
+# (#326).
+UNBUDGETED = (
+    # Run by no workflow, so a change to them would go untested.
+    'ci-topology-localhost-released.yml',
+    'ci-topology-localhost-upgrade.yml',
+    'ci-topology-slim-primary-released.yml',
+    # private-ci's ci-images builder, which holds its own capacity claim,
+    # so adopting the wait here is that builder's change.
+    'ci-dependencies.yml',
+    'ci-image-desktop.yml',
+    'ci-image.yml',
+    'ci-instar-testdata.yml',
 )
 # Budgeted playbooks which create only through one of those task files.
 CREATES_THROUGH = {
@@ -276,6 +295,20 @@ class CapacityWaitTest(unittest.TestCase):
                         if re.search(r'^\s*capacity_wait:', f.read(), re.MULTILINE):
                             passing.add(os.path.relpath(os.path.join(root, n), ANSIBLE_DIR))
         self.assertEqual(set(CREATING), passing)
+
+    def test_every_creating_playbook_either_waits_or_is_named_as_not_waiting(self):
+        found = set()
+        for root, _, names in os.walk(ANSIBLE_DIR):
+            for n in names:
+                if n.endswith(('.yml', '.yaml')):
+                    rel = os.path.relpath(os.path.join(root, n), ANSIBLE_DIR)
+                    if creates(rel):
+                        found.add(rel)
+        self.assertEqual(
+            set(CREATING) | set(UNBUDGETED), found,
+            'a playbook creates an instance and is in neither list, so nothing says whether it '
+            'should wait for capacity. Give it a budget and add it to BUDGETED and CREATING, or '
+            'add it to UNBUDGETED with the reason it is left alone.')
 
     def test_the_include_omits_the_option_without_a_positive_budget(self):
         # Rendered with plain Jinja2 and a stand-in for Ansible's omit
