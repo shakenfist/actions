@@ -30,7 +30,6 @@ ACTION = os.path.join(REPO_ROOT, 'review-pr-with-claude', 'action.yml')
 # earlier comment, no earlier review, a pull request and a one-line diff.
 # Posting succeeds and does nothing. Every call is logged, so a run that
 # stops short of the reviewer shows where it stopped.
-#
 # A test scripts the rest through the environment, all unset by default:
 #   FAKE_GH_REVIEWS, FAKE_GH_COMMENTS, FAKE_GH_API_REVIEWS  a JSON
 #       document answering --json reviews, --json comments or the REST
@@ -39,8 +38,9 @@ ACTION = os.path.join(REPO_ROOT, 'review-pr-with-claude', 'action.yml')
 #   <any of those>_FAIL  fail it: 'error' writes only to stderr,
 #       'partial' also leaves text on stdout as real gh can.
 #   FAKE_GH_HEAD  the head commit. FAKE_GH_CONTENT_DIR  where the
-#       contents API serves from. FAKE_GH_DIFF_LINES  diff lines.
-#       FAKE_GH_POSTED  a file posted bodies join.
+#       contents API serves from. FAKE_GH_POSTED  a file posted bodies
+#       join. FAKE_GH_DIFF_LINES  diff lines; FAKE_GH_DIFF_TOO_LARGE
+#       the API's refusal instead of a diff.
 FAKE_GH = textwrap.dedent('''\
     #!/bin/bash
     echo "gh $*" >> "${FAKE_GH_LOG}"
@@ -106,6 +106,11 @@ FAKE_GH = textwrap.dedent('''\
             esac
             ;;
         'pr diff')
+            if [ -n "${FAKE_GH_DIFF_TOO_LARGE:-}" ]; then
+                echo 'HTTP 406: the diff exceeded the maximum number' \\
+                    'of lines' >&2
+                exit 1
+            fi
             printf 'diff --git a/x b/x\\n'
             if [ -n "${FAKE_GH_DIFF_LINES:-}" ]; then
                 seq 2 "${FAKE_GH_DIFF_LINES}" | sed 's/^/+line /'
@@ -632,8 +637,10 @@ POSTING_GH = textwrap.dedent('''\
 # Records its arguments, then ends the run the way FAKE_CLAUDE_OUTCOME
 # names: 'review' (the default) with a complete, valid review,
 # 'out_of_turns' with no result and the budget spent, 'out_of_turns_prose'
-# with the budget spent and prose in place of a review, and 'sdk_error'
-# with no result and the SDK having failed.
+# with the budget spent and prose in place of a review, 'sdk_error'
+# with no result and the SDK having failed, and 'schema_mismatch' with a
+# whole review the schema rejects, which is the one path that reaches
+# post_unparsed_review().
 GATE_CLAUDE = textwrap.dedent('''\
     #!/usr/bin/env python3
     import json, os, sys
@@ -652,6 +659,12 @@ GATE_CLAUDE = textwrap.dedent('''\
                     'result': '```json\\n' + json.dumps(review) + '\\n```\\n'}
     elif outcome == 'out_of_turns':
         envelope = {'subtype': 'error_max_turns'}
+    elif outcome == 'schema_mismatch':
+        review = {'summary': 'Fine.', 'items': [
+            {'id': 1, 'title': 'A bug', 'category': 'bug',
+             'action': 'fix', 'severity': 'urgent'}]}
+        envelope = {'subtype': 'success',
+                    'result': '```json\\n' + json.dumps(review) + '\\n```\\n'}
     elif outcome == 'out_of_turns_prose':
         envelope = {'subtype': 'error_max_turns',
                     'result': 'Still reading the tree, no review yet.'}
@@ -663,6 +676,14 @@ GATE_CLAUDE = textwrap.dedent('''\
 
 # The marker review_unavailable() puts on a turn budget explanation.
 OUT_OF_TURNS_MARKER = '<!-- sf-reviewer-unavailable: turn_budget_exhausted -->'
+
+# The same, for a diff the API would not serve.
+DIFF_TOO_LARGE_MARKER = '<!-- sf-reviewer-unavailable: diff_too_large -->'
+
+# The head the event carried, which is what a bundle has to name: the
+# merge ref the job read was built from it, and the branch may have moved
+# since.
+EVENT_HEAD_SHA = 'ab' * 20
 
 
 def reviews_doc(*authors):
@@ -1186,6 +1207,200 @@ class ExplanationDedupeTest(GateHarness, unittest.TestCase):
                 self.assertIn('could not read the PR', run.log)
                 self.assertIn('was not posted to the pull request',
                               run.summary)
+
+
+class BundleDeliveryTest(GateHarness, unittest.TestCase):
+    """Where the review goes when delivery is artifact, and what it says.
+
+    A pull request from a fork holds a read-only token for its whole
+    run, so the artifact path has to make no call that writes at all --
+    not a review, not a comment, not even one that would fail. What it
+    leaves instead is a bundle for the publisher to post: the body as it
+    would have been posted, and a manifest naming the pull request it
+    belongs to. Each test runs the shipped script against the stub gh
+    and reads the bundle back off disk, so a staging path that wrote
+    nothing fails here rather than in the fleet.
+    """
+
+    def setUp(self):
+        # Deliberately not created: the script creates it, and only when
+        # it stages something, which is what lets the upload step
+        # tolerate its absence.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.bundle_dir = os.path.join(tmp.name, 'pr-review-bundle')
+
+    def run_delivery(self, **kwargs):
+        """A run asking for artifact delivery into a directory of ours."""
+        kwargs.setdefault('INPUT_DELIVERY', 'artifact')
+        kwargs.setdefault('INPUT_BUNDLE_DIR', self.bundle_dir)
+        kwargs.setdefault('INPUT_HEAD_SHA', EVENT_HEAD_SHA)
+        return self.run_script(**kwargs)
+
+    def manifest(self):
+        with open(os.path.join(self.bundle_dir, 'bundle.json')) as f:
+            return json.load(f)
+
+    def staged_body(self):
+        with open(os.path.join(self.bundle_dir, 'body.md')) as f:
+            return f.read()
+
+    def assertNothingPosted(self, run):
+        """Nothing posted, by both halves of what posting looks like.
+
+        An empty FAKE_GH_POSTED on its own would pass for a call made
+        with no --body-file, which is still a call the token refuses.
+        """
+        self.assertEqual(run.posted, '', run.log)
+        self.assertEqual(run.posts, [], run.log)
+
+    def assertNoBundle(self):
+        staged = (sorted(os.listdir(self.bundle_dir))
+                  if os.path.isdir(self.bundle_dir) else [])
+        self.assertEqual(staged, [])
+        self.assertFalse(os.path.exists(self.bundle_dir))
+
+    def test_delivery_unset_posts_the_review_inline_and_stages_no_bundle(self):
+        # The action names a bundle directory on every run, whatever the
+        # delivery, so a directory being named cannot be what switches
+        # paths.
+        run = self.run_script(INPUT_BUNDLE_DIR=self.bundle_dir,
+                              INPUT_HEAD_SHA=EVENT_HEAD_SHA)
+        self.assertReviewed(run)
+        self.assertNoBundle()
+
+    def test_delivery_unset_explains_a_skipped_review_inline(self):
+        run = self.run_script(INPUT_BUNDLE_DIR=self.bundle_dir,
+                              FAKE_CLAUDE_OUTCOME='out_of_turns')
+        self.assertEqual(run.returncode, 0, run.log)
+        self.assertEqual(len(run.posts), 1, run.log)
+        self.assertIn(OUT_OF_TURNS_MARKER, run.posted)
+        self.assertNoBundle()
+
+    def test_artifact_delivery_makes_no_call_that_writes_to_the_pull_request(self):
+        run = self.run_delivery()
+        self.assertEqual(run.returncode, 0, run.log)
+        self.assertIsNotNone(run.reviewer_argv, run.log)
+        self.assertNothingPosted(run)
+
+    def test_a_staged_review_is_reported_as_delivered(self):
+        # review-posted means "posted, or handed to the publisher": a
+        # caller cannot tell the two apart and should not have to.
+        run = self.run_delivery()
+        self.assertEqual(run.outputs.get('review_posted'), 'true', run.log)
+
+    def test_an_artifact_review_bundle_describes_the_review_it_staged(self):
+        run = self.run_delivery()
+        self.assertEqual(run.returncode, 0, run.log)
+        self.assertEqual(self.manifest(), {
+            'schema': 1,
+            'kind': 'review',
+            'repository': 'shakenfist/example',
+            'pr_number': 7,
+            'head_sha': EVENT_HEAD_SHA,
+            'body_file': 'body.md',
+        })
+        self.assertIn('Fine.', self.staged_body())
+        self.assertIn('A nit', self.staged_body())
+
+    def test_a_review_bundle_carries_no_marker_to_check_against(self):
+        # An absent marker is how the publisher is told to post without
+        # looking for an earlier copy. A review is posted once per
+        # bundle; only the explanations are deduplicated.
+        self.run_delivery()
+        manifest = self.manifest()
+        self.assertNotIn('marker', manifest)
+        self.assertNotIn('reason', manifest)
+
+    def test_a_diff_too_large_stages_a_comment_bundle_and_posts_nothing(self):
+        run = self.run_delivery(FAKE_GH_DIFF_TOO_LARGE='1')
+        self.assertEqual(run.returncode, 0, run.log)
+        self.assertNothingPosted(run)
+        self.assertEqual(run.outputs.get('review_skipped'), 'diff_too_large')
+        self.assertEqual(self.manifest(), {
+            'schema': 1,
+            'kind': 'comment',
+            'repository': 'shakenfist/example',
+            'pr_number': 7,
+            'head_sha': EVENT_HEAD_SHA,
+            'body_file': 'body.md',
+            'reason': 'diff_too_large',
+            'marker': DIFF_TOO_LARGE_MARKER,
+        })
+        body = self.staged_body()
+        self.assertIn('Automated review skipped -- diff too large', body)
+        self.assertIn(DIFF_TOO_LARGE_MARKER, body)
+
+    def test_an_exhausted_turn_budget_stages_a_comment_bundle_and_posts_nothing(self):
+        run = self.run_delivery(INPUT_MAX_TURNS='7',
+                                FAKE_CLAUDE_OUTCOME='out_of_turns')
+        self.assertEqual(run.returncode, 0, run.log)
+        self.assertNothingPosted(run)
+        self.assertEqual(run.outputs.get('review_skipped'),
+                         'turn_budget_exhausted')
+        manifest = self.manifest()
+        self.assertEqual(manifest['kind'], 'comment')
+        self.assertEqual(manifest['reason'], 'turn_budget_exhausted')
+        self.assertEqual(manifest['marker'], OUT_OF_TURNS_MARKER)
+        body = self.staged_body()
+        self.assertIn('budget of 7 turns on this\n2 line diff', body)
+        self.assertIn(OUT_OF_TURNS_MARKER, body)
+
+    def test_a_staged_explanation_does_not_look_for_an_earlier_copy(self):
+        # The earlier-copy check stays on the inline path: the staged
+        # path's marker travels in the manifest, because the publisher
+        # is the only job that reaches the pull request's comments, and
+        # a check made here could not stop it posting anyway.
+        run = self.run_delivery(FAKE_CLAUDE_OUTCOME='out_of_turns')
+        self.assertEqual(
+            [c for c in run.gh_calls if '--json comments' in c], [], run.log)
+
+    def test_an_unparsed_review_is_staged_with_its_reason_and_no_marker(self):
+        # This body is the reviewer's own output rather than a static
+        # explanation, so there is no series of duplicates to suppress
+        # and nothing for the publisher to match on.
+        run = self.run_delivery(FAKE_CLAUDE_OUTCOME='schema_mismatch')
+        self.assertEqual(run.returncode, 1, run.log)
+        self.assertNothingPosted(run)
+        manifest = self.manifest()
+        self.assertEqual(manifest['kind'], 'comment')
+        self.assertIn('review-schema.json', manifest['reason'])
+        self.assertNotIn('marker', manifest)
+        self.assertIn('staged for the', run.summary)
+
+    def test_an_unusable_delivery_value_posts_inline_with_a_warning(self):
+        # A typo must cost a delivery path rather than invent one, as an
+        # unusable review scope costs the narrower scope.
+        for delivery in ('artefact', 'Artifact', 'bundle', 'true'):
+            with self.subTest(delivery=delivery):
+                run = self.run_script(INPUT_DELIVERY=delivery,
+                                      INPUT_BUNDLE_DIR=self.bundle_dir)
+                self.assertReviewed(run)
+                self.assertIn("delivery '%s' is not" % delivery, run.log)
+                self.assertNoBundle()
+
+    def test_artifact_delivery_with_nowhere_to_stage_posts_inline(self):
+        # Only this repository's own bug reaches it, and the review is
+        # worth more posted from a job that can than discarded.
+        run = self.run_script(INPUT_DELIVERY='artifact', INPUT_BUNDLE_DIR='')
+        self.assertReviewed(run)
+        self.assertIn('no bundle directory', run.log)
+
+    @unittest.skipIf(os.geteuid() == 0,
+                     'root writes a directory whatever its mode says')
+    def test_a_bundle_that_cannot_be_written_is_red_and_posts_nothing(self):
+        # The point of staging failing loudly. Every call site is an if,
+        # where set -e does not apply, so a staging failure that only
+        # returned would fall through to posting -- from the one job
+        # that may hold no write token at all.
+        os.chmod(os.path.dirname(self.bundle_dir), 0o500)
+        self.addCleanup(os.chmod, os.path.dirname(self.bundle_dir), 0o700)
+        run = self.run_delivery()
+        self.assertEqual(run.returncode, 1, run.log)
+        self.assertNothingPosted(run)
+        self.assertEqual(run.outputs.get('review_posted'), 'false', run.log)
+        self.assertIn('could not stage its bundle', run.summary)
+        self.assertNoBundle()
 
 
 if __name__ == '__main__':
