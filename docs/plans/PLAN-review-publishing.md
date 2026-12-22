@@ -242,9 +242,9 @@ repository reads either output today -- only the action, its test and
 and renaming would.
 
 **D11. The reviewer already defuses `@mentions`, so the publisher
-asserts rather than rewrites. PENDING MICHAEL'S CONFIRMATION.** This
-decision was taken on a false premise and is recorded with the
-correction rather than quietly dropped.
+asserts rather than rewrites.** This decision was first taken on a
+false premise, and is recorded with the correction rather than quietly
+dropped. Settled in its narrowed form on 2026-12-23.
 
 The premise was that nothing defuses `@mentions` in a review body, and
 that the publisher was the place to fix it. That is wrong.
@@ -309,19 +309,12 @@ exists.
 
 ### Phase 2: the publisher workflow
 
-**Step 2a is suspended** until D11 is confirmed. Its premise was
-falsified in step 1b: the reviewer already breaks every `@mention`
-before a body ever reaches a bundle, so writing a neutraliser would add
-a redundant pass. If the narrowed form of D11 is taken, 2a disappears
-and 2b gains a mention assertion instead. Do not brief 2a as written.
-
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
-| 2a | high | opus | none | **The neutraliser.** Write `tools/neutralise-comment-body.sh` per D11, modelled on shakenfist/shakenfist's `tools/neutralise-pr-body.sh` -- read that first, including its header, which explains why prompt compliance is a weaker guarantee than code for a side effect that fires automatically and cannot be taken back. It rewrites its argument in place, drops the `@` from a mention, separates an issue-closing keyword from its reference, and passes fenced code through untouched because GitHub does not linkify inside a fence and a review quoting a decorator or an email address must survive intact. Cover it in `tests/test_neutralise_comment_body.py`, against cases including a mention inside a fence, a mention in prose, a bare `@` and a keyword followed by an issue reference. Commit subject: `tools: defuse mentions in a model-authored comment.` |
-| 2b | high | opus | none | **The script.** Write `tools/publish-pr-review.sh` per D4 and D5: it takes the bundle directory, validates the manifest, and posts with `gh pr review --comment --body-file` for `kind` `review` or `gh pr comment --body-file` for `comment`. For a `comment` bundle it first reads the pull request's comments for the manifest's `marker` and posts nothing if an earlier copy is there, per D3; a query it cannot answer posts nothing, matching `review_unavailable()`'s reasoning that every retry of a failing run would otherwise post again. Absent bundle directory or manifest means exit 0 having said so (D7). A validation failure is a non-zero exit with the reason in `GITHUB_STEP_SUMMARY`. It posts with `--body-file` only, never an interpolated body, and executes nothing from the bundle. It runs the body through `tools/neutralise-comment-body.sh` first and **publication is gated on that succeeding**: the neutraliser rewrites the file in place, so an unchecked failure would leave the un-neutralised body exactly where the posting call reads it from. shellcheck is gated at `error` and no new findings at any level are acceptable (`AGENTS.md`). Commit subject: `tools: publish a staged pull request review.` |
-| 2c | high | opus | none | **The tests.** `tests/test_publish_pr_review.py`, driving the script against a stub `gh` in the harness style of `tests/test_review_pr_with_claude.py`. Cover: a `review` bundle posts a review and not a comment; a `comment` bundle the reverse; a missing bundle exits 0 and posts nothing; a manifest naming another repository, an unknown `schema`, an unknown `kind`, an empty body and an oversized body each exit non-zero and post nothing; a head-sha mismatch warns and still posts (Q1); a `comment` bundle whose marker already appears on the pull request posts nothing, and one whose comment query fails posts nothing; and a body carrying a mention is posted defused, with a neutraliser that fails posting nothing. Mutation-check the validation assertions. Commit subject: `tests: the review publisher.` |
-| 2d | high | opus | none | **The workflow.** `.github/workflows/pr-review-publish.yml`, a `workflow_call` reusable workflow taking `run_id`. Per D6 to D8: `runs-on: [self-hosted, static]`, `timeout-minutes: 10`, `permissions:` naming `actions: read`, `contents: read`, `pull-requests: write` and `issues: write` -- `actions: read` is not optional, because naming any scope sets every unnamed one to none and the download is an Actions API read, which `shakenfist/shakenfist`'s `merge-failure-triage.yml` already documents. Download with `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8`, passing `run-id` and `github-token`. `concurrency` on the run id with `cancel-in-progress: false`. It checks out nothing. Write the header comment to say why `workflow_run` and not a job in the producing run, in the manner of `merge-failure-triage.yml`'s: the fork token downgrade, with the error it produces. If the header or the `permissions:` rationale runs past fifteen lines it needs a `tools/comment-block-baseline` entry and a sentence in the pull request description justifying the length. Document the workflow in `docs/consuming.md` and `docs/actions.md`. Commit subject: `publish the automated review from a write-scoped workflow.` |
-| 2e | medium | opus | none | **The adopter stub, as a template.** In shakenfist/development, `templates/ci-review-automation/pr-review-publish.yml`: the `workflow_run` trigger naming the adopter's CI workflow, `types: [completed]`, no `branches:` filter -- a fork's head branch is named whatever the contributor chose, so the gate is `github.event.workflow_run.event == 'pull_request'` in the job `if:` -- plus a `workflow_dispatch` with a `run_id` input, which is the only way to exercise the lane before it is on a default branch. Add it to the template README's table and its opt-in checklist, and to `docs/templates.md` if it lists templates individually. Separate pull request from phase 2's; it lands in another repository. Commit subject: `templates: a publisher for the automated review.` |
+| 2a | high | opus | none | **The script.** Write `tools/publish-pr-review.sh` per D4 and D5: it takes the bundle directory, validates the manifest, and posts with `gh pr review --comment --body-file` for `kind` `review` or `gh pr comment --body-file` for `comment`. For a `comment` bundle it first reads the pull request's comments for the manifest's `marker` and posts nothing if an earlier copy is there, per D3; a query it cannot answer posts nothing, matching `review_unavailable()`'s reasoning that every retry of a failing run would otherwise post again. Absent bundle directory or manifest means exit 0 having said so (D7). A validation failure is a non-zero exit with the reason in `GITHUB_STEP_SUMMARY`. It posts with `--body-file` only, never an interpolated body, and executes nothing from the bundle. Per D11 it refuses to post a body carrying a live `@mention` rather than rewriting one: `render-review.py` already breaks every mention before a body reaches a bundle, so this is a guard on a property the renderer owns, and a body that trips it means a rendering path has changed and wants a human, not a silent repair. shellcheck is gated at `error` and no new findings at any level are acceptable (`AGENTS.md`). Commit subject: `tools: publish a staged pull request review.` |
+| 2b | high | opus | none | **The tests.** `tests/test_publish_pr_review.py`, driving the script against a stub `gh` in the harness style of `tests/test_review_pr_with_claude.py`. Cover: a `review` bundle posts a review and not a comment; a `comment` bundle the reverse; a missing bundle exits 0 and posts nothing; a manifest naming another repository, an unknown `schema`, an unknown `kind`, an empty body and an oversized body each exit non-zero and post nothing; a head-sha mismatch warns and still posts (Q1); a `comment` bundle whose marker already appears on the pull request posts nothing, and one whose comment query fails posts nothing; and a body carrying a live mention is refused rather than posted or rewritten. Mutation-check the validation assertions. Commit subject: `tests: the review publisher.` |
+| 2c | high | opus | none | **The workflow.** `.github/workflows/pr-review-publish.yml`, a `workflow_call` reusable workflow taking `run_id`. Per D6 to D8: `runs-on: [self-hosted, static]`, `timeout-minutes: 10`, `permissions:` naming `actions: read`, `contents: read`, `pull-requests: write` and `issues: write` -- `actions: read` is not optional, because naming any scope sets every unnamed one to none and the download is an Actions API read, which `shakenfist/shakenfist`'s `merge-failure-triage.yml` already documents. Download with `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8`, passing `run-id` and `github-token`. `concurrency` on the run id with `cancel-in-progress: false`. It checks out nothing. Write the header comment to say why `workflow_run` and not a job in the producing run, in the manner of `merge-failure-triage.yml`'s: the fork token downgrade, with the error it produces. If the header or the `permissions:` rationale runs past fifteen lines it needs a `tools/comment-block-baseline` entry and a sentence in the pull request description justifying the length. Document the workflow in `docs/consuming.md` and `docs/actions.md`. Commit subject: `publish the automated review from a write-scoped workflow.` |
+| 2d | medium | opus | none | **The adopter stub, as a template.** In shakenfist/development, `templates/ci-review-automation/pr-review-publish.yml`: the `workflow_run` trigger naming the adopter's CI workflow, `types: [completed]`, no `branches:` filter -- a fork's head branch is named whatever the contributor chose, so the gate is `github.event.workflow_run.event == 'pull_request'` in the job `if:` -- plus a `workflow_dispatch` with a `run_id` input, which is the only way to exercise the lane before it is on a default branch. Add it to the template README's table and its opt-in checklist, and to `docs/templates.md` if it lists templates individually. Separate pull request from phase 2's; it lands in another repository. Commit subject: `templates: a publisher for the automated review.` |
 
 ### Phase 3: first adopter
 
@@ -390,10 +383,9 @@ block is what makes posting work.
 6. `tools/publish-pr-review.sh` posts nothing and exits non-zero for a
    manifest naming another repository, an unknown `schema`, an unknown
    `kind`, an empty body and an oversized body.
-7. Subject to D11's pending confirmation: the publisher refuses to
-   post a body carrying a live `@mention`, and the existing
-   `break_mentions()` coverage in `tests/test_render_review.py` still
-   passes untouched.
+7. The publisher refuses to post a body carrying a live `@mention`,
+   and the existing `break_mentions()` coverage in
+   `tests/test_render_review.py` still passes untouched.
 8. Nothing in shakenfist/development's `docs/ci-review-automation.md`
    or this repository's `AGENTS.md` still presents the caller's
    `permissions:` block as sufficient for posting. Checked by reading
@@ -460,7 +452,22 @@ so two reviewer steps in one run would collide on upload; there is one
 reviewer job per run across the fleet, and the publisher downloads by
 name, so this is left alone and written down rather than fixed.
 
-Michael settled all three open questions on the same day: a review
+**Step 1c** landed as briefed: thirteen tests and a sixteen-mutant
+set with nothing surviving. The mutant that matters was reproduced in
+review rather than taken on the report -- with a staging failure
+returning instead of failing the run, the script prints "PR review
+complete!" and sets `review_posted=true` while `mkdir` has failed and
+nothing has been staged. The stub's knob list hit the comment-block cap
+for the second time in this phase and was reflowed rather than
+baselined; the list format is close to its limit, so the next knob
+added will want a `tools/comment-block-baseline` entry and a sentence
+justifying it.
+
+**D11 was settled on 2026-12-23** in its narrowed form, after step 1b
+falsified the premise it was taken on. The neutraliser step is gone
+from phase 2 and the publisher asserts instead.
+
+Michael settled all three open questions on 2026-12-22: a review
 whose head has moved is posted with a warning rather than refused
 (D4), `@mention` neutralisation is folded into the publisher
 (D11) rather than left as a known gap, and shakenfist/actions#329 was
