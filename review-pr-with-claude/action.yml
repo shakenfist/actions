@@ -51,15 +51,17 @@ inputs:
   delivery:
     description: >
       Where the review goes. "inline", the default, posts it to the
-      pull request from this job, which is what every caller does
-      today. "artifact" posts nothing at all: the review, or the
-      explanation a handler path would have commented, is written to a
-      bundle and uploaded as "pr-review-bundle" for a publisher
-      workflow to post instead. A pull_request run whose head is a
-      fork holds a read-only token, which no permissions: block can
-      raise, so posting from this job cannot work there -- but nothing
-      publishes a bundle until a workflow on the repository's default
-      branch does. Pass "artifact" only once that is live.
+      pull request from this job. "artifact" posts nothing at all: the
+      review, or the explanation a handler path would have commented,
+      is written to a bundle and uploaded as "pr-review-bundle", for a
+      publisher workflow to post instead. On a public repository a
+      pull_request run whose head is a fork holds a read-only token
+      that no permissions: block can raise, so posting from this job
+      cannot work there at all; pr-auto-review.yml passes "artifact"
+      for such a head because the alternative is a review rendered,
+      paid for and discarded. Nothing publishes a bundle yet, so for
+      every other head "inline" stays the better choice until a
+      publisher is live on the repository's default branch.
     required: false
     default: 'inline'
 

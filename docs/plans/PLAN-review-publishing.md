@@ -527,6 +527,23 @@ justifying it.
 falsified the premise it was taken on. The neutraliser step is gone
 from phase 3 and the publisher asserts instead.
 
+**Staging leaves a fork head unsuppressed, and the publisher is what
+re-arms it.** The already-reviewed gate asks the API for reviews the
+bot has posted on the head commit. Under `delivery: artifact` the bot
+posts nothing, so that query cannot find a previous review of a fork
+head and the gate can never trip: a re-run, or any second run against
+an unchanged head, pays for a full review again at the figures in the
+Situation above, and stages a second bundle. This is not introduced
+here -- before this branch the fork path never posted a review either,
+because the token refused the call, so the gate was already blind.
+What changes is that the job is green rather than red, so it persists
+quietly instead of being an X somebody triages. Phase 3 must not land
+the publisher without noticing that posting is also what restores
+deduplication; a marker-style check against staged bundles cannot
+substitute, because the run holds no state across runs. Recorded as
+evidence on shakenfist/actions#332, which counts what gets paid for
+twice.
+
 **The bundle's retention is 14 days, not 1.** One day was chosen when
 the only reader was a publisher downloading minutes later. For as long
 as the artifact is a fork review's sole copy the reader is a person,

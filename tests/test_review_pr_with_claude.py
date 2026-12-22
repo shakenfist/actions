@@ -19,6 +19,8 @@ import tempfile
 import textwrap
 import unittest
 
+import yaml
+
 from tests.helpers import REPO_ROOT
 
 
@@ -1299,6 +1301,22 @@ class BundleDeliveryTest(GateHarness, unittest.TestCase):
         self.assertIn('Review staged for publication', run.summary)
         self.assertIn('pr-review-bundle', run.summary)
 
+    def test_the_summary_names_the_artifact_the_action_really_uploads(self):
+        # The artifact's name and its lifetime are each spelled in two
+        # files, and this summary is what sends a maintainer to find
+        # it. Renaming the artifact or shortening its retention in
+        # action.yml would otherwise leave the text pointing at
+        # something that is not there, with the suite still green.
+        with open(ACTION) as f:
+            steps = yaml.safe_load(f)['runs']['steps']
+        uploads = [step for step in steps
+                   if 'upload-artifact' in str(step.get('uses', ''))]
+        self.assertEqual(len(uploads), 1)
+        with_ = uploads[0]['with']
+        run = self.run_delivery()
+        self.assertIn(with_['name'], run.summary)
+        self.assertIn('%d days' % int(with_['retention-days']), run.summary)
+
     def test_a_posted_review_does_not_claim_to_have_been_staged(self):
         # Hoisting the note out of its branch passes every assertion
         # above, and would then tell the whole fleet its posted reviews
@@ -1314,14 +1332,15 @@ class BundleDeliveryTest(GateHarness, unittest.TestCase):
         run = self.run_delivery(FAKE_GH_DIFF_TOO_LARGE='1')
         self.assertEqual(run.returncode, 0, run.log)
         self.assertNothingPosted(run)
-        self.assertIn('staged for the publisher', run.summary)
+        self.assertIn('has not seen it', run.summary)
+        self.assertIn('pr-review-bundle', run.summary)
 
     def test_a_posted_explanation_does_not_claim_to_have_been_staged(self):
         run = self.run_script(INPUT_BUNDLE_DIR=self.bundle_dir,
                               FAKE_GH_DIFF_TOO_LARGE='1')
         self.assertEqual(run.returncode, 0, run.log)
         self.assertEqual(len(run.posts), 1, run.log)
-        self.assertNotIn('staged for the publisher', run.summary)
+        self.assertNotIn('has not seen it', run.summary)
 
     def test_an_artifact_review_bundle_describes_the_review_it_staged(self):
         run = self.run_delivery()

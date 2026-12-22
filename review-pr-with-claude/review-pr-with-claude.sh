@@ -208,11 +208,12 @@ review_unavailable() {
     local summary_note=''
     if stage_bundle "comment" "${comment_file}" "${reason}" \
             "${marker}"; then
-        # Otherwise the summary prints the explanation exactly as it
-        # does when it was commented, and a reader concludes the
+        # Without this the summary prints the explanation exactly as
+        # it does when it was commented, and a reader concludes the
         # contributor was told when they were not.
-        summary_note="This explanation was staged for the publisher \
-rather than posted, so the contributor has not seen it yet."
+        summary_note="This explanation was staged in the \
+\`pr-review-bundle\` artifact rather than posted, so the contributor \
+has not seen it yet."
     else
         # Has this explanation already been posted? The diff-too-large
         # check runs before the already-reviewed gate, and a re-review sets
@@ -1111,7 +1112,7 @@ if [ "${review_size}" -gt 0 ]; then
         step_summary "### :robot: Review staged for publication" '' \
             "The review was rendered and staged rather than posted \
 from this job. Download the \`pr-review-bundle\` artifact from this \
-run to read it; it expires with the run's artifact retention."
+run to read it; it expires 14 days after the run."
     else
         gh pr review "${pr_number}" --comment \
             --body-file "${review_md_file}"
