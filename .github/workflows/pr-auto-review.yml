@@ -194,3 +194,15 @@ jobs:
           external-contribution: >-
             ${{ github.event.pull_request.head.repo.full_name
                 != github.repository }}
+          # Delivery is decided here and not by the caller, for the
+          # same reason the fork rules are: a project cannot lose it by
+          # editing its own CI, and it is not a preference anyway. On
+          # a public repository a fork's pull_request run holds a
+          # read-only token whatever permissions the caller grants, so
+          # posting from that job is refused and the review is
+          # rendered, paid for and discarded. Staging it keeps it. A
+          # private repository can be configured to send a write token
+          # to such a run; no repository in the fleet is.
+          delivery: >-
+            ${{ github.event.pull_request.head.repo.full_name
+                == github.repository && 'inline' || 'artifact' }}

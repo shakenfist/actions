@@ -700,7 +700,7 @@ the repository can apply. That label is the whole of the gate, and it
 is deliberately a thing a maintainer does by hand: it records that a
 person has read the change and is content for it to run here.
 
-Two consequences worth knowing before turning it on.
+Three consequences worth knowing before turning it on.
 
 **The caller's `needs:` is usually what skips the reviewer on a fork,
 not this workflow.** A job whose dependency was skipped is skipped
@@ -724,6 +724,21 @@ passes `review-scope: head` for a fork for that reason, and this is
 also why the gate's cost is bounded: GitHub holds a workflow run from
 an outside contributor until a maintainer approves it, so every review
 in that loop is one somebody asked for by clicking approve.
+
+**Until a publisher is live, nothing puts the review in front of the
+contributor.** On a public repository a fork's `pull_request` run
+holds a read-only `GITHUB_TOKEN` whatever `permissions:` the caller
+grants, so the reviewer cannot post there at all -- and rather than
+render a review and discard it, the workflow passes
+`delivery: artifact` for a fork head and stages it. The review is
+then in the run's `pr-review-bundle` artifact, which anybody with a
+GitHub account can download, maintainer or not: it is not gated on
+write access. What is missing is not access but notice. Nothing
+comments, nothing links it, and the job is green, so in practice
+nobody reads it unless a maintainer goes looking. The loop above
+describes what a fork review costs and how often it runs, not yet
+what reaches the pull request; somebody has to carry it across by
+hand in the meantime.
 
 There is no way to ask for a *fresh* review of a fork's current head.
 `pr-re-review.yml` refuses fork pull requests, and the automatic lane

@@ -206,8 +206,15 @@ review_unavailable() {
     } > "${comment_file}"
 
     local summary_note=''
-    if ! stage_bundle "comment" "${comment_file}" "${reason}" \
+    if stage_bundle "comment" "${comment_file}" "${reason}" \
             "${marker}"; then
+        # Without this the summary prints the explanation exactly as
+        # it does when it was commented, and a reader concludes the
+        # contributor was told when they were not.
+        summary_note="This explanation was staged in the \
+\`pr-review-bundle\` artifact rather than posted, so the contributor \
+has not seen it yet."
+    else
         # Has this explanation already been posted? The diff-too-large
         # check runs before the already-reviewed gate, and a re-review sets
         # force, so a second attempt would otherwise post it again. The job
@@ -1096,7 +1103,17 @@ echo "Step 8: Delivering the review..."
 
 review_size=$(wc -c < "${review_md_file}")
 if [ "${review_size}" -gt 0 ]; then
-    if ! stage_bundle "review" "${review_md_file}" '' ''; then
+    if stage_bundle "review" "${review_md_file}" '' ''; then
+        # A staged review is a green job with nothing on the pull
+        # request, which looks exactly like a run that reviewed
+        # nothing. Name the artifact and its expiry: until a publisher
+        # is live this is the review's only copy, and a maintainer
+        # downloading it is how it reaches anyone.
+        step_summary "### :robot: Review staged for publication" '' \
+            "The review was rendered and staged rather than posted \
+from this job. Download the \`pr-review-bundle\` artifact from this \
+run to read it; it expires 14 days after the run."
+    else
         gh pr review "${pr_number}" --comment \
             --body-file "${review_md_file}"
         echo "Review posted successfully"

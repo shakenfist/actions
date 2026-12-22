@@ -19,6 +19,8 @@ import tempfile
 import textwrap
 import unittest
 
+import yaml
+
 from tests.helpers import REPO_ROOT
 
 
@@ -1288,6 +1290,57 @@ class BundleDeliveryTest(GateHarness, unittest.TestCase):
         # caller cannot tell the two apart and should not have to.
         run = self.run_delivery()
         self.assertEqual(run.outputs.get('review_posted'), 'true', run.log)
+
+    def test_a_staged_review_says_in_the_job_summary_where_it_went(self):
+        # A staged review leaves a green job and an untouched pull
+        # request, which is indistinguishable from a run that reviewed
+        # nothing. Without this line the only way to learn a review
+        # exists is to read the step log. The artifact is named because
+        # downloading it is how the review reaches anyone.
+        run = self.run_delivery()
+        self.assertIn('Review staged for publication', run.summary)
+        self.assertIn('pr-review-bundle', run.summary)
+
+    def test_the_summary_names_the_artifact_the_action_really_uploads(self):
+        # The artifact's name and its lifetime are each spelled in two
+        # files, and this summary is what sends a maintainer to find
+        # it. Renaming the artifact or shortening its retention in
+        # action.yml would otherwise leave the text pointing at
+        # something that is not there, with the suite still green.
+        with open(ACTION) as f:
+            steps = yaml.safe_load(f)['runs']['steps']
+        uploads = [step for step in steps
+                   if 'upload-artifact' in str(step.get('uses', ''))]
+        self.assertEqual(len(uploads), 1)
+        with_ = uploads[0]['with']
+        run = self.run_delivery()
+        self.assertIn(with_['name'], run.summary)
+        self.assertIn('%d days' % int(with_['retention-days']), run.summary)
+
+    def test_a_posted_review_does_not_claim_to_have_been_staged(self):
+        # Hoisting the note out of its branch passes every assertion
+        # above, and would then tell the whole fleet its posted reviews
+        # were staged for a publisher that does not exist.
+        run = self.run_script(INPUT_BUNDLE_DIR=self.bundle_dir,
+                              INPUT_HEAD_SHA=EVENT_HEAD_SHA)
+        self.assertReviewed(run)
+        self.assertNotIn('staged', run.summary)
+
+    def test_a_staged_explanation_says_the_contributor_has_not_seen_it(self):
+        # The handler's summary is otherwise identical on both paths, so
+        # a reader concludes the explanation reached the contributor.
+        run = self.run_delivery(FAKE_GH_DIFF_TOO_LARGE='1')
+        self.assertEqual(run.returncode, 0, run.log)
+        self.assertNothingPosted(run)
+        self.assertIn('has not seen it', run.summary)
+        self.assertIn('pr-review-bundle', run.summary)
+
+    def test_a_posted_explanation_does_not_claim_to_have_been_staged(self):
+        run = self.run_script(INPUT_BUNDLE_DIR=self.bundle_dir,
+                              FAKE_GH_DIFF_TOO_LARGE='1')
+        self.assertEqual(run.returncode, 0, run.log)
+        self.assertEqual(len(run.posts), 1, run.log)
+        self.assertNotIn('has not seen it', run.summary)
 
     def test_an_artifact_review_bundle_describes_the_review_it_staged(self):
         run = self.run_delivery()
