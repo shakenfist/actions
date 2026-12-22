@@ -140,7 +140,13 @@ adopter is left on it -- not part of this plan.
 **D3. The bundle is a directory with a body file and a manifest.**
 `bundle.json` carries `schema`, `kind`, `pr_number`, `head_sha`,
 `repository`, `body_file`, and for the handler paths `reason` and
-`marker`. `kind` is `review` or `comment` and decides the API call:
+`marker`. `head_sha` is the sha the *event* carried, so it names the
+commit whose merge ref was reviewed; a checkout with no `ref:` takes
+`refs/pull/N/merge`, not the head itself. It is deliberately not the
+script's own `head_sha`, which `gh pr view --json headRefOid` reports
+when the handler runs and can already be newer than what was read. The
+script therefore holds it as `event_head_sha`, the two names being
+distinct because the file needs both. `kind` is `review` or `comment` and decides the API call:
 step 8 posts a pull request review, the two handlers post an issue
 comment, and those are different calls that the publisher must
 reproduce rather than flatten into one.
@@ -390,6 +396,27 @@ were made before any step ran, both found while briefing it:
 
 This session may push the phase 1 branch and open its pull request in
 shakenfist/actions without asking again.
+
+**Step 1a** landed with three corrections made in review. The header
+comment listed seven of the nine inputs `action.yml` sets, because the
+block was at the ratchet's fifteen-line cap and two new inputs had been
+documented at their assignment instead. Naming all three artifact
+inputs on one line, pointing at the assignments for the detail, makes
+the header whole again and keeps the block at fifteen. The first
+attempt at that added three lines on the belief that the blank line
+below split the block: blank lines are transparent to
+`source-size-ratchet.py`, so the whole header is measured as one block
+and the ratchet caught it at eighteen.
+A comment said `INPUT_HEAD_SHA` was "the commit the workflow checked
+out", which names the wrong object -- the checkout takes the merge ref
+-- and D3 above now says which sha it is and why. Two extras from the
+step were kept deliberately: a `delivery` of `artifact` with no bundle
+directory falls back to `inline` with a warning, which only this
+repository's own bug can reach; and a staging failure calls
+`review_failed` rather than returning, because every call site is an
+`if`, where `set -e` does not apply, and a half-written bundle would
+otherwise fall through to posting from the job that may hold no write
+token.
 
 Michael settled all three open questions on the same day: a review
 whose head has moved is posted with a warning rather than refused
