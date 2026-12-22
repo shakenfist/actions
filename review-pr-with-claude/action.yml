@@ -145,5 +145,7 @@ runs:
         name: pr-review-bundle
         path: ${{ runner.temp }}/pr-review-bundle
         if-no-files-found: ignore
-        # A publisher downloads it minutes later, or never.
-        retention-days: 1
+        # A publisher downloads it minutes later. Until one is live
+        # this artifact is a fork review's only copy and a person is
+        # the reader, so it outlives a weekend and a short absence.
+        retention-days: 14

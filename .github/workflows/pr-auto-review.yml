@@ -201,11 +201,6 @@ jobs:
           # permissions the caller grants, so posting from that job is
           # refused by construction -- the review is rendered, paid for
           # and discarded. Staging it keeps it.
-          #
-          # Until a publisher workflow is live this leaves a fork's
-          # review in the artifact rather than on the pull request,
-          # which is the lesser of the two losses: the work survives
-          # and a maintainer can read it.
           delivery: >-
             ${{ github.event.pull_request.head.repo.full_name
                 == github.repository && 'inline' || 'artifact' }}

@@ -1293,10 +1293,35 @@ class BundleDeliveryTest(GateHarness, unittest.TestCase):
         # A staged review leaves a green job and an untouched pull
         # request, which is indistinguishable from a run that reviewed
         # nothing. Without this line the only way to learn a review
-        # exists is to read the step log.
+        # exists is to read the step log. The artifact is named because
+        # downloading it is how the review reaches anyone.
         run = self.run_delivery()
         self.assertIn('Review staged for publication', run.summary)
-        self.assertIn('bundle artifact', run.summary)
+        self.assertIn('pr-review-bundle', run.summary)
+
+    def test_a_posted_review_does_not_claim_to_have_been_staged(self):
+        # Hoisting the note out of its branch passes every assertion
+        # above, and would then tell the whole fleet its posted reviews
+        # were staged for a publisher that does not exist.
+        run = self.run_script(INPUT_BUNDLE_DIR=self.bundle_dir,
+                              INPUT_HEAD_SHA=EVENT_HEAD_SHA)
+        self.assertReviewed(run)
+        self.assertNotIn('staged', run.summary)
+
+    def test_a_staged_explanation_says_the_contributor_has_not_seen_it(self):
+        # The handler's summary is otherwise identical on both paths, so
+        # a reader concludes the explanation reached the contributor.
+        run = self.run_delivery(FAKE_GH_DIFF_TOO_LARGE='1')
+        self.assertEqual(run.returncode, 0, run.log)
+        self.assertNothingPosted(run)
+        self.assertIn('staged for the publisher', run.summary)
+
+    def test_a_posted_explanation_does_not_claim_to_have_been_staged(self):
+        run = self.run_script(INPUT_BUNDLE_DIR=self.bundle_dir,
+                              FAKE_GH_DIFF_TOO_LARGE='1')
+        self.assertEqual(run.returncode, 0, run.log)
+        self.assertEqual(len(run.posts), 1, run.log)
+        self.assertNotIn('staged for the publisher', run.summary)
 
     def test_an_artifact_review_bundle_describes_the_review_it_staged(self):
         run = self.run_delivery()

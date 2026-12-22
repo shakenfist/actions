@@ -378,9 +378,10 @@ only, with no token, either way. What changes is:
   tell from tone what blocks a merge.
 
 `delivery` is where the review ends up. `inline` is the default, is
-what every caller in the fleet passes, and is the behaviour the rest
-of this page describes: the job that produced the review posts it, and
-posts each handler path's explanation too.
+what `pr-auto-review.yml` chooses for a pull request whose head is in
+the repository itself, and is the behaviour the rest of this page
+describes: the job that produced the review posts it, and posts each
+handler path's explanation too.
 
 `artifact` posts nothing at all. The review, or the explanation a
 handler would have commented, is written to a directory under
@@ -389,10 +390,17 @@ request, the head sha the event carried, which of the two API calls to
 make, and -- on a handler path -- its reason, plus the marker the
 duplicate check below matches on where that path carries one. The
 directory is uploaded as the `pr-review-bundle` artifact.
-**Nothing in the fleet publishes that bundle yet**, so
-`artifact` today means a review that is produced, paid for and never
-delivered: pass it only once a workflow that downloads a bundle and
-posts it is live on the repository's default branch.
+
+**Nothing in the fleet publishes that bundle yet**, so for now
+`artifact` means a review a maintainer downloads rather than one the
+pull request carries. `pr-auto-review.yml` chooses it anyway for a
+head on a fork, because there the choice is not between the artifact
+and a comment: a fork's `pull_request` run holds a read-only
+`GITHUB_TOKEN` whatever `permissions:` the caller grants, so posting
+is refused and the review is rendered, paid for and discarded. The
+artifact is the only outcome that keeps it. For a head in the
+repository itself the token can post, so `inline` stays the better
+choice until a publisher is live on the default branch.
 
 What it is for is the one case `inline` cannot serve. GitHub hands a
 `pull_request` run whose head is a fork a read-only token, and a
@@ -442,8 +450,8 @@ for a human to triage. What the exit code means is therefore split by
 whose problem the outcome is, and every case says which one it was in
 the job summary rather than only in the step log.
 
-The *What happens* column is the `inline` path, which is every caller
-today. Under `delivery: artifact` this action posts none of it: a
+The *What happens* column is the `inline` path, which is what a head
+in the repository itself takes. Under `delivery: artifact` this action posts none of it: a
 comment becomes a `comment` bundle and a review a `review` one,
 carrying the same body, and the job summary is written either way.
 Whether the pull request ever sees it is then down to whatever

@@ -1473,12 +1473,17 @@ class ReviewWorkflowGuardTest(unittest.TestCase):
     def test_the_automatic_lane_reviews_an_external_contribution_per_head(self):
         # Scope is what makes an external contribution iterate: a round
         # ends with the re-review trigger, which needs write access, so a
-        # contributor who pushes a fix has nothing that looks at it. Both
-        # halves matter and both are expressions, so they are pinned by
-        # value: 'head' for every pull request would review the whole
-        # fleet on every push, and an external-contribution of 'true' for
-        # every pull request would quote conventions at a reviewer that
-        # should be reading the tree's own.
+        # contributor who pushes a fix has nothing that looks at it.
+        # All three are expressions, so all three are pinned by value.
+        # 'head' for every pull request would review the whole fleet on
+        # every push; external-contribution 'true' for every one would
+        # quote conventions at a reviewer that should read the tree's
+        # own; an inverted delivery would stage every same-repository
+        # review into an artifact nobody publishes -- green, with
+        # review_posted true and the pull request untouched -- or hand
+        # a fork's review back to the token that discards it. A merge
+        # here deploys to the fleet and nothing can integration test
+        # this workflow first, so these are the only cover.
         steps = self.steps_using(self.AUTO, 'shakenfist/actions/review-pr-with-claude')
         self.assertEqual(len(steps), 1)
         with_ = steps[0][1].get('with') or {}
@@ -1490,12 +1495,17 @@ class ReviewWorkflowGuardTest(unittest.TestCase):
         self.assertEqual(
             external, '${{ github.event.pull_request.head.repo.full_name '
                       '!= github.repository }}')
-        # Both values are inputs the action declares, so a rename there
+        delivery = ' '.join(str(with_.get('delivery', '')).split())
+        self.assertEqual(
+            delivery, '${{ github.event.pull_request.head.repo.full_name '
+                      "== github.repository && 'inline' || 'artifact' }}")
+        # Every value is an input the action declares, so a rename there
         # would otherwise leave these silently ignored.
         with open(os.path.join(REPO_ROOT, 'review-pr-with-claude', 'action.yml')) as f:
             declared = yaml.safe_load(f)['inputs']
         self.assertIn('review-scope', declared)
         self.assertIn('external-contribution', declared)
+        self.assertIn('delivery', declared)
 
     def test_the_re_review_trigger_ignores_bot_comments(self):
         # The automated review is model-generated text posted as the bot,
