@@ -53,6 +53,16 @@
     # outside the fabric sets this false, skips that block, and reaches the
     # node on its floating address instead.
     running_in_ci: true
+    # Seconds this run may spend in total waiting out the cluster's transient
+    # capacity refusals. The create below is handed what is left of it, and
+    # sf_capacity_waited counts what has been spent, so a second create added
+    # here shares the budget rather than being handed it again. Override with
+    # --extra-vars capacity_wait_budget=N; 0 turns the wait off.
+    #
+    # 1800, as kerbside-single-node.yml: one node, and no merge queue entry
+    # waits on it. docs/ansible.md, "Waiting for capacity", has why this
+    # playbook waits at all and what the number is bounded by.
+    capacity_wait_budget: 1800
 
   tasks:
     # Before anything is booked on the fabric: a missing output path would
@@ -152,6 +162,11 @@
     # tasks/proxmox/install.yml -- PVE hangs /etc/pve/nodes/<name>, the node
     # certificate and every VM off it, and renaming a node afterwards is manual
     # surgery.
+    - name: Start the capacity wait count
+      ansible.builtin.set_fact:
+        # What the create below has spent of capacity_wait_budget.
+        sf_capacity_waited: 0
+
     - name: Create the Proxmox instance
       shakenfist.shakenfist.sf_instance:
         name: "pve1-{{ identifier }}"
@@ -174,7 +189,20 @@
         state: present
         await: true
         await_timeout: 600
+        # Replay a transient capacity refusal rather than failing the run on
+        # it: an 8 GB create is refused at sufficient_idle_memory whenever the
+        # merge queue is holding memory, and without this the first refusal
+        # fails the lane (shakenfist/actions#326). No await_placement probe is
+        # needed here, unlike the slim topologies: await above already returns
+        # late enough for the wait to see a preflight abort.
+        capacity_wait: "{{ [capacity_wait_budget | int - sf_capacity_waited | int, 0] | max }}"
       register: proxmox_instance
+
+    - name: Count the time the Proxmox instance waited for capacity
+      ansible.builtin.set_fact:
+        sf_capacity_waited: >-
+          {{ sf_capacity_waited | int
+             + proxmox_instance.capacity_waited.seconds | default(0) | int }}
 
     - name: Add the Proxmox host to ansible
       ansible.builtin.add_host:
