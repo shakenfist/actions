@@ -145,6 +145,15 @@ step 8 posts a pull request review, the two handlers post an issue
 comment, and those are different calls that the publisher must
 reproduce rather than flatten into one.
 
+`marker` is load-bearing and not decoration. `review_unavailable()`
+posts at most one copy of each explanation per pull request, and it
+does that by reading the pull request's comments for a marker only it
+emits. Once delivery moves, the job that reads is no longer the job
+that posts, so **the publisher performs that check** for a `comment`
+bundle. Without it a fork pull request with a too-large diff collects
+one explanation per push, which is the failure mode the marker was
+introduced to stop.
+
 The bundle is written to a directory the action creates under
 `RUNNER_TEMP` and names, not to the script's `output_dir`: that is a
 `mktemp -d` with a `trap cleanup EXIT` that `rm -rf`s it
@@ -165,7 +174,12 @@ one of the two, that the body is non-empty and within GitHub's comment
 size limit, and that `pr_number` resolves to a pull request in this
 repository. It reports `head_sha` against that pull request's current
 head and warns on a mismatch without refusing, because a head that has
-moved is normal and the review names the commit it read. The
+moved is normal and the review names the commit it read. The stricter
+alternative -- refuse, on the grounds that a newer head means a newer
+review is coming -- was considered and rejected on 2026-12-22: it holds
+for a fork, which is reviewed per head, and fails for an internal pull
+request, which is reviewed once per pull request and would simply lose
+the review, with the re-review trigger as its only recovery. The
 security boundary is that no fork code runs in the producing job, and
 it is where it should be.
 
@@ -240,17 +254,14 @@ deliberately not done inside this plan.
 
 ## Open questions
 
-Two earlier questions were settled on 2026-12-22 and are no longer
-here: whether to defuse `@mentions` in the body, which is now D11, and
-whether to file a tracking issue, which is shakenfist/actions#329.
+None outstanding. Three were settled on 2026-12-22, before any step
+ran, and are recorded where they belong rather than here: whether to
+defuse `@mentions` in the body is D11, whether to file a tracking issue
+is shakenfist/actions#329, and whether to post a review whose head has
+since moved is D4.
 
-**Q1. Should a review whose head has since moved be posted at all?**
-D4 posts it with a warning. The stricter alternative refuses, on the
-grounds that a newer head means a newer review is coming -- true for a
-fork, which is reviewed per head, and false for an internal pull
-request, which is reviewed once and would simply lose the review. D4
-takes the looser option for that reason; worth a second opinion in
-review.
+A question that reopens belongs here again rather than in a commit
+message.
 
 ## Execution
 
@@ -280,8 +291,8 @@ exists.
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
 | 2a | high | opus | none | **The neutraliser.** Write `tools/neutralise-comment-body.sh` per D11, modelled on shakenfist/shakenfist's `tools/neutralise-pr-body.sh` -- read that first, including its header, which explains why prompt compliance is a weaker guarantee than code for a side effect that fires automatically and cannot be taken back. It rewrites its argument in place, drops the `@` from a mention, separates an issue-closing keyword from its reference, and passes fenced code through untouched because GitHub does not linkify inside a fence and a review quoting a decorator or an email address must survive intact. Cover it in `tests/test_neutralise_comment_body.py`, against cases including a mention inside a fence, a mention in prose, a bare `@` and a keyword followed by an issue reference. Commit subject: `tools: defuse mentions in a model-authored comment.` |
-| 2b | high | opus | none | **The script.** Write `tools/publish-pr-review.sh` per D4 and D5: it takes the bundle directory, validates the manifest, and posts with `gh pr review --comment --body-file` for `kind` `review` or `gh pr comment --body-file` for `comment`. Absent bundle directory or manifest means exit 0 having said so (D7). A validation failure is a non-zero exit with the reason in `GITHUB_STEP_SUMMARY`. It posts with `--body-file` only, never an interpolated body, and executes nothing from the bundle. It runs the body through `tools/neutralise-comment-body.sh` first and **publication is gated on that succeeding**: the neutraliser rewrites the file in place, so an unchecked failure would leave the un-neutralised body exactly where the posting call reads it from. shellcheck is gated at `error` and no new findings at any level are acceptable (`AGENTS.md`). Commit subject: `tools: publish a staged pull request review.` |
-| 2c | high | opus | none | **The tests.** `tests/test_publish_pr_review.py`, driving the script against a stub `gh` in the harness style of `tests/test_review_pr_with_claude.py`. Cover: a `review` bundle posts a review and not a comment; a `comment` bundle the reverse; a missing bundle exits 0 and posts nothing; a manifest naming another repository, an unknown `schema`, an unknown `kind`, an empty body and an oversized body each exit non-zero and post nothing; a head-sha mismatch warns and still posts (Q1); and a body carrying a mention is posted defused, with a neutraliser that fails posting nothing. Mutation-check the validation assertions. Commit subject: `tests: the review publisher.` |
+| 2b | high | opus | none | **The script.** Write `tools/publish-pr-review.sh` per D4 and D5: it takes the bundle directory, validates the manifest, and posts with `gh pr review --comment --body-file` for `kind` `review` or `gh pr comment --body-file` for `comment`. For a `comment` bundle it first reads the pull request's comments for the manifest's `marker` and posts nothing if an earlier copy is there, per D3; a query it cannot answer posts nothing, matching `review_unavailable()`'s reasoning that every retry of a failing run would otherwise post again. Absent bundle directory or manifest means exit 0 having said so (D7). A validation failure is a non-zero exit with the reason in `GITHUB_STEP_SUMMARY`. It posts with `--body-file` only, never an interpolated body, and executes nothing from the bundle. It runs the body through `tools/neutralise-comment-body.sh` first and **publication is gated on that succeeding**: the neutraliser rewrites the file in place, so an unchecked failure would leave the un-neutralised body exactly where the posting call reads it from. shellcheck is gated at `error` and no new findings at any level are acceptable (`AGENTS.md`). Commit subject: `tools: publish a staged pull request review.` |
+| 2c | high | opus | none | **The tests.** `tests/test_publish_pr_review.py`, driving the script against a stub `gh` in the harness style of `tests/test_review_pr_with_claude.py`. Cover: a `review` bundle posts a review and not a comment; a `comment` bundle the reverse; a missing bundle exits 0 and posts nothing; a manifest naming another repository, an unknown `schema`, an unknown `kind`, an empty body and an oversized body each exit non-zero and post nothing; a head-sha mismatch warns and still posts (Q1); a `comment` bundle whose marker already appears on the pull request posts nothing, and one whose comment query fails posts nothing; and a body carrying a mention is posted defused, with a neutraliser that fails posting nothing. Mutation-check the validation assertions. Commit subject: `tests: the review publisher.` |
 | 2d | high | opus | none | **The workflow.** `.github/workflows/pr-review-publish.yml`, a `workflow_call` reusable workflow taking `run_id`. Per D6 to D8: `runs-on: [self-hosted, static]`, `timeout-minutes: 10`, `permissions:` naming `actions: read`, `contents: read`, `pull-requests: write` and `issues: write` -- `actions: read` is not optional, because naming any scope sets every unnamed one to none and the download is an Actions API read, which `shakenfist/shakenfist`'s `merge-failure-triage.yml` already documents. Download with `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8`, passing `run-id` and `github-token`. `concurrency` on the run id with `cancel-in-progress: false`. It checks out nothing. Write the header comment to say why `workflow_run` and not a job in the producing run, in the manner of `merge-failure-triage.yml`'s: the fork token downgrade, with the error it produces. If the header or the `permissions:` rationale runs past fifteen lines it needs a `tools/comment-block-baseline` entry and a sentence in the pull request description justifying the length. Document the workflow in `docs/consuming.md` and `docs/actions.md`. Commit subject: `publish the automated review from a write-scoped workflow.` |
 | 2e | medium | opus | none | **The adopter stub, as a template.** In shakenfist/development, `templates/ci-review-automation/pr-review-publish.yml`: the `workflow_run` trigger naming the adopter's CI workflow, `types: [completed]`, no `branches:` filter -- a fork's head branch is named whatever the contributor chose, so the gate is `github.event.workflow_run.event == 'pull_request'` in the job `if:` -- plus a `workflow_dispatch` with a `run_id` input, which is the only way to exercise the lane before it is on a default branch. Add it to the template README's table and its opt-in checklist, and to `docs/templates.md` if it lists templates individually. Separate pull request from phase 2's; it lands in another repository. Commit subject: `templates: a publisher for the automated review.` |
 
@@ -321,6 +332,70 @@ Run `PUSH-AUDIT.md` over the whole series, in this repository and in
 each other repository the plan touched, per the shared
 `plan-push-audit-phase` block. It closes itself out in its own pull
 request and records no `Merged` cell.
+
+## Success criteria
+
+A pull request from a fork that a maintainer has read, labelled and
+approved gets the review the project paid for, on the pull request,
+without any job that holds a write-scoped token having seen the
+contributor's branch. A run that produces no review still says why. No
+adopter's reviews stop arriving at any point in the rollout, and no
+document in the fleet is left claiming that the caller's `permissions:`
+block is what makes posting work.
+
+## Definition of done
+
+1. On shakenfist/shakenfist#5376, or another labelled fork pull
+   request, the review appears on the pull request and the publisher's
+   run is what posted it. Checked from the run and the pull request,
+   not inferred.
+2. With `delivery` unset the reviewer posts exactly as it does today:
+   the existing inline tests in `tests/test_review_pr_with_claude.py`
+   pass unchanged, with no edits to their assertions.
+3. With `delivery: artifact` the reviewer makes no `gh pr review` and
+   no `gh pr comment` call at all, asserted from the stub `gh` log and
+   mutation-checked.
+4. A producing run that staged no bundle leaves the publisher green and
+   silent, proven by a `workflow_dispatch` against such a run id.
+5. An explanation from `review_unavailable()` is posted at most once
+   per pull request per reason on the artifact path, as it is on the
+   inline path, asserted in the publisher's tests and mutation-checked.
+6. `tools/publish-pr-review.sh` posts nothing and exits non-zero for a
+   manifest naming another repository, an unknown `schema`, an unknown
+   `kind`, an empty body and an oversized body.
+7. An `@mention` in a review body is posted defused, a mention inside a
+   fence survives, and a neutraliser that fails posts nothing.
+8. Nothing in shakenfist/development's `docs/ci-review-automation.md`
+   or this repository's `AGENTS.md` still presents the caller's
+   `permissions:` block as sufficient for posting. Checked by reading
+   both, not by grep alone.
+9. `pr-auto-review.yml` no longer requests `pull-requests: write`, and
+   a fork review still posts after that change.
+10. `pre-commit run --all-files` and `python3 -m unittest discover -s
+    tests -t .` are green here, and each other repository's own checks
+    are green in its pull request.
+
+## Execution notes
+
+**2026-12-22 (AEDT).** Phase 1 started. Two corrections to this plan
+were made before any step ran, both found while briefing it:
+
+* The plan had no *Success criteria* or *Definition of done*, which
+  this repository's plans carry; both are now above.
+* D3 said what `marker` was for but not who checks it. Moving delivery
+  out of the producing job silently dropped `review_unavailable()`'s
+  one-copy-per-reason guarantee, so a fork pull request with a
+  too-large diff would have collected an explanation per push. D3 now
+  puts that check in the publisher, and steps 2b and 2c carry it.
+
+This session may push the phase 1 branch and open its pull request in
+shakenfist/actions without asking again.
+
+Michael settled all three open questions on the same day: a review
+whose head has moved is posted with a warning rather than refused
+(D4), `@mention` neutralisation is folded into the publisher
+(D11) rather than left as a known gap, and shakenfist/actions#329 was
+filed as the tracking issue.
 
 ## Back brief
 
