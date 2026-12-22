@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # Review a PR using Claude Code; called from action.yml, which sets:
-#
 #   INPUT_PR_NUMBER   - PR number to review (required)
 #   INPUT_MAX_TURNS   - Maximum Claude turns. Empty or "auto" scales
 #                       the budget from the diff size; an integer pins
@@ -9,8 +8,10 @@
 #   INPUT_FORCE       - Review even if already reviewed (default: false)
 #   INPUT_REVIEW_SCOPE  "pull-request" (default) or "head"; see step 4.
 #   INPUT_EXTERNAL_CONTRIBUTION  somebody else's branch; see step 5.
+#   INPUT_DELIVERY, INPUT_BUNDLE_DIR, INPUT_HEAD_SHA  "artifact"
+#                       delivery; see the assignments and stage_bundle().
 #   GH_TOKEN          - For this script only; never passed to the reviewer
-#
+
 # Exits 0 when a review was posted or skipped for a reason the PR cannot
 # fix, explaining every skip but "already reviewed" on the PR; 1 when a
 # human should look, with the reason in the job summary. Every outcome:
@@ -27,6 +28,18 @@ force="${INPUT_FORCE:-false}"
 review_scope="${INPUT_REVIEW_SCOPE:-pull-request}"
 external="${INPUT_EXTERNAL_CONTRIBUTION:-false}"
 
+# Artifact delivery stages the review in INPUT_BUNDLE_DIR for a
+# publisher workflow instead of posting it. INPUT_HEAD_SHA is the head
+# the event carried, so it names the commit whose merge ref was
+# reviewed -- a checkout with no ref takes refs/pull/N/merge, not the
+# head itself. It is deliberately not step 2's head_sha, which the API
+# reports when the handler runs: the two differ once the branch moves
+# mid-run, and a bundle has to name what was read rather than what is
+# current.
+delivery="${INPUT_DELIVERY:-inline}"
+bundle_dir="${INPUT_BUNDLE_DIR:-}"
+event_head_sha="${INPUT_HEAD_SHA:-}"
+
 # An unusable scope falls back to the conservative one rather than
 # failing the run. The two values do not differ in what the reviewer is
 # allowed to do, only in how often it runs, so a typo should cost
@@ -38,6 +51,21 @@ if [ "${review_scope}" != "pull-request" ] && [ "${review_scope}" != "head" ]; t
     echo "Warning: review-scope '${review_scope}' is not 'pull-request'" \
         "or 'head'; using 'pull-request'"
     review_scope='pull-request'
+fi
+
+# An unusable delivery falls back to posting for the same reason an
+# unusable scope falls back to the narrower one: a typo should cost a
+# delivery path rather than invent one. "artifact" with nowhere to put
+# the bundle is unusable the same way -- the publisher would have
+# nothing to download and the reviewer would have said nothing.
+if [ "${delivery}" != "inline" ] && [ "${delivery}" != "artifact" ]; then
+    echo "Warning: delivery '${delivery}' is not 'inline' or" \
+        "'artifact'; posting inline"
+    delivery='inline'
+elif [ "${delivery}" = "artifact" ] && [ -z "${bundle_dir}" ]; then
+    echo "Warning: delivery 'artifact' was given no bundle directory;" \
+        "posting inline"
+    delivery='inline'
 fi
 
 # Only an exact "true" is external, as only an exact "true" forces. The
@@ -98,6 +126,52 @@ step_summary() {
     fi
 }
 
+# Stage a bundle for the publisher workflow in place of posting, and
+# return 1 when there is nothing to stage, so each posting site reads
+# as "stage, or post as now". The bundle is the body file plus a
+# manifest describing it, written to the directory action.yml creates
+# under RUNNER_TEMP rather than to output_dir, which is removed when
+# this script exits -- before the upload step runs. An empty reason or
+# marker is left out of the manifest, so a bundle carrying no marker is
+# one the publisher posts without checking for an earlier copy.
+stage_bundle() {
+    local kind="$1"
+    local body_file="$2"
+    local reason="$3"
+    local marker="$4"
+
+    [ "${delivery}" = "artifact" ] || return 1
+
+    # Every site calls this from an if, where set -e does not apply, so
+    # a half-written bundle would otherwise fall through to posting --
+    # from the one job that may hold no write token at all.
+    local staged='body.md'
+    if ! {
+        mkdir -p "${bundle_dir}" && \
+        cp "${body_file}" "${bundle_dir}/${staged}" && \
+        jq -n \
+            --arg kind "${kind}" \
+            --arg repository "${GITHUB_REPOSITORY:-}" \
+            --argjson pr_number "${pr_number}" \
+            --arg head_sha "${event_head_sha}" \
+            --arg body_file "${staged}" \
+            --arg reason "${reason}" \
+            --arg marker "${marker}" \
+            '{schema: 1, kind: $kind, repository: $repository,
+              pr_number: $pr_number, head_sha: $head_sha,
+              body_file: $body_file}
+             + ({reason: $reason, marker: $marker}
+                | with_entries(select(.value != "")))' \
+            > "${bundle_dir}/bundle.json"
+    }; then
+        review_failed "Automated review could not stage its bundle" \
+            "The ${kind} bundle could not be written to \
+${bundle_dir}, so there is nothing for the publisher to post."
+    fi
+
+    echo "Staged the ${kind} bundle in ${bundle_dir}"
+}
+
 # No review this time, and nothing the PR can do about it. Explain on
 # the PR and in the job summary, then finish green.
 #
@@ -113,7 +187,9 @@ review_unavailable() {
     # A marker only this handler emits, so the duplicate check below
     # matches on something the reviewer cannot say by accident. Marking
     # by reason rather than by heading also means rewording a heading
-    # does not silently start a fresh series of duplicates.
+    # does not silently start a fresh series of duplicates. It travels
+    # in the bundle as well: on the staged path the publisher is the
+    # only job that reaches the pull request's comments.
     local marker="<!-- sf-reviewer-unavailable: ${reason} -->"
 
     local comment_file="${output_dir}/unavailable-comment.md"
@@ -129,35 +205,39 @@ review_unavailable() {
         echo "${marker}"
     } > "${comment_file}"
 
-    # Has this explanation already been posted? The diff-too-large check
-    # runs before the already-reviewed gate, and a re-review sets force, so
-    # a second attempt would otherwise post it again. The job summary is
-    # per-run and written either way.
-    #
-    # Best effort: --json comments returns a bounded page of issue comments
-    # (reviews are not searched), so on a long pull request an old copy can
-    # fall out of view and be posted again; a duplicate is a smaller problem
-    # than a missing one. A failed query is not "no earlier copy", though:
-    # every retry of a failing run would post again, so it posts nothing and
-    # the next run that can read the comments does.
     local summary_note=''
-    local earlier_comments
-    if ! earlier_comments=$(gh pr view "${pr_number}" --json comments \
-            --jq '.comments[] |
-                select(
-                    .author.login == "github-actions" or
-                    .author.login == "shakenfist-bot"
-                ) | .body'); then
-        echo "Warning: could not read the PR's comments to check for" \
-            "an earlier copy of this explanation, so not posting it"
-        summary_note="This explanation was not posted to the pull \
+    if ! stage_bundle "comment" "${comment_file}" "${reason}" \
+            "${marker}"; then
+        # Has this explanation already been posted? The diff-too-large
+        # check runs before the already-reviewed gate, and a re-review sets
+        # force, so a second attempt would otherwise post it again. The job
+        # summary is per-run and written either way.
+        #
+        # Best effort: --json comments returns a bounded page of issue
+        # comments (reviews are not searched), so on a long pull request an
+        # old copy can fall out of view and be posted again; a duplicate is
+        # a smaller problem than a missing one. A failed query is not "no
+        # earlier copy", though: every retry of a failing run would post
+        # again, so it posts nothing and the next run that can read the
+        # comments does.
+        local earlier_comments
+        if ! earlier_comments=$(gh pr view "${pr_number}" --json comments \
+                --jq '.comments[] |
+                    select(
+                        .author.login == "github-actions" or
+                        .author.login == "shakenfist-bot"
+                    ) | .body'); then
+            echo "Warning: could not read the PR's comments to check for" \
+                "an earlier copy of this explanation, so not posting it"
+            summary_note="This explanation was not posted to the pull \
 request: its comments could not be read to check for an earlier copy."
-    elif grep -qF -- "${marker}" <<< "${earlier_comments}"; then
-        echo "Note: the PR already carries this explanation, not" \
-            "posting it again"
-    else
-        gh pr comment "${pr_number}" --body-file "${comment_file}" \
-            || echo "Warning: failed to post ${reason} comment"
+        elif grep -qF -- "${marker}" <<< "${earlier_comments}"; then
+            echo "Note: the PR already carries this explanation, not" \
+                "posting it again"
+        else
+            gh pr comment "${pr_number}" --body-file "${comment_file}" \
+                || echo "Warning: failed to post ${reason} comment"
+        fi
     fi
 
     step_summary "### :robot: ${heading}" '' "${body}"
@@ -278,9 +358,16 @@ post_unparsed_review() {
     local reason="$1"
     local comment_file="${output_dir}/unparsed-comment.md"
 
-    if python3 "${script_dir}/render-unparsed-review.py" \
-            "${claude_result_file}" "${comment_file}" "${reason}" && \
-            gh pr comment "${pr_number}" --body-file "${comment_file}"; then
+    if ! python3 "${script_dir}/render-unparsed-review.py" \
+            "${claude_result_file}" "${comment_file}" "${reason}"; then
+        echo "Warning: failed to render the unparsed review output"
+        return 0
+    fi
+
+    if stage_bundle "comment" "${comment_file}" "${reason}" ''; then
+        unparsed_note=" The reviewer's output has been staged for the \
+publisher as it came, so its findings are not lost."
+    elif gh pr comment "${pr_number}" --body-file "${comment_file}"; then
         unparsed_note=" The reviewer's output has been posted to the \
 pull request as it came, so its findings are not lost."
     else
@@ -1003,15 +1090,17 @@ python3 "${render_script}" --embed-json \
     "${review_json_file}" "${review_md_file}"
 echo "Rendered review to ${review_md_file}"
 
-# Step 8: Post the review
+# Step 8: Deliver the review
 echo
-echo "Step 8: Posting review to PR..."
+echo "Step 8: Delivering the review..."
 
 review_size=$(wc -c < "${review_md_file}")
 if [ "${review_size}" -gt 0 ]; then
-    gh pr review "${pr_number}" --comment \
-        --body-file "${review_md_file}"
-    echo "Review posted successfully"
+    if ! stage_bundle "review" "${review_md_file}" '' ''; then
+        gh pr review "${pr_number}" --comment \
+            --body-file "${review_md_file}"
+        echo "Review posted successfully"
+    fi
     ci_output "review_posted" "true"
 else
     echo "Warning: Rendered review is empty"
