@@ -1,0 +1,329 @@
+# Publish the automated review from a second, write-scoped workflow
+
+## Prompt
+
+Before responding to questions or discussion points in this document,
+explore the repositories it names thoroughly. Read the relevant files
+and ground your answers in what they actually say. Do not speculate
+about the code when you could read it instead. Flag any uncertainty
+explicitly rather than guessing.
+
+This plan resolves shakenfist/actions#329. It changes three
+repositories and then the fleet:
+shakenfist/actions (the reviewer action and a new publisher workflow),
+shakenfist/shakenfist (the first adopter), shakenfist/development (the
+template and the security model documentation), and every other
+adopter by template re-sync. The plan lives here because the action
+does. Each repository gets its own pull request, and they must land in
+order.
+
+shakenfist/development's `PLAN-TEMPLATE.md` supplies the shared blocks
+this plan follows -- the execution model (implementation in
+sub-agents, review in the management session), the effort ladder, the
+model roster, the review checklist and the push-audit phase -- and
+they are not repeated here. This repository has no `PLAN-TEMPLATE.md`
+of its own.
+
+**Planning effort:** high. The change moves where a write-scoped token
+posts, touches the one action no pull request can integration-test, and
+lands in a repository where a merge to `main` is a deploy to every
+consumer at once. **Review effort:** high.
+
+## Situation
+
+Read on 2026-12-22 against shakenfist/actions `main` at `328ba0b`,
+shakenfist/shakenfist `develop` at `d9b374f14a` and
+shakenfist/development `main` at `b103037`. Line numbers are at those
+commits; re-grep before relying on one.
+
+**What happens.** shakenfist/shakenfist#5376 is a pull request from a
+fork. A maintainer read it, labelled it `external-review-ok` and
+approved its run. The label gate did its job -- in run 50961871522,
+`External contribution gate` is `completed/success` -- and the reviewer
+ran: 39 turns, 8m44s, $3.60, `claude_subtype=success`, extraction `ok`,
+JSON `Valid`, markdown rendered. Step 8 then failed:
+
+```
+failed to create review: GraphQL: Resource not accessible by
+integration (addPullRequestReview)
+```
+
+**Why.** GitHub downgrades `GITHUB_TOKEN` to read-only for a
+`pull_request` event whose head is a fork, and a workflow's
+`permissions:` block cannot raise it again. Every job in that run
+reports `Contents: read`, `Issues: read`, `PullRequests: read`, while
+`functional-tests.yml:707-710` asks for `pull-requests: write` and
+`issues: write`. The posting step is `gh pr review "${pr_number}"
+--comment` (`review-pr-with-claude/review-pr-with-claude.sh:1012`),
+which is `addPullRequestReview` and needs write.
+
+So the fork-review gate opens the door to a room with no way out. The
+review is produced in full and discarded, at roughly $3.60 and nine
+minutes of a scarce `claude-code` runner per push, and the pull request
+is left with a red job and no explanation.
+
+**It is worse than one dead step.** Three places post, and all three
+need the same scope:
+
+* step 8, `gh pr review --comment`, the review itself (`:1012`);
+* `review_unavailable()`, `gh pr comment` (`:159`), which is the
+  handler built to explain a run that produced no review -- a diff too
+  large, a turn budget exhausted, a response truncated;
+* `post_unparsed_review()`, `gh pr comment` (`:283`).
+
+So the lane cannot even say why it said nothing. A reader of the pull
+request sees a failed check and must dive the log, which is the
+complaint `review_unavailable()` exists to answer.
+
+**What the documentation says, and why this was not foreseen.**
+shakenfist/development's `docs/ci-review-automation.md` tells an
+adopter that a reusable workflow "cannot grant itself more token scope
+than its caller has, so without the block the reviewer cannot post"
+(Step 2). That is true between caller and callee and silent on the
+fork downgrade, which overrides both. This repository's `AGENTS.md`
+carries the same belief as a trap: "For `pr-auto-review.yml`, keep the
+`permissions:` block: removing *that* does break the reviewer." Both
+read as though the block is sufficient. Neither is wrong about the
+same-repository case, and both will mislead the next reader.
+
+**What is already right, and must stay right.** The gate is sound and
+is not what this plan changes: `pr-auto-review.yml`'s `external_gate`
+reads the label live from the API rather than from the event payload,
+because the maintainer applies it after the run was created.
+`.github/fork-exposure.json` in shakenfist/shakenfist already declares
+`functional-tests.yml:automated_reviewer` as `READS_PR_CODE` with an
+accurate reason. `pr-re-review.yml` refuses fork pull requests outright
+because `issue_comment` does carry a write token, and that refusal
+stays.
+
+## Mission and problem statement
+
+Deliver the review the project has already paid for, on a pull request
+from a fork, without ever putting a write-scoped token in the same job
+as somebody else's branch.
+
+The mechanism is the standard two-stage split. The reviewer stops
+posting and instead renders its output to a build artifact. A second
+workflow, triggered by `workflow_run`, downloads that artifact and
+posts it. A `workflow_run` job runs in the base repository's context
+with a token that is write-scoped regardless of where the head came
+from, and it checks out nothing: the write credential and the
+untrusted branch are never in the same place.
+
+Out of scope: the lane that would give a contributor a verdict with no
+human in the loop at all. That is
+[shakenfist/shakenfist#5315](https://github.com/shakenfist/shakenfist/issues/5315)
+-- `pull_request_target`, base-branch tooling and a four-part test of
+what is safe to run unattended. This plan does not replace it and makes
+it less urgent.
+
+## Decisions
+
+**D1. The publisher is the only delivery path, for every pull request,
+not a fork-only branch beside the inline post.** Two reasons. A
+fork-only path runs a few times a year and rots unnoticed, whereas one
+path is exercised on every pull request in the fleet and a break in it
+is visible the same day. And it is the only version in which the
+reviewer job can give up `pull-requests: write` altogether -- which
+makes "a fork's tree is read by a job that cannot write to GitHub" a
+property of the job rather than a mitigation resting on a label.
+
+**D2. Every step is additive, and the default moves last.** A merge to
+`main` here is a deploy to every consumer with nothing in between
+(`AGENTS.md`, "The one thing to understand first"). So the action gains
+a `delivery` input whose default is `inline`, today's behaviour,
+and each adopter flips to `artifact` only after its own publisher
+workflow is live on its default branch. Changing the default, and
+removing the `inline` path, is a later change that happens once no
+adopter is left on it -- not part of this plan.
+
+**D3. The bundle is a directory with a body file and a manifest.**
+`bundle.json` carries `schema`, `kind`, `pr_number`, `head_sha`,
+`repository`, `body_file`, and for the handler paths `reason` and
+`marker`. `kind` is `review` or `comment` and decides the API call:
+step 8 posts a pull request review, the two handlers post an issue
+comment, and those are different calls that the publisher must
+reproduce rather than flatten into one.
+
+The bundle is written to a directory the action creates under
+`RUNNER_TEMP` and names, not to the script's `output_dir`: that is a
+`mktemp -d` with a `trap cleanup EXIT` that `rm -rf`s it
+(`review-pr-with-claude.sh:70-75`), so anything the upload step needs
+must survive the script's own exit.
+
+**D4. The publisher's checks on the bundle are integrity checks, and
+the plan says so rather than dressing them as a boundary.** `pr_number`
+reaches `bundle.json` from `INPUT_PR_NUMBER`, a workflow expression,
+and `head_sha` from the event; no fork-controlled code executes in the
+producing job, because Claude Code is given Read, Grep and Glob
+confined to the checkout, no shell and no token. So the manifest is
+machine-written from trusted inputs, and what the publisher is
+defending against is a bug, a stale artifact or a mixed-up run -- not
+an attacker. It therefore checks that `repository` matches
+`github.repository`, that `schema` is the one it knows, that `kind` is
+one of the two, that the body is non-empty and within GitHub's comment
+size limit, and that `pr_number` resolves to a pull request in this
+repository. It reports `head_sha` against that pull request's current
+head and warns on a mismatch without refusing, because a head that has
+moved is normal and the review names the commit it read. The
+security boundary is that no fork code runs in the producing job, and
+it is where it should be.
+
+**D5. The posting logic is a script under `tools/`, with unit tests.**
+`AGENTS.md` caps inline workflow shell at about five lines, and
+`review-pr-with-claude` is one of the four actions no pull request can
+integration-test -- the pre-merge cover is its unit test and nothing
+else. `tools/publish-pr-review.sh` is driven in
+`tests/test_publish_pr_review.py` against the stub `gh` pattern
+`tests/test_review_pr_with_claude.py` already establishes, whose
+`FAKE_GH_POSTED` records posted bodies.
+
+**D6. The trigger lives in the adopter, the logic lives here.** A
+`workflow_run` workflow only fires from a file on the repository's
+default branch, so the trigger cannot be a reusable workflow in this
+repository. Each adopter gets a thin stub naming its own CI workflow in
+`workflows:` and calling `pr-review-publish.yml@main`, with the run id
+passed as an explicit input rather than read from the inherited event.
+
+**D7. No bundle is a green no-op, and the conclusion of the producing
+run is not consulted.** Most runs produce no bundle: a bot commit, an
+already-reviewed pull request, any adopter still on `inline`. The
+publisher exits 0 and quietly in that case, or the Actions list fills
+with red runs nobody can act on. It also runs whatever the producing
+run concluded, because a reviewer job that uploaded a bundle and then
+failed is exactly today's bug, and refusing to publish on a red
+upstream would reproduce it.
+
+**D8. The already-reviewed check stays in the producing job.** It
+decides whether to spend money, so it has to run before the money is
+spent. The residual is named rather than papered over: that check now
+runs a minute or two before the post instead of immediately before it,
+so two runs in quick succession could each produce a bundle.
+`cancel-in-progress` on the pull request number
+(`pr-auto-review.yml`) covers push-over-push, which is the case that
+actually happens.
+
+**D9. The documentation changes last, in one phase, after the
+behaviour is live.** `AGENTS.md`'s trap and
+shakenfist/development's `docs/ci-review-automation.md` Step 2 both
+become wrong when delivery moves -- and the latter is misleading
+already. They are corrected in phase 5 rather than ahead of the code,
+so no document ever describes a state that is not deployed.
+
+**D10. `review-posted` keeps its name.** Its meaning widens to "a
+review was posted, or handed to the publisher", and a new
+`review-bundle` output names the artifact. Nothing outside this
+repository reads either output today -- only the action, its test and
+`docs/actions.md` mention them -- so this costs no consumer anything,
+and renaming would.
+
+**D11. The publisher defuses `@mentions` before it posts.** The body is
+model output, and once a write-scoped token posts it an `@mention`
+notifies a real person the moment the step runs, irreversibly. This is
+pre-existing -- the same body is posted on every same-repository pull
+request today -- and the publisher is where it gets fixed, because that
+is the one job in the lane holding the token that makes it fire.
+
+Be accurate about which half matters. GitHub honours an issue-closing
+keyword in a pull request description and in a commit message, not in a
+comment, so for this body the mention is the live hazard and the
+keyword is belt-and-braces. Both are defused anyway, because the
+reviewer writes file paths and quotes code and a divergence between the
+two scripts is a worse problem than a redundant pass.
+
+shakenfist/shakenfist's `tools/neutralise-pr-body.sh` is the model, not
+a dependency: consumers check this repository out as `actions/` and run
+its scripts in place, so the shared home is here. That leaves two
+copies in the fleet. Deduplicating them -- pointing the triage lane at
+this one -- is a follow-up, recorded here so it is not lost and
+deliberately not done inside this plan.
+
+## Open questions
+
+Two earlier questions were settled on 2026-12-22 and are no longer
+here: whether to defuse `@mentions` in the body, which is now D11, and
+whether to file a tracking issue, which is shakenfist/actions#329.
+
+**Q1. Should a review whose head has since moved be posted at all?**
+D4 posts it with a warning. The stricter alternative refuses, on the
+grounds that a newer head means a newer review is coming -- true for a
+fork, which is reviewed per head, and false for an internal pull
+request, which is reviewed once and would simply lose the review. D4
+takes the looser option for that reason; worth a second opinion in
+review.
+
+## Execution
+
+| Phase | Plan | Status | Merged |
+|-------|------|--------|--------|
+| 1. The reviewer emits a bundle (shakenfist/actions) | - | Not started | |
+| 2. The publisher workflow (shakenfist/actions) | - | Not started | |
+| 3. First adopter (shakenfist/shakenfist) | - | Not started | |
+| 4. Fleet rollout | - | Not started | |
+| 5. Documentation and the corrected claims | - | Not started | |
+| 6. Push audit | - | Not started | |
+
+### Phase 1: the reviewer emits a bundle
+
+Additive and inert: with `delivery` unset nothing about today's
+behaviour changes, which is what lets it land before the publisher
+exists.
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 1a | high | opus | none (the worktree above) | **The bundle.** In `review-pr-with-claude/review-pr-with-claude.sh`, read D3 and D4 of this plan and the script's inputs block (`:1-70`), `review_unavailable()` (`:108-176`), `post_unparsed_review()` (`:277-295`) and step 8 (`:1006-1024`) first. Add `INPUT_DELIVERY` to the header comment and read it into `delivery`, defaulting to `inline`; anything that is neither `inline` nor `artifact` falls back to `inline` with a warning, following the `review_scope` precedent at `:37-41` and for the same reason -- a typo should cost a delivery path, not invent one. Add a `stage_bundle()` helper taking kind, body file, reason and marker: when `delivery` is `artifact` it copies the body into `${INPUT_BUNDLE_DIR}` and writes `bundle.json` there with the D3 fields (`schema` 1, `repository` from `GITHUB_REPOSITORY`, `head_sha` from a new `INPUT_HEAD_SHA`), and when it is `inline` it does nothing. Call it from all three posting sites, each of which becomes "stage, or post as now" rather than "post": step 8, `review_unavailable()` (which keeps its earlier-copy check on the `inline` path only -- the publisher cannot be asked to dedup against comments the producing job already read) and `post_unparsed_review()`. `ci_output "review_posted"` stays `true` where the bundle was staged, per D10. Nothing is posted when `delivery` is `artifact`. Run `python3 -m unittest discover -s tests -t .` and `pre-commit run --all-files`. Commit subject: `reviewer: stage the review as a bundle.` |
+| 1b | high | opus | none | **The action.** In `review-pr-with-claude/action.yml` add the `delivery` input (default `inline`, documented as D2 describes, saying that `artifact` posts nothing and needs a publisher workflow on the default branch) and a `review-bundle` output naming the artifact. Before the script step, create the bundle directory under `runner.temp` and pass it as `INPUT_BUNDLE_DIR`, plus `INPUT_HEAD_SHA` from `github.event.pull_request.head.sha`. After it, upload with `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7` -- the pin the fleet already uses -- named `pr-review-bundle`, `if-no-files-found: ignore`, `retention-days: 1`, and `if: always()` so a bundle staged before a later failure still reaches the publisher (D7). Composite steps take no `timeout-minutes` (`AGENTS.md`); do not add one. Update `docs/actions.md`'s input and output tables and its "When the reviewer cannot produce a review" section, which currently promises a comment on the pull request for every handler path. Commit subject: `reviewer: a delivery input and a bundle artifact.` |
+| 1c | high | opus | none | **The tests.** Extend `tests/test_review_pr_with_claude.py`, following its stub-`gh` harness rather than searching the script's text. Prove, each with a name that says what it proves: a run with `delivery` unset posts exactly as it does now and writes no bundle; a run with `delivery=artifact` posts nothing at all (assert `FAKE_GH_POSTED` is empty and no `gh pr review` or `gh pr comment` appears in `FAKE_GH_LOG`) and leaves a `bundle.json` whose fields match the inputs, with `kind` `review`; the diff-too-large and turn-budget handlers stage a `comment` bundle carrying their `reason` and `marker` and post nothing; an unusable `delivery` value falls back to `inline` with a warning. Then mutation-check the new assertions with the `mutation-check` skill -- a test that passes when `stage_bundle()` writes nothing is worth nothing. Run `python3 -m unittest discover -s tests -t .`. Commit subject: `tests: the reviewer's bundle delivery.` |
+
+### Phase 2: the publisher workflow
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 2a | high | opus | none | **The neutraliser.** Write `tools/neutralise-comment-body.sh` per D11, modelled on shakenfist/shakenfist's `tools/neutralise-pr-body.sh` -- read that first, including its header, which explains why prompt compliance is a weaker guarantee than code for a side effect that fires automatically and cannot be taken back. It rewrites its argument in place, drops the `@` from a mention, separates an issue-closing keyword from its reference, and passes fenced code through untouched because GitHub does not linkify inside a fence and a review quoting a decorator or an email address must survive intact. Cover it in `tests/test_neutralise_comment_body.py`, against cases including a mention inside a fence, a mention in prose, a bare `@` and a keyword followed by an issue reference. Commit subject: `tools: defuse mentions in a model-authored comment.` |
+| 2b | high | opus | none | **The script.** Write `tools/publish-pr-review.sh` per D4 and D5: it takes the bundle directory, validates the manifest, and posts with `gh pr review --comment --body-file` for `kind` `review` or `gh pr comment --body-file` for `comment`. Absent bundle directory or manifest means exit 0 having said so (D7). A validation failure is a non-zero exit with the reason in `GITHUB_STEP_SUMMARY`. It posts with `--body-file` only, never an interpolated body, and executes nothing from the bundle. It runs the body through `tools/neutralise-comment-body.sh` first and **publication is gated on that succeeding**: the neutraliser rewrites the file in place, so an unchecked failure would leave the un-neutralised body exactly where the posting call reads it from. shellcheck is gated at `error` and no new findings at any level are acceptable (`AGENTS.md`). Commit subject: `tools: publish a staged pull request review.` |
+| 2c | high | opus | none | **The tests.** `tests/test_publish_pr_review.py`, driving the script against a stub `gh` in the harness style of `tests/test_review_pr_with_claude.py`. Cover: a `review` bundle posts a review and not a comment; a `comment` bundle the reverse; a missing bundle exits 0 and posts nothing; a manifest naming another repository, an unknown `schema`, an unknown `kind`, an empty body and an oversized body each exit non-zero and post nothing; a head-sha mismatch warns and still posts (Q1); and a body carrying a mention is posted defused, with a neutraliser that fails posting nothing. Mutation-check the validation assertions. Commit subject: `tests: the review publisher.` |
+| 2d | high | opus | none | **The workflow.** `.github/workflows/pr-review-publish.yml`, a `workflow_call` reusable workflow taking `run_id`. Per D6 to D8: `runs-on: [self-hosted, static]`, `timeout-minutes: 10`, `permissions:` naming `actions: read`, `contents: read`, `pull-requests: write` and `issues: write` -- `actions: read` is not optional, because naming any scope sets every unnamed one to none and the download is an Actions API read, which `shakenfist/shakenfist`'s `merge-failure-triage.yml` already documents. Download with `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8`, passing `run-id` and `github-token`. `concurrency` on the run id with `cancel-in-progress: false`. It checks out nothing. Write the header comment to say why `workflow_run` and not a job in the producing run, in the manner of `merge-failure-triage.yml`'s: the fork token downgrade, with the error it produces. If the header or the `permissions:` rationale runs past fifteen lines it needs a `tools/comment-block-baseline` entry and a sentence in the pull request description justifying the length. Document the workflow in `docs/consuming.md` and `docs/actions.md`. Commit subject: `publish the automated review from a write-scoped workflow.` |
+| 2e | medium | opus | none | **The adopter stub, as a template.** In shakenfist/development, `templates/ci-review-automation/pr-review-publish.yml`: the `workflow_run` trigger naming the adopter's CI workflow, `types: [completed]`, no `branches:` filter -- a fork's head branch is named whatever the contributor chose, so the gate is `github.event.workflow_run.event == 'pull_request'` in the job `if:` -- plus a `workflow_dispatch` with a `run_id` input, which is the only way to exercise the lane before it is on a default branch. Add it to the template README's table and its opt-in checklist, and to `docs/templates.md` if it lists templates individually. Separate pull request from phase 2's; it lands in another repository. Commit subject: `templates: a publisher for the automated review.` |
+
+### Phase 3: first adopter
+
+Two commits, in this order, and the second only after the first is on
+`develop` and a `workflow_dispatch` smoke test has published something.
+Flipping `delivery` before the stub is live stops reviews being posted
+at all.
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 3a | medium | opus | none | **The stub.** In shakenfist/shakenfist, `.github/workflows/pr-review-publish.yml` from the template, naming `Functional tests`. Land it on `develop`, then smoke-test it with `workflow_dispatch` against a run id that produced no bundle, and confirm it exits green having said so. Commit subject: `ci: publish the automated review from a write-scoped workflow.` |
+| 3b | medium | opus | none | **The flip.** Pass `delivery: artifact` to the reviewer call in `functional-tests.yml`. Leave its `permissions:` block alone in this commit: dropping `pull-requests: write` is phase 5's, once the documentation that explains why it is safe lands with it. **By the management session.** Then ask Michael to re-approve shakenfist/shakenfist#5376's pending run, and watch it: the review should appear as a comment from the publisher rather than the reviewer. Record the run ids and the outcome in this plan's Back brief. If it does not post, do not retry blind -- the publisher's job summary says which check refused. |
+
+### Phase 4: fleet rollout
+
+The `template-resync` skill, one worktree and one pull request per
+adopter, each landing the stub before its flip. The adopters are the
+repositories calling `pr-auto-review.yml`; enumerate them from the
+fleet rather than from memory, and record the list in the Back brief.
+A repository whose CI workflow is not `functional-tests.yml` needs its
+own name in the stub's `workflows:`, which is the one customisation the
+template carries.
+
+### Phase 5: documentation and the corrected claims
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 5a | high | opus | none | **The security model.** In shakenfist/development, `docs/ci-review-automation.md`: Step 2's claim that the caller's `permissions:` block is what lets the reviewer post is true only for a same-repository head, and the fork downgrade overrides it. State the downgrade by name, with the `addPullRequestReview` error, and say that a fork's review is delivered by the publisher. Revisit "What this does not cover", which says a fork's review cannot be refreshed, in the light of what now posts. Commit subject: `docs: a fork pull request downgrades the reviewer's token.` |
+| 5b | medium | opus | none | **This repository's trap.** In `AGENTS.md`, the trap reading "For `pr-auto-review.yml`, keep the `permissions:` block: removing *that* does break the reviewer" is wrong once delivery has moved. Rewrite it to say what each scope is now for and which job holds it. A convention changed, so `AGENTS.md` is the right home; do not add the reasoning there, which belongs in `docs/`. Commit subject: `agents: the reviewer no longer posts its own review.` |
+| 5c | high | opus | none | **Drop the write scope.** Remove `pull-requests: write` from `pr-auto-review.yml` and from each adopter's reviewer job, leaving `contents: read`, and update shakenfist/shakenfist's `.github/fork-exposure.json` reason for `functional-tests.yml:automated_reviewer`, which currently rests the case on the label. This is the phase's point and D1's payoff, and it is last because it is the step that cannot be undone by a revert alone -- a fork review already in flight would lose its delivery. Confirm first, from a real run, that nothing in the reviewer job still calls a write endpoint. Commit subject: `reviewer: the review job no longer needs a write token.` |
+
+### Phase 6: push audit
+
+Run `PUSH-AUDIT.md` over the whole series, in this repository and in
+each other repository the plan touched, per the shared
+`plan-push-audit-phase` block. It closes itself out in its own pull
+request and records no `Merged` cell.
+
+## Back brief
+
+To be written as the phases land: the run ids from phase 3, the
+adopter list from phase 4, and anything the live lane did that this
+plan did not predict.
