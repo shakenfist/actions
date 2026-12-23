@@ -754,6 +754,12 @@ project's conventions from, and who the review is written for; see
 
 ## Publishing a staged review
 
+A refused or failed publish shows up only in the Actions tab of the
+repository's default branch: the run is not one of the pull request's
+checks, and the producing job has already reported a staged review as
+posted. Watch this workflow's failures the way a nightly is watched,
+not the way a pull request's checks are.
+
 A review staged as an artifact is posted by a second workflow run,
 raised after the one that produced it has finished. Until that lane is
 deployed on a repository, a staged review stays in the artifact and

@@ -145,7 +145,8 @@ code path covers every node count.
 
 ## How review automation flows
 
-Two entry points, sharing the machinery underneath.
+Two entry points, sharing the machinery underneath, and a third
+lane that posts what the first one could not.
 
 ```
 caller CI (tests pass)                 human comment on a PR
@@ -155,6 +156,22 @@ caller CI (tests pass)                 human comment on a PR
               ├── extract-review-json.py  response -> JSON
               ├── render-review.py    JSON -> markdown
               └── render-unparsed-review.py   unrecoverable response -> comment
+```
+
+A fork pull request's run holds a read-only token, so its review is
+staged as an artifact instead and a second run posts it. That run is
+raised by the adopter against its own default branch, which is the only
+place a `workflow_run` trigger may live.
+
+```
+caller CI finishes (its review staged as pr-review-bundle)
+  └── adopter's pr-review-publish.yml (workflow_run, default branch)
+        └── pr-review-publish.yml @main       (write-scoped, no checkout)
+              └── publish-pr-review @main
+                    ├── the Actions API    was a bundle staged?
+                    ├── download-artifact  the bundle, not the fork's code
+                    └── tools/publish-pr-review.sh   validate, then post
+                          └── live-mention.py   assert no mention is live
 ```
 
 A large diff is the case this chain is shaped around. The turn budget

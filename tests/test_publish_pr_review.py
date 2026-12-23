@@ -58,6 +58,9 @@ MAX_BODY_BYTES = 65536
 #   FAKE_GH_HEAD             the pull request's current head sha.
 #   FAKE_GH_COMMITS          its commits, newline separated.
 #   FAKE_GH_COMMENT_BODIES   bodies the comments query returns.
+#   FAKE_GH_REVIEW_LINES     'login sha' lines the reviews query
+#       returns, which is what the publisher's filter reads.
+#   FAKE_GH_REVIEWS_FAIL     fails the already-reviewed query.
 #   FAKE_GH_PR_FAIL, FAKE_GH_COMMITS_FAIL, FAKE_GH_REVIEW_FAIL,
 #   FAKE_GH_COMMENTS_FAIL, FAKE_GH_COMMENT_FAIL   fail that call.
 #   FAKE_GH_REVIEW_POSTED, FAKE_GH_COMMENT_POSTED   files the posted
@@ -71,8 +74,12 @@ FAKE_GH = textwrap.dedent('''\
         # The path is the first argument that is neither a flag nor the
         # value of one: --jq, --method and --input all take a value.
         api_path=''
+        method='GET'
         prev=''
         for arg in "$@"; do
+            if [ "${prev}" = '--method' ]; then
+                method="${arg}"
+            fi
             case "${arg}" in
                 api|-*) ;;
                 *)
@@ -95,6 +102,16 @@ FAKE_GH = textwrap.dedent('''\
                 fi
                 exit 0 ;;
             */reviews)
+                if [ "${method}" != 'POST' ]; then
+                    if [ -n "${FAKE_GH_REVIEWS_FAIL:-}" ]; then
+                        echo 'gh: Server Error (HTTP 500)' >&2
+                        exit 1
+                    fi
+                    if [ -n "${FAKE_GH_REVIEW_LINES:-}" ]; then
+                        printf '%s\\n' "${FAKE_GH_REVIEW_LINES}"
+                    fi
+                    exit 0
+                fi
                 if [ -n "${FAKE_GH_REVIEW_FAIL:-}" ]; then
                     cat > /dev/null
                     echo 'gh: Unprocessable Entity (HTTP 422)' >&2
@@ -261,9 +278,13 @@ class PublisherTestCase(unittest.TestCase):
             read_if_present(self.comment_posted))
 
     def assertPostedNothing(self, run):
+        # Asking whether a review is already there is not posting one,
+        # so this reads the calls that send rather than every call that
+        # names the endpoint.
         self.assertIsNone(run.review, run.describe())
         self.assertIsNone(run.comment, run.describe())
-        self.assertEqual(run.calls_matching('/reviews'), [], run.describe())
+        self.assertEqual(run.calls_matching('--method POST'), [],
+                         run.describe())
         self.assertEqual(run.calls_matching('pr comment'), [], run.describe())
 
     def assertRefused(self, run, *fragments):
@@ -282,9 +303,9 @@ class PostingTest(PublisherTestCase):
         run = self.publish(self.stage('review'))
 
         self.assertEqual(run.returncode, 0, run.describe())
-        self.assertEqual(
-            len(run.calls_matching('api repos/%s/pulls/%d/reviews' % (REPOSITORY, PR_NUMBER))), 1,
-            run.describe())
+        posts = run.calls_matching(
+            'repos/%s/pulls/%d/reviews --method POST' % (REPOSITORY, PR_NUMBER))
+        self.assertEqual(len(posts), 1, run.describe())
         self.assertEqual(run.calls_matching('pr comment'), [], run.describe())
         self.assertIsNone(run.comment, run.describe())
         self.assertEqual(run.review['event'], 'COMMENT')
@@ -418,11 +439,42 @@ class ManifestRefusalTest(PublisherTestCase):
     def test_a_pull_request_number_that_is_not_a_positive_integer(self):
         for value in ('0', '-3', 'seven', '7; rm -rf .', '', '1.5'):
             with self.subTest(pr_number=value):
-                # A fresh bundle and a fresh log per value, so a failure
-                # names the value that caused it and nothing else.
-                self.setUp()
+                # stage() rewrites the bundle, so each value is refused
+                # on its own manifest rather than the previous one's.
                 run = self.publish(self.stage('review', pr_number=value))
                 self.assertRefused(run, 'is not a pull request number')
+
+    def test_a_manifest_that_is_json_but_not_an_object(self):
+        # Every field is read into a plain assignment under errexit, so
+        # without this the script dies on jq's own 'cannot index' error
+        # with nothing in the summary saying which path it took.
+        run = self.publish(self.stage('review', manifest_text='[1, 2]'))
+
+        self.assertRefused(run, 'not an object')
+
+    def test_a_head_sha_that_is_not_hexadecimal(self):
+        run = self.publish(self.stage('review', head_sha='not-a-sha'))
+
+        self.assertRefused(run, 'not the hexadecimal of a commit')
+
+    def test_a_head_sha_carrying_a_newline_is_refused(self):
+        # grep -F reads a newline as a pattern separator, so a value
+        # carrying one is several patterns and any of them matching
+        # answers for the whole: a junk line paired with a real commit
+        # of the pull request would otherwise satisfy the membership
+        # test and post a review against a sha nobody reviewed.
+        run = self.publish(self.stage(
+            'review', head_sha='deadbeefdeadbeef\n%s' % HEAD_SHA))
+
+        self.assertRefused(run, 'not the hexadecimal of a commit')
+        self.assertPostedNothing(run)
+
+    def test_a_marker_carrying_a_newline_is_refused(self):
+        run = self.publish(self.stage(
+            'comment', marker='x\nAutomated review'))
+
+        self.assertRefused(run, 'carrying a newline')
+        self.assertPostedNothing(run)
 
     def test_no_body_file_field(self):
         run = self.publish(self.stage('review', body_file=None))
@@ -589,6 +641,75 @@ class HeadBindingTest(PublisherTestCase):
                       run.describe())
 
 
+class DuplicateReviewTest(PublisherTestCase):
+    """Publishing one run twice must not post the review twice.
+
+    The producing run's already-reviewed gate ran in another run and
+    cannot see this one, and the concurrency group only serialises two
+    publishes of the same run id -- so a re-dispatch, a re-run or a
+    redelivered event is what this answers.
+    """
+
+    def test_a_head_the_bot_has_already_reviewed_is_not_posted_again(self):
+        run = self.publish(
+            self.stage('review'),
+            FAKE_GH_REVIEW_LINES='github-actions[bot] %s' % HEAD_SHA)
+
+        self.assertEqual(run.returncode, 0, run.describe())
+        self.assertPostedNothing(run)
+        self.assertIn('already carries a bot review', run.summary)
+
+    def test_the_other_bot_login_counts_as_the_same_bot(self):
+        run = self.publish(
+            self.stage('review'),
+            FAKE_GH_REVIEW_LINES='shakenfist-bot %s' % HEAD_SHA)
+
+        self.assertEqual(run.returncode, 0, run.describe())
+        self.assertPostedNothing(run)
+
+    def test_a_humans_review_of_the_same_head_is_not_a_duplicate(self):
+        # The gate exists to stop the bot posting twice, not to stand
+        # down because somebody else has already said something.
+        run = self.publish(self.stage('review'),
+                           FAKE_GH_REVIEW_LINES='octocat %s' % HEAD_SHA)
+
+        self.assertEqual(run.returncode, 0, run.describe())
+        self.assertEqual(run.review['commit_id'], HEAD_SHA)
+
+    def test_a_head_no_earlier_review_names_is_posted(self):
+        run = self.publish(
+            self.stage('review'),
+            FAKE_GH_REVIEW_LINES='github-actions[bot] %s' % OLDER_SHA)
+
+        self.assertEqual(run.returncode, 0, run.describe())
+        self.assertEqual(run.review['commit_id'], HEAD_SHA)
+
+    def test_a_pull_request_with_no_earlier_reviews_is_posted(self):
+        run = self.publish(self.stage('review'))
+
+        self.assertEqual(run.returncode, 0, run.describe())
+        self.assertEqual(run.review['commit_id'], HEAD_SHA)
+
+    def test_the_already_reviewed_query_failing_refuses(self):
+        # Posting anyway risks the duplicate this check exists to stop,
+        # and the bundle stays on its run either way.
+        run = self.publish(self.stage('review'), FAKE_GH_REVIEWS_FAIL='1')
+
+        self.assertRefused(run, 'could not be read')
+        self.assertPostedNothing(run)
+
+    def test_a_bundle_with_no_head_is_posted_without_the_check(self):
+        # Nothing to recognise a duplicate by. The binding above has
+        # already refused this unless the producing run had no head
+        # either, which is the dispatch path.
+        run = self.publish(
+            self.stage('review', head_sha=''),
+            FAKE_GH_REVIEW_LINES='github-actions[bot] %s' % HEAD_SHA)
+
+        self.assertEqual(run.returncode, 0, run.describe())
+        self.assertNotIn('commit_id', run.review)
+
+
 class MarkerTest(PublisherTestCase):
     """At most one copy of each explanation per pull request.
 
@@ -675,6 +796,20 @@ class MentionGuardTest(PublisherTestCase):
 
         self.assertEqual(run.returncode, 0, run.describe())
         self.assertIn('@octocat', run.comment)
+
+    def test_a_body_the_guard_cannot_read_is_not_called_a_mention(self):
+        # The guard says exit 1 for a mention and exit 2 for a body it
+        # could not read. Collapsing the two sends a maintainer looking
+        # for a mention that was never there, in the one path that is
+        # written to want a human.
+        bundle = self.stage('review')
+        with open(os.path.join(bundle, 'body.md'), 'wb') as f:
+            f.write(b'A review with a stray \xff byte in it.\n')
+        run = self.publish(bundle)
+
+        self.assertRefused(run, 'could not run', 'exit 2')
+        self.assertNotIn('linkify', run.stderr)
+        self.assertPostedNothing(run)
 
     def test_a_broken_mention_is_posted(self):
         run = self.publish(self.stage(

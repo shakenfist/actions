@@ -147,9 +147,15 @@ def main(argv):
         text = sys.stdin.read()
     else:
         source = argv[0]
+        # Exit 1 means one thing only: a live mention. A body that is
+        # not UTF-8 raises UnicodeDecodeError, which is a ValueError and
+        # so escapes an OSError handler -- and an escaping traceback
+        # exits 1, telling the caller to go looking for a mention that
+        # was never read. The encoding is named rather than taken from
+        # the locale, which on a runner is not the author's.
         try:
-            text = Path(source).read_text()
-        except OSError as error:
+            text = Path(source).read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError) as error:
             print(f'live-mention: cannot read {source}: {error}',
                   file=sys.stderr)
             return 2

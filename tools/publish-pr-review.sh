@@ -49,7 +49,7 @@ step_summary() {
 # commit, per already-reviewed pull request and per repository still
 # posting inline is a list nobody can act on.
 nothing_to_publish() {
-    local detail="$1"
+    local detail="$*"
 
     echo "Nothing to publish: ${detail}"
     step_summary '### :robot: No review to publish' '' "${detail}"
@@ -58,7 +58,7 @@ nothing_to_publish() {
 
 # The bundle will not be posted, and nobody has been told anything.
 refuse() {
-    local detail="$1"
+    local detail="$*"
 
     echo "Refusing to publish: ${detail}" >&2
     step_summary '### :robot: Review bundle refused' '' "${detail}" '' \
@@ -80,14 +80,23 @@ fi
 
 manifest="${bundle_dir}/bundle.json"
 if [ ! -f "${manifest}" ]; then
-    nothing_to_publish "The bundle directory ${bundle_dir} holds no bundle.json, so there is nothing to post."
+    nothing_to_publish "The bundle directory ${bundle_dir} holds no" \
+        'bundle.json, so there is nothing to post.'
 fi
 
 if [ -z "${repository}" ]; then
-    refuse 'GITHUB_REPOSITORY is not set, so there is no way to tell which repository this bundle belongs to.'
+    refuse 'GITHUB_REPOSITORY is not set, so there is no way to tell' \
+        'which repository this bundle belongs to.'
 fi
 if ! jq -e . "${manifest}" > /dev/null 2>&1; then
     refuse "${manifest} is not readable JSON."
+fi
+# Every field below is read into a plain assignment, and this script
+# runs under errexit: an array or a string here kills it on jq's own
+# 'cannot index' error, with nothing in the summary saying which path
+# the run took.
+if ! jq -e 'type == "object"' "${manifest}" > /dev/null 2>&1; then
+    refuse "${manifest} is JSON, but not an object, so it names no fields."
 fi
 
 schema=$(manifest_field schema)
@@ -105,11 +114,30 @@ if [ "${kind}" != "review" ] && [ "${kind}" != "comment" ]; then
     refuse "The bundle declares kind '${kind}', which is neither 'review' nor 'comment'."
 fi
 if [ "${manifest_repository}" != "${repository}" ]; then
-    refuse "The bundle names repository '${manifest_repository}', but this run publishes to ${repository}."
+    refuse "The bundle names repository '${manifest_repository}'," \
+        "but this run publishes to ${repository}."
 fi
 if ! [[ "${pr_number}" =~ ^[1-9][0-9]*$ ]]; then
-    refuse "The bundle names pull request '${pr_number}', which is not a pull request number."
+    refuse "The bundle names pull request '${pr_number}'," \
+        'which is not a pull request number.'
 fi
+# Both of these reach grep as a pattern, and grep -F reads a newline as
+# a separator rather than as text: one value carrying a newline is
+# several patterns, any one of which matching answers for the whole. A
+# head sha of "<junk>\n<a real commit>" would otherwise satisfy the
+# membership test below, and a marker likewise suppresses a comment it
+# does not match. Constraining them here is what makes those two checks
+# mean what they read as.
+if [ -n "${head_sha}" ] && [[ ! "${head_sha}" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+    refuse "The bundle names head sha '${head_sha}'," \
+        'which is not the hexadecimal of a commit.'
+fi
+case "${marker}" in
+    *$'\n'*)
+        refuse 'The bundle names a marker carrying a newline,' \
+            'which no single comment can hold.'
+        ;;
+esac
 
 # The manifest names the body by a path, so the path is checked rather
 # than trusted: a bundle is written by a workflow definition that comes
@@ -136,7 +164,8 @@ if [ "${body_bytes}" -eq 0 ]; then
     refuse "The bundle's body file '${body_file}' is empty, so there is nothing to post."
 fi
 if [ "${body_bytes}" -gt "${MAX_BODY_BYTES}" ]; then
-    refuse "The bundle's body is ${body_bytes} bytes, past the ${MAX_BODY_BYTES} GitHub accepts in a comment."
+    refuse "The bundle's body is ${body_bytes} bytes, past the" \
+        "${MAX_BODY_BYTES} GitHub accepts in a comment."
 fi
 
 # Every call below addresses the pull request by the repository this
@@ -145,7 +174,8 @@ fi
 # checks nothing out, so there is no remote for gh to resolve it from.
 pr_api="repos/${repository}/pulls/${pr_number}"
 if ! current_head=$(gh api "${pr_api}" --jq '.head.sha'); then
-    refuse "Pull request ${repository}#${pr_number} could not be read, so the bundle names nothing verifiable."
+    refuse "Pull request ${repository}#${pr_number} could not be read," \
+        'so the bundle names nothing verifiable.'
 fi
 
 # Bind the bundle to the run that produced it. A head the pull request
@@ -158,22 +188,28 @@ fi
 # write that bundle from a review of this pull request.
 head_note=''
 if [ -z "${head_sha}" ] && [ -n "${event_head_sha}" ]; then
-    refuse "The bundle records no head sha, but this run was triggered for ${event_head_sha}, so nothing ties the bundle to ${repository}#${pr_number}."
+    refuse 'The bundle records no head sha, but this run was triggered' \
+        "for ${event_head_sha}, so nothing ties the bundle to" \
+        "${repository}#${pr_number}."
 elif [ -z "${head_sha}" ]; then
     echo 'The bundle records no head sha, so it is published without one.'
 elif [ -n "${event_head_sha}" ] && [ "${head_sha}" != "${event_head_sha}" ]; then
     refuse "The bundle reviewed ${head_sha}, but this run was triggered for ${event_head_sha}."
 else
     if ! pr_commits=$(gh api --paginate "${pr_api}/commits" --jq '.[].sha'); then
-        refuse "The commits of ${repository}#${pr_number} could not be read, so ${head_sha} cannot be placed in it."
+        refuse "The commits of ${repository}#${pr_number} could not be" \
+            "read, so ${head_sha} cannot be placed in it."
     fi
     if ! grep -qxF -- "${head_sha}" <<< "${pr_commits}"; then
-        refuse "The bundle reviewed ${head_sha}, which is not a commit of ${repository}#${pr_number}."
+        refuse "The bundle reviewed ${head_sha}, which is not a commit" \
+            "of ${repository}#${pr_number}."
     fi
     if [ "${head_sha}" != "${current_head}" ]; then
-        echo "Warning: ${head_sha} is no longer the head of ${repository}#${pr_number} (now ${current_head})"
-        head_note="This review reads ${head_sha}, which is in the pull request but is no longer its head \
-(now ${current_head}). It is posted against the commit it read."
+        echo "Warning: ${head_sha} is no longer the head of" \
+            "${repository}#${pr_number} (now ${current_head})"
+        head_note="This review reads ${head_sha}, which is in the pull \
+request but is no longer its head (now ${current_head}). It is posted \
+against the commit it read."
     fi
 fi
 
@@ -184,11 +220,53 @@ fi
 # body this job did not write.
 guard_rc=0
 guard_output=$(python3 -I "${mention_guard}" "${body_path}" 2>&1) || guard_rc=$?
-if [ "${guard_rc}" -ne 0 ]; then
-    refuse "The body carries a mention GitHub would linkify, so it was not posted: ${guard_output}"
+if [ "${guard_rc}" -eq 1 ]; then
+    refuse 'The body carries a mention GitHub would linkify,' \
+        "so it was not posted: ${guard_output}"
+elif [ "${guard_rc}" -ne 0 ]; then
+    # Exit 2 is the guard failing to run -- an unreadable file, a
+    # missing renderer, a python3 that is not there. Reporting that as
+    # a live mention sends a maintainer looking for one that is not
+    # there, in the path the comment above says wants a human.
+    refuse "The mention guard could not run (exit ${guard_rc})," \
+        "so the body was not checked: ${guard_output}"
 fi
 
 if [ "${kind}" = "review" ]; then
+    # Publishing one run twice posts two reviews. The producing run's
+    # already-reviewed gate cannot see this one, and the concurrency
+    # group only serialises two publishes of the same run id: a
+    # re-dispatch of the stub, a re-run of the publishing workflow and a
+    # redelivered event each arrive as another run of it. Without a head
+    # there is nothing to recognise a duplicate by, and the bindings
+    # above have already refused that case unless the run had no head
+    # either.
+    #
+    # The REST login carries a [bot] suffix that gh pr view's
+    # author.login does not, so the two halves of this script spell the
+    # same account differently on purpose.
+    if [ -n "${head_sha}" ]; then
+        if ! earlier_reviews=$(gh api "${pr_api}/reviews" --paginate \
+                --jq '.[] | "\(.user.login) \(.commit_id)"'); then
+            refuse "The reviews of ${repository}#${pr_number} could not be" \
+                'read to check for an earlier copy.'
+        fi
+        # The logins are matched here rather than in the jq filter so
+        # that each gh call stays one line, which is what the tests read
+        # to tell a query from a post. A human's review of the same head
+        # is not a duplicate of this one.
+        if grep -qxF -- "github-actions[bot] ${head_sha}" \
+                <<< "${earlier_reviews}" \
+            || grep -qxF -- "shakenfist-bot ${head_sha}" \
+                <<< "${earlier_reviews}"; then
+            echo "Note: ${repository}#${pr_number} already carries a review of ${head_sha}"
+            step_summary '### :robot: Review already published' '' \
+                "${repository}#${pr_number} already carries a bot review of" \
+                "${head_sha}, so the staged copy was not posted again."
+            exit 0
+        fi
+    fi
+
     # The reviews endpoint rather than gh pr review, which stamps the
     # head as it is when the call runs. The already-reviewed gate in
     # review-pr-with-claude.sh selects bot reviews whose commit_id is
@@ -203,7 +281,8 @@ if [ "${kind}" = "review" ]; then
     fi
     echo "Posted the review to ${repository}#${pr_number}"
     step_summary '### :robot: Review published' '' \
-        "The staged review was posted to ${repository}#${pr_number}, naming ${head_sha:-the current head}."
+        "The staged review was posted to ${repository}#${pr_number}," \
+        "naming ${head_sha:-the current head}."
     if [ -n "${head_note}" ]; then
         step_summary '' "${head_note}"
     fi
@@ -228,12 +307,14 @@ if [ -n "${marker}" ]; then
                     .author.login == "github-actions" or
                     .author.login == "shakenfist-bot"
                 ) | .body'); then
-        refuse "The comments of ${repository}#${pr_number} could not be read to check for an earlier copy."
+        refuse "The comments of ${repository}#${pr_number} could not be" \
+            'read to check for an earlier copy.'
     fi
     if grep -qF -- "${marker}" <<< "${earlier_comments}"; then
         echo "Note: ${repository}#${pr_number} already carries this comment, not posting it again"
         step_summary '### :robot: Review comment already posted' '' \
-            "${repository}#${pr_number} already carries this explanation, so the staged copy was not posted again."
+            "${repository}#${pr_number} already carries this explanation," \
+            'so the staged copy was not posted again.'
         exit 0
     fi
 fi

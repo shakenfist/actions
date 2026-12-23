@@ -69,7 +69,27 @@ FAKE_GH = textwrap.dedent('''\
         fi
         prev="${arg}"
     done
-    jq -r "${filter}" "${FAKE_GH_ARTIFACTS}"
+    # name= is an exact, server-side filter, so the stub applies it
+    # before the caller's --jq ever sees the list. A stub that ignored
+    # it would let a probe which scans one page of artifacts pass a test
+    # the real API fails.
+    name=''
+    for arg in "$@"; do
+        case "${arg}" in
+            *'?name='*|*'&name='*)
+                name="${arg#*name=}"
+                name="${name%%&*}"
+                ;;
+        esac
+    done
+
+    if [ -n "${name}" ]; then
+        jq --arg name "${name}" \
+            '{artifacts: [.artifacts[] | select(.name == $name)]}' \
+            "${FAKE_GH_ARTIFACTS}" | jq -r "${filter}"
+    else
+        jq -r "${filter}" "${FAKE_GH_ARTIFACTS}"
+    fi
     ''')
 
 
@@ -238,6 +258,26 @@ class ProbeTest(LaneFile):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(outputs, 'found=false\n')
 
+    def test_a_bundle_is_found_however_many_artifacts_the_run_uploaded(self):
+        # The failure this guards against is a quiet one: a CI workflow
+        # that uploads a log bundle per leg pushes the review past the
+        # first page of artifacts, and a probe that reads one page then
+        # reports 'nothing was staged' for a review already paid for.
+        crowd = [artifact('bundle-leg-%02d' % n) for n in range(150)]
+        run, outputs, _ = self.run_probe(crowd + [artifact('pr-review-bundle')])
+
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(outputs, 'found=true\n')
+
+    def test_the_probe_asks_the_server_to_filter_and_to_paginate(self):
+        # Both halves of the guarantee above: the name is matched where
+        # the list lives, and no page of it is left unread.
+        run, _, log = self.run_probe([artifact('pr-review-bundle')])
+
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn('name=pr-review-bundle', log)
+        self.assertIn('--paginate', log)
+
     def test_an_expired_bundle_is_not_found(self):
         # Downloading one is a failure, not a quiet run, and the bundle
         # outlives its run by a fortnight and no longer.
@@ -306,6 +346,50 @@ class WorkflowTest(LaneFile):
         concurrency = self.workflow['concurrency']
         self.assertIn('${{ inputs.run_id }}', concurrency['group'])
         self.assertFalse(concurrency['cancel-in-progress'])
+
+
+class BotAccountsTest(LaneFile):
+    """Every half filters the bot's own posts, and each API spells it its own way.
+
+    gh pr view reads GraphQL, whose author.login is bare; the reviews
+    endpoint is REST, whose user.login carries a [bot] suffix. A filter
+    that uses the wrong spelling matches nothing, and a dedup check
+    matching nothing fails open -- a second review, or a second copy of
+    an explanation, with nothing red to show for it.
+    """
+
+    @staticmethod
+    def source(*parts):
+        with open(os.path.join(REPO_ROOT, *parts)) as f:
+            return f.read()
+
+    def setUp(self):
+        super().setUp()
+        self.producer = self.source('review-pr-with-claude',
+                                    'review-pr-with-claude.sh')
+        self.publisher = self.source('tools', 'publish-pr-review.sh')
+
+    def test_both_halves_name_both_accounts(self):
+        for name, text in (('producer', self.producer),
+                           ('publisher', self.publisher)):
+            with self.subTest(half=name):
+                self.assertIn('github-actions', text)
+                self.assertIn('shakenfist-bot', text)
+
+    def test_the_rest_spelling_is_used_where_rest_is_read(self):
+        # The publisher's duplicate-review check reads the reviews
+        # endpoint, and the producer's own already-reviewed gate reads
+        # the same one.
+        self.assertIn('github-actions[bot]', self.publisher)
+        self.assertIn('github-actions[bot]', self.producer)
+
+    def test_the_bare_spelling_is_used_where_graphql_is_read(self):
+        # Both read comments through gh pr view, which answers with the
+        # login the [bot] suffix is absent from.
+        for name, text in (('producer', self.producer),
+                           ('publisher', self.publisher)):
+            with self.subTest(half=name):
+                self.assertIn('.author.login == "github-actions"', text)
 
 
 if __name__ == '__main__':

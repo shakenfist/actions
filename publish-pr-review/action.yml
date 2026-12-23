@@ -54,8 +54,23 @@ runs:
         REPO: ${{ github.repository }}
         RUN_ID: ${{ inputs.run-id }}
       run: |
-        found=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts?per_page=100" \
-          --jq '[.artifacts[] | select(.name == "pr-review-bundle" and .expired == false)] | any')
+        # The name filter is server-side and exact, so the answer does
+        # not depend on how many other artifacts the producing run
+        # uploaded. Asking for a page of a run's artifacts and looking
+        # for the name in it does: a repository whose CI uploads a log
+        # bundle per leg pushes the review onto a later page, where the
+        # filter below would answer false and discard a paid-for review.
+        # head is not used to cut the stream short either -- gh takes
+        # the closed pipe as a failure, and the step runs under
+        # pipefail.
+        staged=$(gh api --paginate \
+          "repos/${REPO}/actions/runs/${RUN_ID}/artifacts?name=pr-review-bundle&per_page=100" \
+          --jq '.artifacts[] | select(.expired == false) | .name')
+        if [ -n "${staged}" ]; then
+            found=true
+        else
+            found=false
+        fi
         echo "found=${found}" >> "${GITHUB_OUTPUT}"
         echo "Run ${RUN_ID} staged a review bundle: ${found}"
 
