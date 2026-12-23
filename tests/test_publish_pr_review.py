@@ -545,10 +545,24 @@ class HeadBindingTest(PublisherTestCase):
         self.assertEqual(run.returncode, 0, run.describe())
         self.assertEqual(run.review['commit_id'], HEAD_SHA)
 
-    def test_an_unknown_head_skips_both_checks_and_posts(self):
-        """Off a pull_request event there is no head to carry and none to check."""
+    def test_a_bundle_with_no_head_refuses_when_the_run_had_one(self):
+        """Neither test binds a bundle naming no head, so it is refused.
+
+        A run triggered for a commit whose bundle names none did not
+        write that bundle from a review of this pull request. Accepting
+        it would let a manifest skip both the event comparison and the
+        commit list by leaving one field out.
+        """
         run = self.publish(self.stage('review', head_sha=''),
                            EVENT_HEAD_SHA=HEAD_SHA)
+
+        self.assertRefused(run, 'records no head sha',
+                           'triggered for %s' % HEAD_SHA)
+        self.assertEqual(run.calls_matching('/commits'), [], run.describe())
+
+    def test_a_bundle_with_no_head_posts_when_the_run_had_none_either(self):
+        """With no head on either side there is nothing to compare."""
+        run = self.publish(self.stage('review', head_sha=''))
 
         self.assertEqual(run.returncode, 0, run.describe())
         self.assertNotIn('commit_id', run.review, run.describe())

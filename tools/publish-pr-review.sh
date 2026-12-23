@@ -152,11 +152,14 @@ fi
 # has never carried says the bundle was not written by a review of this
 # pull request; a head that has merely moved on since is normal, because
 # the review names the commit it read and that commit is still in the
-# pull request. An unknown head skips both tests rather than failing
-# either: off a pull_request event there is no head to carry, as on the
-# comment-triggered re-review lane.
+# pull request. A bundle recording no head at all is bound by neither
+# test, so it is only accepted when the producing run had no head
+# either: a run triggered for a commit whose bundle names none did not
+# write that bundle from a review of this pull request.
 head_note=''
-if [ -z "${head_sha}" ]; then
+if [ -z "${head_sha}" ] && [ -n "${event_head_sha}" ]; then
+    refuse "The bundle records no head sha, but this run was triggered for ${event_head_sha}, so nothing ties the bundle to ${repository}#${pr_number}."
+elif [ -z "${head_sha}" ]; then
     echo 'The bundle records no head sha, so it is published without one.'
 elif [ -n "${event_head_sha}" ] && [ "${head_sha}" != "${event_head_sha}" ]; then
     refuse "The bundle reviewed ${head_sha}, but this run was triggered for ${event_head_sha}."
