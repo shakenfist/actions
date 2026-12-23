@@ -53,17 +53,9 @@
       "sha": "5e88af790e9a74338d1b4560beb1e8d35b20ea43",
       "date": "2026-12-09"
     },
-    "ARCHITECTURE.md": {
-      "sha": "a3c7b4c0dc647c7947aaee6ad58aa23feebfcbfe",
-      "date": "2026-12-09"
-    },
     "PUSH-AUDIT.md": {
       "sha": "7c30dbedf318aab25ce92745761e9466c29ce820",
       "date": "2026-12-18"
-    },
-    "README.md": {
-      "sha": "2c87ed53750886f56dd4c165050d59bea8bba364",
-      "date": "2026-12-04"
     },
     "SECURITY.md": {
       "sha": "85a3dfb5efb7dc49ad45b31cf94f0e8fbd2b6e64",
@@ -244,10 +236,6 @@
     "deploy-proxmox-on-shakenfist/action.yml": {
       "sha": "116f874cb8207836eef1ea481969f6320027bae5",
       "date": "2026-12-05"
-    },
-    "docs/ci.md": {
-      "sha": "c8ec45e0cb38393d5701636579345e0f42276436",
-      "date": "2026-12-10"
     },
     "docs/component-docs.md": {
       "sha": "7e19199da2322a054001404ca6020b62e1476caf",
