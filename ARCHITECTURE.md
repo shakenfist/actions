@@ -57,6 +57,7 @@ them.
 | `pr-review-ref` | Resolves which commit a requested re-review checks out, and confirms the checkout is that commit |
 | `require-ci-success` | Fails a release unless CI succeeded on the tagged commit, or on an ancestor that differs from it only by review marks |
 | `review-pr-with-claude` | Runs the Claude Code reviewer and posts the result |
+| `publish-pr-review` | Posts a review the reviewer staged as an artifact, from a run whose token may write |
 | `setup-kerbside-environment` | Checks out the Kerbside-side repositories |
 | `deploy-kolla-ansible` | Bootstraps and deploys Kolla-Ansible on a test VM |
 | `deploy-proxmox-on-shakenfist` | Deploys a single-node Proxmox VE hypervisor, with a booted SPICE guest and an API token, in the runner's own namespace |
@@ -70,6 +71,7 @@ runner. The caller grants the token scope: a reusable workflow's
 |---|---|
 | `smoke-cluster.yml` | The full deploy-and-test lane: cluster, test suite, log bundle |
 | `pr-auto-review.yml` | The automated reviewer, gated on the caller's tests passing |
+| `pr-review-publish.yml` | Posts a staged review, called by an adopter's `workflow_run` stub |
 | `export-repo-config.yml` | Exports repository settings and rulesets, opens a PR on drift |
 | `issue-link-check.yml` | Fails a pull request that will not close the issues it says it fixes |
 | `ci.yml` | This repository's own pull request checks |
@@ -183,10 +185,14 @@ token in its environment; everything that talks to GitHub happens in
 or MCP servers at all -- not the pull request's, and not the user
 settings in the home directory of the shared, long-lived runner, which
 any other job on the pool could have written. The job still
-holds a write-capable token, so both review lanes act on
-same-repository pull requests only. The bot never reviews a fork pull
-request; a maintainer who wants one reviewed pushes its branch to the
-repository.
+holds a write-capable token, so a fork's pull request is reviewed only
+where the caller passed `allow_external` and a maintainer has labelled
+it `external-review-ok`, which is read live from the API rather than
+from the event. A fork's run holds a read-only token whatever the
+caller grants, so that review cannot be posted from the job that
+renders it: it is staged as an artifact, and `pr-review-publish.yml`
+posts it from a run the repository raises against its own default
+branch.
 
 The review data structure is shared, not ad hoc:
 `review-pr-with-claude/review-schema.json` defines it and constrains
