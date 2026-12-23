@@ -306,6 +306,54 @@ format is deliberately unvalidated, so a test may use a short sha --
 though the commits-membership test compares whole lines, so a short sha
 in a real manifest would be refused rather than matched.
 
+**Mutation totals, 2026-12-23 (AEDT): 41 mutants, 41 killed.** Thirteen
+from step 3b at
+`/srv/nobackups/claude-tmp/claude-1000/s/449752721543/scratchpad/3b/mutate-3b.sh`
+and twenty-six from step 3c at `.../3c/mutate-3c.sh`, each killed by the
+test named for it, with a mutant that merely errors elsewhere counted as
+surviving. Two more were run by the management session on findings of its
+own: making the script honour an absolute `body_file`, and removing the
+no-head refusal. Both killed, and the script was restored from a saved
+copy and compared each time rather than checked out. Two of 3b's mutants
+survived its first run; both were weak tests rather than weak code and
+were fixed before the step reported.
+
+**A binding gap was found in review, not in testing.** An empty manifest
+`head_sha` skipped both of the checks D15 asks for, so a bundle could
+skip them by leaving the field out -- and the brief for 3a had specified
+that, so 3c wrote a test asserting it. The justification was wrong
+rather than incomplete: it named the comment-triggered re-review lane as
+a producer with no event head, but that lane calls the reviewer action
+directly, passes no `delivery`, and stages nothing, while the reusable
+workflow that does stage is reached only from a `pull_request` event. A
+bundle naming no head is now refused unless the producing run had none
+either.
+
+**Step 3d solved a case this plan did not state.** A run that staged
+nothing uploads no artifact, and `actions/download-artifact` fails a
+step for a name it cannot find rather than yielding an empty directory.
+The action asks the Actions API first and gates the download on the
+answer, which `continue-on-error` could not do: that reports a download
+that failed as a run that staged nothing, discarding a review already
+paid for.
+
+**Two documentation sweeps, both of claims this phase falsified rather
+than inherited.** `ARCHITECTURE.md` said the bot never reviews a fork
+pull request, which the external-review label falsified before this plan
+and which a row added two lines above now contradicted outright. In
+shakenfist/development, `docs/ci-review-automation.md` carried a two-row
+template table, the sentence that both files are project-agnostic, and a
+copy block for two files; the template README counted the workflows
+rather than naming them. A third instance of that phrase was checked and
+left, being about the two trigger workflows that read `pr-bot-trigger`'s
+outputs.
+
+**Counts.** shakenfist/actions 1,123 unit tests before the phase and
+1,226 after; `pre-commit run --all-files` twelve hooks, no baseline
+raised. shakenfist/development 3,651 tests, eleven hooks, and its
+self-audit fails only `reading-guide` and `review-coverage`, which fail
+identically in a clean checkout.
+
 ## Back brief
 
 To be answered before step 3a runs. The first two are gates.
