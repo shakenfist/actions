@@ -751,3 +751,83 @@ What this does not change: the reviewer still reads with `Read`,
 every settings file. What it does change is where it takes the
 project's conventions from, and who the review is written for; see
 [review-pr-with-claude](actions.md#review-pr-with-claude).
+
+## Publishing a staged review
+
+A refused or failed publish shows up only in the Actions tab of the
+repository's default branch: the run is not one of the pull request's
+checks, and the producing job has already reported a staged review as
+posted. Watch this workflow's failures the way a nightly is watched,
+not the way a pull request's checks are.
+
+A review staged as an artifact is posted by a second workflow run,
+raised after the one that produced it has finished. Until that lane is
+deployed on a repository, a staged review stays in the artifact and
+nothing carries it across.
+
+The lane is in two halves, for a reason worth knowing before you
+deploy it. The logic is this repository's
+[`pr-review-publish.yml`](actions.md#the-publishing-workflow), a
+reusable workflow that downloads the bundle and posts it. The trigger
+cannot be: a `workflow_run` workflow fires only from a file on the
+repository's own default branch, so each repository carries its own
+small stub that names its CI workflow and calls ours.
+
+Copy the stub from `templates/ci-review-automation/` in
+`shakenfist/development`, alongside the other bot workflows, and change
+the one thing it cannot know -- the name of your CI workflow -- as you
+do for `pr-retest.yml`'s dispatch target. It looks like this:
+
+```yaml
+on:
+  workflow_run:
+    # The name of your CI workflow, as its `name:` spells it. This
+    # cannot be an expression, so it is the one per-repository edit.
+    workflows: ["CI"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Run id of the review run to publish'
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.event == 'pull_request'
+    uses: shakenfist/actions/.github/workflows/pr-review-publish.yml@main
+    with:
+      run_id: ${{ github.event.workflow_run.id || inputs.run_id }}
+      event_head_sha: ${{ github.event.workflow_run.head_sha }}
+```
+
+Four things about that are load bearing:
+
+* **No `branches:` filter on the trigger.** A fork's head branch is
+  named whatever the contributor chose, and a filter on branch names
+  would skip exactly the pull requests this exists for. The job's
+  `if:` gates on the *event* the producing run was for instead.
+* **The caller grants all four scopes.** A called workflow cannot hold
+  more than its caller does, and `actions: read` is the one that is
+  easy to leave out: naming any scope at all sets every unnamed one to
+  none, and the bundle is downloaded through the Actions API.
+* **It runs whatever the producing run concluded.** A reviewer job
+  that staged a bundle and then failed is the case this was built for,
+  so there is no `conclusion` check.
+* **The stub must be on the default branch before it fires.** That is
+  what the `workflow_dispatch` is for: it is the only way to exercise
+  the lane, by passing the run id of a review run by hand, while the
+  stub is still on a pull request.
+
+Most runs stage no bundle, so most of these runs post nothing and
+finish green, with the job summary saying which path they took. See
+[publish-pr-review](actions.md#publish-pr-review) for what the
+publisher validates before it posts, and what it refuses.

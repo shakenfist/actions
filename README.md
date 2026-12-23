@@ -26,13 +26,14 @@ own CI does and does not cover, and how to run the checks locally.
 **Composite actions**, dropped into a consumer's job as a single step:
 `setup-test-environment`, `build-smoke-cluster`, `check-dist`,
 `pr-bot-trigger`, `pr-review-ref`, `require-ci-success`,
-`review-pr-with-claude`, `setup-kerbside-environment`,
-`deploy-kolla-ansible`, `deploy-proxmox-on-shakenfist` and
-`mermaid-lint`.
+`review-pr-with-claude`, `publish-pr-review`,
+`setup-kerbside-environment`, `deploy-kolla-ansible`,
+`deploy-proxmox-on-shakenfist` and `mermaid-lint`.
 
 **Reusable workflows**, invoked as whole jobs: `smoke-cluster.yml` (the
 full deploy-and-test lane), `pr-auto-review.yml` (the automated
-reviewer) and `export-repo-config.yml` (repository settings drift).
+reviewer), `pr-review-publish.yml` (posting a review that lane staged)
+and `export-repo-config.yml` (repository settings drift).
 
 ## Getting a cluster in your CI
 

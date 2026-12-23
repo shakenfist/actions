@@ -1,0 +1,76 @@
+# Posts a review that review-pr-with-claude staged as a "pr-review-bundle"
+# artifact instead of posting it. This is a separate workflow, triggered by
+# the adopter from workflow_run, rather than a job in the run that produced
+# the bundle, because that run cannot post: on a public repository a
+# pull_request run whose head is a fork holds a read-only GITHUB_TOKEN
+# whatever permissions: the caller grants it, and a post from there fails
+# with "Resource not accessible by integration". A workflow_run run is
+# raised by the repository against its own default branch, so its token can
+# be given write.
+#
+# The trigger cannot live here either: workflow_run fires only from a file
+# on the repository's own default branch. Each adopter carries a stub naming
+# its CI workflow and calls this, passing the run to publish from.
+
+name: Publish the automated review
+
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        description: >-
+          The run whose staged bundle is published. The stub passes
+          github.event.workflow_run.id, or the run id a maintainer
+          dispatched it with.
+        required: true
+        type: string
+      event_head_sha:
+        description: >-
+          The head commit that run was triggered for, from
+          github.event.workflow_run.head_sha. The bundle names the commit
+          it reviewed and is refused when the two disagree. Empty skips
+          that comparison.
+        required: false
+        type: string
+        default: ''
+
+# actions: read is not optional: naming any scope sets every unnamed one to
+# none, and the bundle is downloaded through the Actions API. A review is
+# posted with pull-requests: write and an explanation with issues: write,
+# which is what gh pr comment writes through; contents: read is for fetching
+# the action this job runs. A caller cannot be given more than it holds, so
+# the stub grants the same four.
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+  issues: write
+
+# One publish per producing run. Not cancel-in-progress: a second delivery
+# for the same run is rare, and cancelling part way through could leave a
+# review posted with nothing in any summary saying so.
+concurrency:
+  group: pr-review-publish-${{ inputs.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: 'Publish the staged review'
+    runs-on: [self-hosted, static]
+    # Two API reads, a download of a few kilobytes and one post. Anything
+    # past this is a hang holding a runner.
+    timeout-minutes: 10
+
+    steps:
+      # Nothing is checked out. The posting script travels with the action
+      # and is resolved through github.action_path, which is why this job
+      # needs no tree of its own -- and it could not have one anyway: a
+      # checkout in a workflow called from another repository fetches the
+      # caller, not this repository. The @main pin is deliberate for the
+      # same reason; a relative uses: here would resolve against the caller.
+      - name: Publish the staged review
+        uses: shakenfist/actions/publish-pr-review@main
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          event-head-sha: ${{ inputs.event_head_sha }}

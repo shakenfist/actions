@@ -599,6 +599,136 @@ A green job means the reviewer reached a known endpoint. It does not
 mean the pull request was reviewed -- read the comment, or the
 `review-posted` output.
 
+## publish-pr-review
+
+Posts a review that `review-pr-with-claude` staged under
+`delivery: artifact` instead of posting. It downloads the
+`pr-review-bundle` artifact from the run that produced it and hands it
+to `tools/publish-pr-review.sh`, resolved through `github.action_path`
+so the script always comes from the same ref as the `action.yml`.
+`tests/test_publish_pr_review.py` runs the script and
+`tests/test_pr_review_publish_lane.py` the action around it.
+
+Almost nobody calls this action directly: it is run by
+[`pr-review-publish.yml`](#the-publishing-workflow) below, which is
+what an adopter's stub calls. Called by hand it looks like this.
+
+**Usage:**
+
+```yaml
+- name: Publish the staged review
+  # A probe, a download of a few kilobytes and one post.
+  timeout-minutes: 10
+  uses: shakenfist/actions/publish-pr-review@main
+  with:
+    run-id: ${{ github.event.workflow_run.id }}
+    github-token: ${{ github.token }}
+    event-head-sha: ${{ github.event.workflow_run.head_sha }}
+```
+
+**Inputs:**
+
+| Name | Required | Default | Description |
+|------|----------|---------|-------------|
+| `run-id` | Yes | - | The run whose `pr-review-bundle` artifact is published |
+| `github-token` | Yes | - | The token the download and the post are made with |
+| `event-head-sha` | No | `''` | The head commit that run was triggered for. The bundle is refused when it names a different one; empty skips that comparison |
+
+The job needs `actions: read` to read the producing run's artifacts,
+`pull-requests: write` to post a review and `issues: write` to post a
+comment, which is the endpoint `gh pr comment` writes through.
+
+**Most runs stage no bundle, and that is a green no-op.** A bot commit,
+an already-reviewed pull request and every repository still on
+`delivery: inline` all produce none, so the action asks the Actions API
+whether the artifact exists before downloading it and skips the
+download when it does not. That is deliberate rather than
+`continue-on-error:` on the download: a run that staged nothing and a
+download that could not be made are different things, and only the
+first should be quiet. The publishing step then runs either way, so
+every run says in its job summary which path it took -- "No review to
+publish", "Review published", "Review comment published", "Review
+comment already posted", or "Review bundle refused".
+
+**The bundle is validated before anything is posted.** On a fork pull
+request the workflow definition that wrote it came from the
+contributor's branch, so the manifest is input and not evidence. The
+script refuses a bundle whose `schema` is not 1, whose `kind` is
+neither `review` nor `comment`, which names another repository or no
+pull request of it, whose manifest is JSON but not an object, whose
+body file resolves outside the bundle, is empty or is over GitHub's
+65,536-byte comment limit, or which carries a mention GitHub would
+linkify -- that last as an assertion on something
+`render-review.py` is responsible for, so a trip means a rendering path
+changed and wants a human. A body the guard could not read at all is
+reported as that rather than as a mention, so the one refusal written
+to want a human does not send them looking for something that was never
+there. It also binds the bundle to the run that
+produced it: a `head_sha` the pull request has never carried is
+refused, and one that disagrees with `event-head-sha` is refused, while
+a head that has merely moved on since is posted with a note saying so.
+The membership half reads at most the 250 commits that endpoint will
+return however much it is paginated, so on a longer pull request than
+that it refuses a legitimate bundle; the comparison with
+`event-head-sha` is the half that does not depend on length.
+
+`head_sha` and `marker` are also constrained to the shape they claim --
+hexadecimal, and free of newlines. Both reach `grep -F` as patterns,
+and a value carrying a newline is several patterns there rather than
+one, any of which matching answers for the whole.
+
+A refusal posts nothing and fails the job; the bundle is still attached
+to the run that produced it, so nothing is lost but the post.
+
+**A refusal is visible only in the Actions tab.** The publishing run is
+raised against the adopter's default branch, so it is not one of the
+pull request's checks, and the producing job has already reported
+`review-posted: true` for a review it staged. Nothing a contributor or
+a reviewer looks at changes. That is the cost of the lane being a
+second run, and it is why the refusals above are narrow: each one is a
+bundle that should never have been written, not a judgement call about
+a review worth posting.
+
+A `review` is posted through the REST reviews endpoint rather than with
+`gh pr review`, carrying the manifest's `head_sha` as `commit_id`.
+`gh pr review` stamps the head as it is when the call runs, and the
+already-reviewed check in `review-pr-with-claude` selects bot reviews
+whose `commit_id` is the head the next run reads -- so a review stamped
+with a commit nothing has read would suppress the review of that
+commit.
+
+Neither kind is posted twice. A `comment` carrying a marker is not
+posted when the pull request already has a copy, and a `review` is not
+posted when a bot review of the same `commit_id` is already there --
+both the reading half of a duplicate check the producing job can no
+longer make for itself, since it ran in another run. What makes that
+check necessary rather than theoretical is that publishing is addressed
+by run id: re-dispatching the stub, re-running the publishing workflow
+and a redelivered event all name the same bundle again. A human's
+review of the same commit is not a duplicate of the bot's.
+
+The two queries spell the same account differently on purpose. `gh pr
+view` answers with GraphQL's bare `github-actions`, and the reviews
+endpoint with REST's `github-actions[bot]`; a filter carrying the wrong
+one matches nothing, and a duplicate check that matches nothing fails
+open.
+
+### The publishing workflow
+
+`pr-review-publish.yml` is the reusable workflow that runs the action.
+It takes `run_id` and `event_head_sha`, runs on a static runner with a
+ten minute timeout, and declares exactly `actions: read`,
+`contents: read`, `pull-requests: write` and `issues: write` -- naming
+any scope sets every unnamed one to none, so `actions: read` is what
+makes the download possible at all. It checks nothing out, which is
+only true because the script travels with the action.
+
+It cannot carry its own trigger: `workflow_run` fires only from a file
+on the repository's own default branch, so each adopter deploys a stub
+naming its CI workflow and calling this one. See
+[consuming.md](consuming.md#publishing-a-staged-review) for what that
+stub does and how to deploy it.
+
 ## setup-test-environment
 
 Sets up the test environment for Shaken Fist projects: checks out the

@@ -1,0 +1,103 @@
+name: 'Publish PR review'
+description: >-
+  Post a review that review-pr-with-claude staged as a "pr-review-bundle"
+  artifact rather than posting itself, from a job whose token may write.
+  Downloads that artifact from the producing run and hands it to
+  tools/publish-pr-review.sh, resolved through github.action_path so the
+  script always comes from the same ref as this action.yml. Most runs
+  stage no bundle at all, and that is a green no-op: the script says so
+  in the job summary and exits 0. The script validates the bundle before
+  it posts anything, because on a fork pull request the workflow
+  definition that wrote it came from the contributor's branch. The job
+  needs actions: read for the download, pull-requests: write for a
+  review and issues: write for a comment. Composite-action steps cannot
+  carry timeouts, so put timeout-minutes on the step that uses this
+  action.
+
+inputs:
+  run-id:
+    description: >-
+      The run that produced the bundle, whose artifacts are read and
+      whose "pr-review-bundle" is downloaded.
+    required: true
+  github-token:
+    description: >-
+      The token the download and the post are made with. It must carry
+      actions: read, pull-requests: write and issues: write.
+    required: true
+  event-head-sha:
+    description: >-
+      The head commit the producing run was triggered for. The bundle
+      names the commit it reviewed, and is refused when the two
+      disagree; empty skips that comparison, leaving the bundle bound
+      to the pull request by its commit list alone.
+    required: false
+    default: ''
+
+runs:
+  using: "composite"
+  steps:
+    # Asking first, rather than downloading and tolerating a failure.
+    # A run that staged nothing uploaded no artifact at all, and
+    # download-artifact fails the step for a name it cannot find rather
+    # than leaving an empty directory -- so a download gated on nothing
+    # would turn the commonest case red, and one with
+    # continue-on-error: true would report a download that could not be
+    # made as "nothing to publish". This separates them: no artifact
+    # skips the download and the script reports the quiet path, while a
+    # download that fails with the artifact there fails the job.
+    - name: Look for a staged review bundle
+      id: staged
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        RUN_ID: ${{ inputs.run-id }}
+      run: |
+        # The name filter is server-side and exact, so the answer does
+        # not depend on how many other artifacts the producing run
+        # uploaded. Asking for a page of a run's artifacts and looking
+        # for the name in it does: a repository whose CI uploads a log
+        # bundle per leg pushes the review onto a later page, where the
+        # filter below would answer false and discard a paid-for review.
+        # head is not used to cut the stream short either -- gh takes
+        # the closed pipe as a failure, and the step runs under
+        # pipefail.
+        staged=$(gh api --paginate \
+          "repos/${REPO}/actions/runs/${RUN_ID}/artifacts?name=pr-review-bundle&per_page=100" \
+          --jq '.artifacts[] | select(.expired == false) | .name')
+        if [ -n "${staged}" ]; then
+            found=true
+        else
+            found=false
+        fi
+        echo "found=${found}" >> "${GITHUB_OUTPUT}"
+        echo "Run ${RUN_ID} staged a review bundle: ${found}"
+
+    - name: Download the staged review bundle
+      if: steps.staged.outputs.found == 'true'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        name: pr-review-bundle
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.github-token }}
+        path: ${{ runner.temp }}/pr-review-bundle
+
+    # No if: here. The script is what reports which path this run took,
+    # including the two that post nothing, and an absent bundle
+    # directory is the quiet path it is written to take. Skipping the
+    # step instead would leave a green run saying nothing at all, which
+    # is the failure the publisher exists to stop repeating.
+    #
+    # The bundle directory reaches the script as an argument, and
+    # everything else through env:, never interpolated into this command
+    # line. BUNDLE_DIR and the download's path: above are the same
+    # directory; the two must agree.
+    - name: Publish the staged review
+      shell: bash
+      env:
+        GITHUB_REPOSITORY: ${{ github.repository }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        EVENT_HEAD_SHA: ${{ inputs.event-head-sha }}
+        BUNDLE_DIR: ${{ runner.temp }}/pr-review-bundle
+      run: '"${GITHUB_ACTION_PATH}/../tools/publish-pr-review.sh" "${BUNDLE_DIR}"'
