@@ -263,6 +263,27 @@ reading it:
     adopter is unchanged by it.
 11. Nothing in this phase posts to a pull request outside a test.
 
+## Execution notes
+
+**Back brief answered 2026-12-23 (AEDT).** All four points took the
+plan's default. The guard is a separate script rather than a `--check`
+mode on the renderer. D15 refuses a bundle whose `head_sha` is absent
+from the named pull request rather than warning and posting. Step 3e
+stays in this phase, so phase 4 copies a template rather than inventing
+one. This session may push the branch and open its pull request, as it
+could for phases 1 and 2; the shakenfist/development pull request 3e
+needs is a different repository and is asked for separately when it is
+ready.
+
+**3b ran before 3a.** The table lists the script first, but as written
+3a's script calls a guard 3b creates while 3b also edits 3a's script,
+which is a forward reference whichever runs first. Running the guard
+first and leaving the call site to 3a removes it. 3b's brief was
+narrowed to say so: it delivers `live-mention.py` and its tests and
+touches nothing else, and it reported the invocation contract -- argv
+or stdin, exit 0 silent, exit 1 with the offender on stderr, exit 2 for
+usage -- for 3a to wire up.
+
 ## Back brief
 
 To be answered before step 3a runs. The first two are gates.
