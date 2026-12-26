@@ -39,7 +39,8 @@ checkout. An action that resolves its own files through
 a relative `uses:` here, but only where a workflow does so:
 `deploy-proxmox-on-shakenfist` is (see "Path-filtered lane --
 `proxmox-substrate.yml`" in [docs/ci.md](docs/ci.md)) and so is
-`mermaid-lint` (see "Path-filtered lane -- `mermaid-lint.yml`"),
+`mermaid-lint` (see "Path-filtered lane -- `mermaid-lint.yml`"), and
+`ci.yml` installs its own packages through `./apt-install`,
 while `review-pr-with-claude`, `pr-review-ref`, `require-ci-success`
 and `check-dist` are not. Those four are covered before merge only by
 `tests/test_review_pr_with_claude.py`, `tests/test_pr_review_ref.py`,

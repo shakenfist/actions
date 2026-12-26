@@ -1270,6 +1270,84 @@ And in a CI job, straight after the build:
 
 There are no outputs. A failure is the step's non-zero exit.
 
+## apt-install
+
+Installs Debian or Ubuntu packages, retrying the two failures that are
+not the caller's fault: an apt lock held by the runner's own `apt-daily`
+or unattended upgrade, and a mirror that is mid-push or unreachable. It
+replaces `sudo apt-get update && sudo apt-get install -y ...`, runs
+`update` itself, and needs neither a checkout nor a token. It never
+prompts: `DEBIAN_FRONTEND` is `noninteractive`, and a changed
+configuration file keeps the version already on the machine.
+
+**Usage:**
+
+```yaml
+- name: Install build dependencies
+  timeout-minutes: 15
+  uses: shakenfist/actions/apt-install@main
+  with:
+    packages: |
+      build-essential
+      pkg-config
+```
+
+For apt inside a script or a container, take the wrapper's path from the
+output. It is one self-contained file, and as root it does not use
+`sudo`, so it can be bind mounted into a distro image as it is:
+
+```yaml
+- name: Find the apt wrapper
+  id: apt
+  uses: shakenfist/actions/apt-install@main
+- name: Install the package in a clean container
+  timeout-minutes: 15
+  env:
+    APT_GET_SH: ${{ steps.apt.outputs.apt-get }}
+  run: |
+    docker run --rm -v "${APT_GET_SH}:/apt-get.sh:ro" -v "${PWD}/dist:/pkg:ro" \
+        debian:13 sh -c '/apt-get.sh update && /apt-get.sh install -y /pkg/*.deb'
+```
+
+**Inputs:**
+
+| Name | Required | Default | Description |
+|------|----------|---------|-------------|
+| `packages` | No | `''` | Packages separated by spaces or newlines. Each is a name, with an optional `:arch` and `=version` or `/release`, or a path to a local `.deb` beginning with `/`, `./` or `../`. Anything else, an option included, is refused. Empty installs nothing |
+| `install-recommends` | No | `'true'` | Exactly `'true'` or `'false'`. `'false'` passes `--no-install-recommends` |
+
+**Outputs:**
+
+| Name | Description |
+|------|-------------|
+| `apt-get` | Absolute path of `tools/apt-get.sh` on the runner, which takes `apt-get`'s own arguments |
+
+**What the wrapper retries.** Each call has one five-minute deadline,
+checked between attempts. An attempt is never cut short, so a call can
+run past it, and the action makes two calls, an `update` and an
+`install`. `timeout-minutes` is what bounds the step.
+
+* **A held lock.** Passing `-o DPkg::Lock::Timeout` is not a substitute.
+  Measured on apt 3.0.3 it covers the dpkg frontend lock only; the lists
+  lock `update` takes and the archives lock `install` downloads under
+  still fail at once, and `apt-daily` holds those two.
+* **A mirror failure**, such as a hash sum mismatch, a 404 for a rotated
+  package or a connection failure. Partial index downloads are discarded
+  first, and anything but `update` is preceded by a fresh `update`.
+* **An `update` that exits 0 without fetching an index.** apt only warns
+  when it cannot reach a mirror, and the job then fails later with
+  "Unable to locate package". If the deadline passes with nothing but
+  that warning, the wrapper succeeds as apt did, so a third-party
+  repository being down costs a job five minutes but does not fail it.
+
+Any other failure is returned at once with apt's own exit status. That
+covers an unknown package, and anything that goes wrong once dpkg has
+started unpacking.
+
+`APT_GET`, `APT_LOCK_TIMEOUT`, `APT_LOCK_RETRY_INTERVAL` and
+`APT_MIRROR_RETRY_INTERVAL` override the command, the deadline and the
+two waits, in seconds. `APT_LISTS_PARTIAL` is for the tests.
+
 ## mermaid-lint
 
 Renders every mermaid diagram in the calling repository's tracked
