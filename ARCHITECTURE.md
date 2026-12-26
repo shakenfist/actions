@@ -52,6 +52,7 @@ them.
 |---|---|
 | `setup-test-environment` | Checks out `actions`, `shakenfist`, `client-python` and `agent-python` side by side |
 | `build-smoke-cluster` | Provisions test instances and deploys a Shaken Fist cluster onto them |
+| `apt-install` | Installs apt packages, waiting for a held apt lock and retrying a failing mirror, and publishes the wrapper that does so |
 | `check-dist` | Fails when a built wheel ships a test package or another member that must not ship |
 | `pr-bot-trigger` | Validates an `@shakenfist-bot` comment and the commenter's permissions |
 | `pr-review-ref` | Resolves which commit a requested re-review checks out, and confirms the checkout is that commit |

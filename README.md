@@ -24,7 +24,7 @@ own CI does and does not cover, and how to run the checks locally.
 ## What is published
 
 **Composite actions**, dropped into a consumer's job as a single step:
-`setup-test-environment`, `build-smoke-cluster`, `check-dist`,
+`setup-test-environment`, `build-smoke-cluster`, `apt-install`, `check-dist`,
 `pr-bot-trigger`, `pr-review-ref`, `require-ci-success`,
 `review-pr-with-claude`, `publish-pr-review`,
 `setup-kerbside-environment`, `deploy-kolla-ansible`,

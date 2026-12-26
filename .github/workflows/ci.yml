@@ -164,7 +164,9 @@ jobs:
       # could stop running unnoticed. From apt, not pip: there is no
       # requirements file because this repository is not a Python project.
       - name: Install test dependencies
-        run: sudo apt-get update && sudo apt-get install -y python3-yaml python3-jinja2 python3-jsonschema
+        uses: ./apt-install
+        with:
+          packages: python3-yaml python3-jinja2 python3-jsonschema
 
       # Plain unittest, run from the repository root.
       - name: Run unit tests
@@ -196,7 +198,9 @@ jobs:
       # directly. gitleaks is only packaged from Debian 13 (trixie)
       # onward, so this job cannot move back to an older runner image.
       - name: Install gitleaks
-        run: sudo apt-get update && sudo apt-get install -y gitleaks
+        uses: ./apt-install
+        with:
+          packages: gitleaks
 
       # The scan proper lives in a script so it runs the same way
       # locally as it does here -- including its positive control,

@@ -1,0 +1,44 @@
+name: 'apt install'
+description: >-
+  Install Debian or Ubuntu packages, waiting for an apt lock the runner's
+  own apt job holds and retrying a mirror that is mid-push or unreachable,
+  where a bare "apt-get update && apt-get install" fails the job. With no
+  packages it installs nothing and only publishes the wrapper's path, for a
+  step that needs apt-get inside a script or a container. The logic is
+  tools/apt-install.sh and tools/apt-get.sh, resolved through
+  github.action_path, so it comes from the same ref as this action.yml and
+  needs no checkout and no token. Composite-action steps cannot carry
+  timeouts, so put timeout-minutes on the step that uses this action.
+
+inputs:
+  packages:
+    description: >-
+      Packages to install, separated by spaces or newlines. Each is a name,
+      with an optional :arch and =version or /release, or a path to a local
+      .deb beginning with / or ./ or ../. An option is refused.
+    required: false
+    default: ''
+  install-recommends:
+    description: "Exactly 'true' or 'false'. 'false' passes --no-install-recommends."
+    required: false
+    default: 'true'
+
+outputs:
+  apt-get:
+    description: >-
+      Absolute path of the apt-get wrapper on the runner, to run in place of
+      "sudo apt-get" or to bind mount into a container.
+    value: ${{ steps.install.outputs.apt-get }}
+
+runs:
+  using: "composite"
+  steps:
+    # Inputs reach the script through env:, never interpolated into a
+    # command line, where a shell metacharacter would run as shell.
+    - name: Install packages
+      id: install
+      shell: bash
+      env:
+        APT_INSTALL_PACKAGES: ${{ inputs.packages }}
+        APT_INSTALL_RECOMMENDS: ${{ inputs.install-recommends }}
+      run: '"${GITHUB_ACTION_PATH}/../tools/apt-install.sh"'
