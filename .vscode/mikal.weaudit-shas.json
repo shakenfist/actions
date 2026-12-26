@@ -5,14 +5,6 @@
       "sha": "84feb3676735cbfbdf10d05d0fe879eadd46f18e",
       "date": "2026-12-04"
     },
-    ".github/workflows/canary.yml": {
-      "sha": "f23db10f63f5a12a9e30ca8b9631ff356ecda671",
-      "date": "2026-12-08"
-    },
-    ".github/workflows/ci.yml": {
-      "sha": "1de4d4329e3783cc0c20badf8bd2497e80608612",
-      "date": "2026-12-23"
-    },
     ".github/workflows/codeql-analysis.yml": {
       "sha": "3c0d3017539e1aa4fcddd9ceeee002c3e9f69a74",
       "date": "2026-12-08"
