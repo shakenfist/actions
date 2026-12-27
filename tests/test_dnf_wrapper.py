@@ -41,6 +41,9 @@ case "${outcome:-${FAKE_DEFAULT}}" in
         echo 'Running transaction'
         echo 'Error: Transaction failed' >&2
         exit 1 ;;
+    midline)
+        printf 'Failed to download metadata: [skipped] Running transaction\n'
+        exit 1 ;;
     package)
         echo 'Error: Unable to find a match: nonesuch' >&2
         exit 42 ;;
@@ -141,9 +144,12 @@ class DnfTest(unittest.TestCase):
         self.assertEqual(2, self.lines('calls').count('[install][nonesuch]'))
 
     def test_failure_inside_the_transaction_is_not_retried(self):
-        status, out = self.run_wrapper('install', 'jq', outcomes=['scriptlet'])
-        self.assertEqual(1, status, out)
-        self.assertEqual(['[install][jq]'], self.lines('calls'))
+        # midline: stderr written in front of the line, in the merged output.
+        for outcome in ('scriptlet', 'midline'):
+            with self.subTest(outcome):
+                status, out = self.run_wrapper('install', 'jq', outcomes=[outcome])
+                self.assertEqual(1, status, out)
+                self.assertEqual(['[install][jq]'], self.lines('calls'))
 
     def test_skipped_repository_warning_costs_the_deadline(self):
         # The price of the broad match: skip_if_unavailable leaves a mirror

@@ -55,7 +55,8 @@ while true; do
 
     if [ "${status}" -eq 0 ]; then
         exit 0
-    elif grep -q '^Running transaction' "${log}"; then
+    elif grep -q 'Running transaction' "${log}"; then
+        # Not anchored, because stderr can land mid-line in the merged log.
         # dnf downloads everything before it starts the transaction, so
         # anything resembling a mirror failure is a warning from earlier or
         # a scriptlet's own output, and a retry would re-run the scriptlet.

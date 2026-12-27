@@ -1400,6 +1400,10 @@ quiet call is judged on its error messages alone. The match on those is
 broad: a repository with `skip_if_unavailable` leaves a mirror warning
 above an unrelated failure, which then costs one deadline.
 
+A success is taken at its word, unlike `apt-get.sh`'s `update`. If dnf
+skips such a repository and exits 0, so does the wrapper, and a later
+install can then fail on a package that repository would have supplied.
+
 dnf's stderr is merged into the wrapper's stdout, so a caller that
 captures one captures both.
 
