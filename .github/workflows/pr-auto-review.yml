@@ -197,6 +197,19 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Only for a same-repository head. A fork's review is staged
+      # whatever this would answer, so asking would spend an API call on
+      # a result the expression below discards.
+      - name: Decide how the review is delivered
+        id: delivery
+        if: >-
+          steps.check_bot.outputs.is_bot != 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: shakenfist/actions/review-delivery-mode@main
+        with:
+          ci-workflow: ${{ github.workflow }}
+          github-token: ${{ github.token }}
+
       - name: Run automated reviewer
         if: steps.check_bot.outputs.is_bot != 'true'
         # No "force" here, so the action skips a PR the bot has already
@@ -220,15 +233,20 @@ jobs:
           external-contribution: >-
             ${{ github.event.pull_request.head.repo.full_name
                 != github.repository }}
-          # Delivery is decided here and not by the caller, for the
-          # same reason the fork rules are: a project cannot lose it by
-          # editing its own CI, and it is not a preference anyway. On
-          # a public repository a fork's pull_request run holds a
-          # read-only token whatever permissions the caller grants, so
-          # posting from that job is refused and the review is
-          # rendered, paid for and discarded. Staging it keeps it. A
-          # private repository can be configured to send a write token
-          # to such a run; no repository in the fleet is.
+          # Decided here and not by the caller, so a project cannot
+          # lose it by editing its own CI. A fork is staged whatever
+          # the probe said: its pull_request run holds a read-only
+          # token whatever permissions the caller grants, so inline
+          # posting is not available to it at all. A same-repository
+          # head posts perfectly well, so it only moves to the
+          # publisher where the probe found one live -- this workflow
+          # is called by every project in the fleet and can see no
+          # project's default branch from its own tree. An empty
+          # answer, from a skipped or failed probe, reaches the action
+          # as an unusable value and falls back to inline.
+          # docs/actions.md, "review-delivery-mode", says why that
+          # asymmetry is the design rather than caution.
           delivery: >-
             ${{ github.event.pull_request.head.repo.full_name
-                == github.repository && 'inline' || 'artifact' }}
+                != github.repository && 'artifact'
+                || steps.delivery.outputs.delivery }}

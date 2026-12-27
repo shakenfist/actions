@@ -377,11 +377,14 @@ only, with no token, either way. What changes is:
   changes themselves, cannot run the fleet's bot commands, and cannot
   tell from tone what blocks a merge.
 
-`delivery` is where the review ends up. `inline` is the default, is
-what `pr-auto-review.yml` chooses for a pull request whose head is in
-the repository itself, and is the behaviour the rest of this page
-describes: the job that produced the review posts it, and posts each
-handler path's explanation too.
+`delivery` is where the review ends up. `inline` is the default and is
+the behaviour the rest of this page describes: the job that produced
+the review posts it, and posts each handler path's explanation too.
+`pr-auto-review.yml` chooses it for a pull request whose head is in the
+repository itself only while that repository has no live publisher --
+[`review-delivery-mode`](#review-delivery-mode) is what asks, per run.
+A fork's head is `artifact` whatever it answers, because a fork's job
+cannot post at all.
 
 `artifact` posts nothing at all. The review, or the explanation a
 handler would have commented, is written to a directory under
@@ -607,8 +610,7 @@ logic is `tools/review-delivery-mode.py`, resolved through
 `github.action_path` so the script always comes from the same ref as
 the `action.yml`; `tests/test_review_delivery_mode.py` runs it.
 
-Nothing calls this yet. `pr-auto-review.yml` gains the step that does
-when delivery moves, and it is documented here ahead of that because
+Only `pr-auto-review.yml` calls this, and it is listed here because
 what it decides is visible in every adopter's job summary.
 
 **Usage:**

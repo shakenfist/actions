@@ -1481,9 +1481,11 @@ class ReviewWorkflowGuardTest(unittest.TestCase):
         # own; an inverted delivery would stage every same-repository
         # review into an artifact nobody publishes -- green, with
         # review_posted true and the pull request untouched -- or hand
-        # a fork's review back to the token that discards it. A merge
-        # here deploys to the fleet and nothing can integration test
-        # this workflow first, so these are the only cover.
+        # a fork's review back to the token that discards it. Its fork
+        # half is a constant because the certainty about a fork's job is
+        # that it cannot post. A merge here deploys to the fleet and
+        # nothing can integration test this workflow first, so these are
+        # the only cover.
         steps = self.steps_using(self.AUTO, 'shakenfist/actions/review-pr-with-claude')
         self.assertEqual(len(steps), 1)
         with_ = steps[0][1].get('with') or {}
@@ -1498,7 +1500,8 @@ class ReviewWorkflowGuardTest(unittest.TestCase):
         delivery = ' '.join(str(with_.get('delivery', '')).split())
         self.assertEqual(
             delivery, '${{ github.event.pull_request.head.repo.full_name '
-                      "== github.repository && 'inline' || 'artifact' }}")
+                      "!= github.repository && 'artifact' "
+                      '|| steps.delivery.outputs.delivery }}')
         # Every value is an input the action declares, so a rename there
         # would otherwise leave these silently ignored.
         with open(os.path.join(REPO_ROOT, 'review-pr-with-claude', 'action.yml')) as f:
@@ -1506,6 +1509,29 @@ class ReviewWorkflowGuardTest(unittest.TestCase):
         self.assertIn('review-scope', declared)
         self.assertIn('external-contribution', declared)
         self.assertIn('delivery', declared)
+
+    def test_the_automatic_lane_asks_whether_a_publisher_is_live(self):
+        # review-delivery-mode is what keeps D2 true: a same-repository
+        # head is staged only where the adopter's own default branch
+        # carries a publisher watching this workflow. Dropping the step
+        # leaves steps.delivery.outputs.delivery empty, which the action
+        # reads as inline -- reviews keep posting, so nothing goes red --
+        # and the publisher silently stops being reached. Passing the
+        # callee's own workflow name instead of the caller's matches no
+        # stub anywhere, with the same silence.
+        steps = self.steps_using(self.AUTO, 'shakenfist/actions/review-delivery-mode')
+        self.assertEqual(len(steps), 1)
+        step = steps[0][1]
+        self.assertEqual(step.get('id'), 'delivery')
+        with_ = step.get('with') or {}
+        self.assertEqual(' '.join(str(with_.get('ci-workflow', '')).split()), '${{ github.workflow }}')
+        # Skipped for a fork, whose delivery is a constant above.
+        self.assertIn('github.event.pull_request.head.repo.full_name == github.repository',
+                      ' '.join(str(step.get('if', '')).split()))
+        with open(os.path.join(REPO_ROOT, 'review-delivery-mode', 'action.yml')) as f:
+            action = yaml.safe_load(f)
+        self.assertIn('ci-workflow', action['inputs'])
+        self.assertIn('delivery', action['outputs'])
 
     def test_the_re_review_trigger_ignores_bot_comments(self):
         # The automated review is model-generated text posted as the bot,
