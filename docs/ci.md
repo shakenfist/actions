@@ -1017,26 +1017,28 @@ The point is growth rather than length. A file that is already too
 long never got there in one pull request: it grows a few dozen lines
 at a time, each landing reviewed on its own merits, and a review
 scoped to a diff cannot see what only shows up across fifty of them.
-So a baselined file may stay exactly as long as it is, for ever. It
-may not grow, and no new file may cross the threshold, unless the
-pull request that does it also raises or adds that file's entry by
-hand and says in its description why the file should grow rather than
-split.
+An entry is a floor with 5% of itself (truncated) as headroom above
+it. A baselined file may stay over the threshold for ever, and growth
+inside the headroom needs no edit: the hook passes and prints a note.
+Growth past the headroom fails, as does a new file crossing the
+threshold, unless the pull request that does it also raises or adds
+that file's entry by hand and says in its description why the file
+should grow rather than split.
 
 A comment block is a run of `#` (or C-family `//`) lines with no code
 line between them; a blank line neither ends one nor counts towards
 it, so deleting the code between two blocks can fail the hook with no
 comment line added. A file with a block over 15 lines has a
 `<total> <longest> <path>` entry -- the summed length of its oversize
-blocks and the longest of them -- and either number rising fails, so
-one block cannot grow on another's savings. The detector matches line
-starts and parses nothing, so a `#` line inside a heredoc or a YAML
-block scalar counts; the baseline was written by the same detector and
-already holds those. `python3 -I tools/source-size-ratchet.py
---report` lists every oversize block as `<path>:<line> <length>`,
-longest first. What to cut a long block to is the
-`comment-proportion` block in `PUSH-AUDIT.md`; the policy half of the
-length ratchet -- what to ask of a long file, and why splitting at a
+blocks and the longest of them -- and either number rising fails, with
+no headroom, so one block cannot grow on another's savings. The detector
+matches line starts and parses nothing, so a `#` line inside a heredoc
+or a YAML block scalar counts; the baseline was written by the same
+detector and already holds those. `python3 -I
+tools/source-size-ratchet.py --report` lists every oversize block as
+`<path>:<line> <length>`, longest first. What to cut a long block to is
+the `comment-proportion` block in `PUSH-AUDIT.md`; the policy half of
+the length ratchet -- what to ask of a long file, and why splitting at a
 line number rather than a seam is worse than not splitting -- is its
 `source-file-size` block.
 
@@ -1054,8 +1056,8 @@ both.
 Both baselines are excluded from whole-file human review in
 `.vscode/review-scope.toml`, because `--update` rewrites each file
 whole and no review mark on it would survive. Nothing here forces a
-split: the ratchet only stops the numbers getting worse while the
-split waits for a seam worth splitting at.
+split: the ratchet only limits how far the numbers can rise without a
+hand edit while the split waits for a seam worth splitting at.
 
 Changes belong in the template, not in the copy here: the thresholds
 are constants rather than flags so that one review of the template is

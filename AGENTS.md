@@ -244,15 +244,16 @@ lines of shell inline in a workflow step -- put it in a script under
 link to it. Update this file only when a *convention* changes, and
 `ARCHITECTURE.md` only when the *shape of the system* changes.
 
-**Source and comment size:** a source file over 1,500 lines is listed
-in `tools/source-size-baseline` with its length, and a file with a
-comment block over 15 lines -- workflows and YAML included -- in
-`tools/comment-block-baseline` as `<total> <longest> <path>`. The
-pre-commit ratchet fails if a file grows past its entry in either, or
-if a file with no entry crosses either threshold. Raising or adding an
-entry is allowed and is the point: do it in the same change, and say
-in the pull request description why the file should grow rather than
-split, or the block stay that long. See
+**Source and comment size:** a source file over 1,500 lines has a line
+count in `tools/source-size-baseline`, and a file with a comment block
+over 15 lines -- workflows and YAML included -- has an entry in
+`tools/comment-block-baseline` as `<total> <longest> <path>`. A length
+entry has 5% headroom (truncated): the pre-commit ratchet notes growth
+inside it and fails past it. A comment entry has none: either number
+rising fails. A file with no entry fails when it crosses either
+threshold. Raising or adding an entry is allowed and is the point: do
+it in the same change, and say in the pull request description why the
+file should grow rather than split, or the block stay that long. See
 [docs/ci.md](docs/ci.md#the-source-size-ratchet).
 
 **Review marks:** `REVIEWS.md` and everything under `.vscode/` except

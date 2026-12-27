@@ -114,9 +114,10 @@ git diff "${AUDIT_RANGE:-origin/main...HEAD}" -- '*.py' | grep -nE '^\+[^+].{120
 
 # Touched source files long enough for `source-file-size` in 2a to
 # be worth raising, with their length before the change beside it:
-# growth of a file over 800 lines is a question, and growth past or
-# beyond 1500 needs the stated reason the block asks for. Judging it
-# is wave 2's job; this only produces the numbers. YAML is listed
+# growth of a file over 800 lines is a question, and a file that
+# grows past its baseline entry's 5% headroom, or newly crosses
+# 1500, needs the stated reason the block asks for. Judging it is
+# wave 2's job; this only produces the numbers. YAML is listed
 # because here the workflow is the executable artifact, and
 # smoke-cluster.yml is the file most often touched. Both lengths
 # come from git, not the worktree, so a two-dot AUDIT_RANGE over
@@ -416,18 +417,20 @@ copy lives in shakenfist/development at
 
 In this project: this repository carries the ratchet as
 `tools/source-size-ratchet.py`, with its baseline in
-`tools/source-size-baseline`. It runs as a pre-commit hook, so the
-1,500-line half of the rule is checked on every commit and again in
-CI, where the Lint job runs every hook. The auditor therefore does not
-need to apply that half by hand -- but it does still own everything
-the ratchet cannot see: growth of a file over 800 lines, which the
-ratchet does not check at all; whether a raised baseline entry is the
-right decision, which is a judgement the hook cannot make; and whether
-a file got shorter by losing rationale comments, which the hook counts
-as a win. Where a file over 1,500 lines grows, or one crosses 1,500,
-the branch raises or adds its entry and the stated reason the block
-asks for goes in the pull request description. See
-[docs/ci.md](docs/ci.md#the-source-size-ratchet).
+`tools/source-size-baseline`. It runs as a pre-commit hook, so what
+the ratchet enforces -- no file more than 5% past its baseline entry,
+and no new file over 1,500 lines without one -- is checked on every
+commit and again in CI, where the Lint job runs every hook. The
+auditor therefore does not need to apply that by hand -- but it does
+still own everything the ratchet does not fail: growth of a file over
+800 lines, which the ratchet does not check at all; growth inside an
+entry's headroom, which it only notes; whether a raised baseline entry
+is the right decision, which is a judgement the hook cannot make; and
+whether a file got shorter by losing rationale comments, which the
+hook counts as a win. Where a file grows past its entry's headroom, or
+newly crosses 1,500 lines, the branch raises or adds its entry and the
+stated reason the block asks for goes in the pull request description.
+See [docs/ci.md](docs/ci.md#the-source-size-ratchet).
 
 <!-- shared-block: plan-references-in-code v1 -->
 Plan references in code (shared block; do not edit -- the
