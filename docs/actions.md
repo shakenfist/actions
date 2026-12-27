@@ -1348,6 +1348,68 @@ started unpacking.
 `APT_MIRROR_RETRY_INTERVAL` override the command, the deadline and the
 two waits, in seconds. `APT_LISTS_PARTIAL` is for the tests.
 
+## dnf-wrapper
+
+Publishes the path of a wrapper that runs `dnf` and retries a mirror
+which is mid-push or unreachable. It installs nothing: the runners are
+Debian, so `dnf` runs in a container or on another machine, and the
+wrapper has to be taken there. It is one self-contained file, needs only
+bash, coreutils and grep, and as root does not use `sudo`.
+
+**Usage:**
+
+```yaml
+- name: Find the dnf wrapper
+  id: dnf
+  timeout-minutes: 5
+  uses: shakenfist/actions/dnf-wrapper@main
+- name: Install the package in a clean container
+  timeout-minutes: 15
+  env:
+    DNF_SH: ${{ steps.dnf.outputs.dnf }}
+  run: |
+    docker run --rm -v "${DNF_SH}:/dnf.sh:ro" -v "${PWD}/dist:/pkg:ro" \
+        rockylinux:9 sh -c '/dnf.sh install -y /pkg/*.rpm'
+```
+
+It takes no inputs.
+
+**Outputs:**
+
+| Name | Description |
+|------|-------------|
+| `dnf` | Absolute path of `tools/dnf.sh` on the runner, which takes `dnf`'s own arguments |
+
+**What the wrapper retries.** A point release or a stale edge cache can
+serve a `repomd.xml` naming files the mirrors have already deleted. Every
+mirror then answers 404, and even installing a local `.rpm` fails, since
+its dependencies are resolved against the same repositories. That is
+retried after a `clean metadata`, and so is a package the mirrors no
+longer have.
+
+Each call has one five-minute deadline, checked between attempts. An
+attempt is never cut short, so a call can run past it, and
+`timeout-minutes` is what bounds the step. Where a script falls back from
+one package to another, give the later calls a short `DNF_RETRY_TIMEOUT`
+so that the wait is paid once.
+
+Any other failure is returned at once with dnf's own exit status. That
+covers an unknown package, and anything that goes wrong once dnf has
+started the transaction. With `-q` dnf does not say when that is, so a
+quiet call is judged on its error messages alone. The match on those is
+broad: a repository with `skip_if_unavailable` leaves a mirror warning
+above an unrelated failure, which then costs one deadline.
+
+A success is taken at its word, unlike `apt-get.sh`'s `update`. If dnf
+skips such a repository and exits 0, so does the wrapper, and a later
+install can then fail on a package that repository would have supplied.
+
+dnf's stderr is merged into the wrapper's stdout, so a caller that
+captures one captures both.
+
+`DNF`, `DNF_RETRY_TIMEOUT` and `DNF_RETRY_INTERVAL` override the command,
+the deadline and the wait between attempts, in seconds.
+
 ## mermaid-lint
 
 Renders every mermaid diagram in the calling repository's tracked

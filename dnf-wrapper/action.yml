@@ -1,0 +1,23 @@
+name: 'dnf wrapper'
+description: >-
+  Publish the path of a dnf wrapper that retries a mirror which is mid-push
+  or unreachable, for a step to bind mount into a container or copy to
+  another machine. It installs nothing itself, because the runners are
+  Debian. The wrapper is tools/dnf.sh, resolved through github.action_path,
+  so it comes from the same ref as this action.yml and needs no checkout and
+  no token.
+
+outputs:
+  dnf:
+    description: 'Absolute path of the dnf wrapper on the runner, to run in place of "dnf".'
+    value: ${{ steps.find.outputs.dnf }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Find the dnf wrapper
+      id: find
+      shell: bash
+      run: |
+        tools="$(cd "${GITHUB_ACTION_PATH}/../tools" && pwd)"
+        echo "dnf=${tools}/dnf.sh" >>"${GITHUB_OUTPUT}"

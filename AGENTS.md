@@ -45,7 +45,8 @@ while `review-pr-with-claude`, `pr-review-ref`, `require-ci-success`
 and `check-dist` are not. Those four are covered before merge only by
 `tests/test_review_pr_with_claude.py`, `tests/test_pr_review_ref.py`,
 `tests/test_require_ci_success.py` and `tests/test_check_dist.py`
-respectively.
+respectively. `dnf-wrapper` is likewise covered only by
+`tests/test_dnf_wrapper.py`.
 
 A unit test is not a substitute where the action's work happens in a
 container or on a cluster. `tests/test_mermaid_lint.py` stubs docker,
