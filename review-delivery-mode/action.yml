@@ -1,0 +1,54 @@
+name: 'Review delivery mode'
+description: >-
+  Answer whether this repository would actually publish a staged review,
+  so the reviewer only stages one where something posts it. Outputs
+  "artifact" when the repository carries a publisher stub on its default
+  branch, active, whose workflow_run trigger names the workflow asking;
+  "inline" otherwise, which is the reviewer posting the review itself as
+  it always has. Hands the question to tools/review-delivery-mode.py,
+  resolved through github.action_path so the script always comes from
+  the same ref as this action.yml. It never fails the job: a repository
+  with no publisher, a stub that watches another workflow, and GitHub
+  being unaskable are all "inline", because staying on today's behaviour
+  cannot be worse than the review it replaces. Composite-action steps
+  cannot carry timeouts, so put timeout-minutes on the step that uses
+  this action.
+
+inputs:
+  ci-workflow:
+    description: >-
+      The name of the workflow hosting the reviewer, which the publisher
+      stub must name in its workflow_run trigger. Pass github.workflow:
+      inside a reusable workflow that is the *caller's* workflow name,
+      which is the one the trigger has to match.
+    required: true
+  github-token:
+    description: >-
+      The token the probe reads with. It needs contents: read to see the
+      stub on the default branch. actions: read additionally lets it
+      notice a publisher that is present but disabled; without that
+      scope the probe skips that check rather than failing.
+    required: true
+
+outputs:
+  delivery:
+    description: >-
+      "artifact" or "inline", to pass to review-pr-with-claude's
+      delivery input. Empty if the step was skipped, which that input
+      reads as inline.
+    value: ${{ steps.probe.outputs.delivery }}
+
+runs:
+  using: "composite"
+  steps:
+    # Everything reaches the script through env:, never interpolated
+    # into the command line: ci-workflow is a workflow name chosen in
+    # the calling repository.
+    - name: Ask whether a publisher is live
+      id: probe
+      shell: bash
+      env:
+        GITHUB_REPOSITORY: ${{ github.repository }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        CI_WORKFLOW: ${{ inputs.ci-workflow }}
+      run: '"${GITHUB_ACTION_PATH}/../tools/review-delivery-mode.py"'

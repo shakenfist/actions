@@ -599,6 +599,75 @@ A green job means the reviewer reached a known endpoint. It does not
 mean the pull request was reviewed -- read the comment, or the
 `review-posted` output.
 
+## review-delivery-mode
+
+Answers whether this repository would in fact publish a staged review,
+so `pr-auto-review.yml` only stages one where something posts it. The
+logic is `tools/review-delivery-mode.py`, resolved through
+`github.action_path` so the script always comes from the same ref as
+the `action.yml`; `tests/test_review_delivery_mode.py` runs it.
+
+Nothing calls this yet. `pr-auto-review.yml` gains the step that does
+when delivery moves, and it is documented here ahead of that because
+what it decides is visible in every adopter's job summary.
+
+**Usage:**
+
+```yaml
+- name: Decide how the review is delivered
+  # Two API reads.
+  timeout-minutes: 5
+  uses: shakenfist/actions/review-delivery-mode@main
+  with:
+    ci-workflow: ${{ github.workflow }}
+    github-token: ${{ github.token }}
+```
+
+**Inputs:**
+
+| Name | Required | Default | Description |
+|------|----------|---------|-------------|
+| `ci-workflow` | Yes | - | The name of the workflow hosting the reviewer, which a publisher stub must name in its `workflow_run` trigger. Inside a reusable workflow `github.workflow` is the caller's workflow name, which is the one that has to match |
+| `github-token` | Yes | - | The token the probe reads with |
+
+**Outputs:**
+
+| Name | Description |
+|------|-------------|
+| `delivery` | `artifact` or `inline`, to pass to `review-pr-with-claude`'s `delivery` input. Empty when the step was skipped, which that input reads as `inline` |
+
+It answers `artifact` only when all three of these hold: the repository
+carries `.github/workflows/pr-review-publish.yml` on its default
+branch, GitHub does not report that workflow as disabled, and that
+file's `workflow_run` trigger names `ci-workflow`. Anything else is
+`inline`.
+
+**Every uncertainty is an `inline`, and nothing here fails the job.**
+The answer that costs something is `artifact` given wrongly: the review
+is rendered, paid for, staged as an artifact nobody reads, and the job
+goes green -- which is the failure the publisher exists to end. An
+`inline` given wrongly only means a review posts the way it has always
+posted. So a repository with no stub, a stub that cannot be parsed, a
+token that cannot read, and GitHub being unreachable are all `inline`,
+the last three with a warning annotation saying which.
+
+**Naming the workflow is half of the check.** `workflow_run.workflows`
+takes a literal name and no expression, so a stub copied from the
+template still names `Functional tests` while the repository's CI
+workflow is called something else. Across the fleet that is six
+different names, and in one repository the difference from the template
+is a single capital letter. A publisher that exists but watches the
+wrong workflow never fires, and from inside the reviewer's job that is
+indistinguishable from one that works.
+
+The `actions: read` scope is what lets it notice a publisher that is
+present but disabled. The reviewer's job is not granted it -- a
+reusable workflow cannot ask for a scope its caller has not granted,
+and demanding one more would fail the call in every repository that
+calls `pr-auto-review.yml` until that repository's own workflow was
+edited -- so that check is a bonus where the scope happens to be there,
+and never the reason for an answer.
+
 ## publish-pr-review
 
 Posts a review that `review-pr-with-claude` staged under

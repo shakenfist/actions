@@ -41,10 +41,11 @@ a relative `uses:` here, but only where a workflow does so:
 `proxmox-substrate.yml`" in [docs/ci.md](docs/ci.md)) and so is
 `mermaid-lint` (see "Path-filtered lane -- `mermaid-lint.yml`"), and
 `ci.yml` installs its own packages through `./apt-install`,
-while `review-pr-with-claude`, `pr-review-ref`, `require-ci-success`
-and `check-dist` are not. Those four are covered before merge only by
-`tests/test_review_pr_with_claude.py`, `tests/test_pr_review_ref.py`,
-`tests/test_require_ci_success.py` and `tests/test_check_dist.py`
+while `review-pr-with-claude`, `pr-review-ref`, `require-ci-success`,
+`review-delivery-mode` and `check-dist` are not. Those five are covered
+before merge only by `tests/test_review_pr_with_claude.py`,
+`tests/test_pr_review_ref.py`, `tests/test_require_ci_success.py`,
+`tests/test_review_delivery_mode.py` and `tests/test_check_dist.py`
 respectively. `dnf-wrapper` is likewise covered only by
 `tests/test_dnf_wrapper.py`.
 
