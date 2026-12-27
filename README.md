@@ -28,7 +28,7 @@ own CI does and does not cover, and how to run the checks locally.
 `pr-bot-trigger`, `pr-review-ref`, `require-ci-success`,
 `review-pr-with-claude`, `publish-pr-review`,
 `setup-kerbside-environment`, `deploy-kolla-ansible`,
-`deploy-proxmox-on-shakenfist` and `mermaid-lint`.
+`deploy-proxmox-on-shakenfist`, `dnf-wrapper` and `mermaid-lint`.
 
 **Reusable workflows**, invoked as whole jobs: `smoke-cluster.yml` (the
 full deploy-and-test lane), `pr-auto-review.yml` (the automated

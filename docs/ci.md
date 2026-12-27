@@ -892,8 +892,8 @@ workflow files; the pre-commit hook restricts itself to
 same directory. So `pr-bot-trigger/`, `review-pr-with-claude/`,
 `setup-test-environment/`, `build-smoke-cluster/`,
 `deploy-kolla-ansible/`, `setup-kerbside-environment/`,
-`deploy-proxmox-on-shakenfist/`, `mermaid-lint/` and `apt-install/`
-are checked by nothing here -- lint and integration testing are
+`deploy-proxmox-on-shakenfist/`, `mermaid-lint/`, `apt-install/` and
+`dnf-wrapper/` are checked by nothing here -- lint and integration testing are
 separate gaps, and the paragraph above is about the latter only.
 Nearly all of that list also cannot be integration-tested pre-merge
 either, so for those the repository's primary product has both its
@@ -1085,6 +1085,7 @@ one.
 | `review-pr-with-claude/live-mention.py` | Decides whether a body would notify somebody if posted. The tests pin the fence tracking, both spellings of a defused mention, and the line and offset a refusal reports; exit 1 means a live mention and exit 2 means the guard could not read the body, and a body that is not UTF-8 is pinned as the second rather than the first |
 | `tools/run_remote` | Its local branches word-split the command; quoting them silently kills the single-node path, which no CI run exercises |
 | `tools/apt-get.sh`, `tools/apt-install.sh` | Every consumer's package installs go through them, and the retries only run on a held lock or a failing mirror, which no CI run arranges. A fake `apt-get` pins what is retried and what is returned at once, the recovery between attempts, the single deadline, and that an `update` which exits 0 having fetched nothing is retried |
+| `tools/dnf.sh` | Consumers run it where a distro mirror can fail, which no CI run arranges. A fake `dnf` pins each wording that is retried, that metadata is discarded in between, that a package error or a failure inside the transaction is returned at once, and the single deadline |
 | `tools/ansible-galaxy-retry.sh` | Wraps every collection install a smoke cluster deploy makes. The tests use a fake `ansible-galaxy` to pin that only network or server failures (5xx, 429, timeouts, resets, DNS) are retried, with the delay doubling each time, that a real or silent failure is not, that ansible-galaxy's own exit status reaches the caller, and that non-integer tuning is refused rather than looping |
 | `tools/ci_log_checks.sh` | Gates a cluster run on its syslog, and carries the issue-5089 carve-out that exempts "told node not ready" when the node's `node_state` is `error`. What is pinned is the negative half: any other `node_state`, an entry with no `node_state`, a line with no extras at all, and every other once-stable pattern must still fail. The tests reach the script through prefixed path overrides, and assert the override took effect before anything else, because a silent fallback to the runner's own `/var/log/syslog` would make every other assertion mean something else |
 | `tools/ci_log_checks_loki.sh` | The same gate against Loki, and the only exercise it gets before a canary, since it needs a live Loki and a cluster primary. `curl` is stubbed, so what is pinned is the LogQL it builds -- the flattened `extra_node_state` label, the `!=` that makes a wrong field name fail closed rather than silently exempt everything -- and which of the three time anchors each query runs from, because a once-stable check issued from the window start instead turns the gate red on ordinary startup churn with a query that still reads correctly |
