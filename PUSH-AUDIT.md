@@ -114,9 +114,10 @@ git diff "${AUDIT_RANGE:-origin/main...HEAD}" -- '*.py' | grep -nE '^\+[^+].{120
 
 # Touched source files long enough for `source-file-size` in 2a to
 # be worth raising, with their length before the change beside it:
-# growth of a file over 800 lines is a question, and growth past or
-# beyond 1500 needs the stated reason the block asks for. Judging it
-# is wave 2's job; this only produces the numbers. YAML is listed
+# growth of a file over 800 lines is a question, and a file that
+# grows past its baseline entry's 5% headroom, or newly crosses
+# 1500, needs the stated reason the block asks for. Judging it is
+# wave 2's job; this only produces the numbers. YAML is listed
 # because here the workflow is the executable artifact, and
 # smoke-cluster.yml is the file most often touched. Both lengths
 # come from git, not the worktree, so a two-dot AUDIT_RANGE over
@@ -299,6 +300,29 @@ had:
   every machine that runs the script; PyYAML and Jinja2 are the
   only ones the tests assume.
 
+<!-- shared-block: log-context v1 -->
+Log context (shared block; do not edit -- the canonical copy
+lives in shakenfist/development at
+`templates/shared-blocks/log-context.md`):
+
+- A warning or error about a request, connection or object says
+  which one it was, and who asked, using what is in scope at that
+  point. "Token is invalid, denying connection" with no client
+  address is a finding: nobody can act on it.
+- Attach the context once, where the request arrives, and log
+  through that logger from then on, adding to it as more becomes
+  known. Fields repeated at each call are the ones a new call
+  forgets.
+- Use the logger's structured fields rather than message text
+  where it has them, and the names other components already use
+  for the same thing, so that one query follows a request across
+  all of them.
+- Choose fields by name. Never log a whole request or object: it
+  may carry a token, ticket or password.
+- A message with no requester or object behind it, such as one
+  about startup or configuration, needs none of this.
+<!-- shared-block-end -->
+
 <!-- shared-block: comment-proportion v2 -->
 Comment proportion (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
@@ -337,7 +361,7 @@ copy lives in shakenfist/development at
   entry with a reason in the pull request, not a shorter comment.
 <!-- shared-block-end -->
 
-<!-- shared-block: source-file-size v2 -->
+<!-- shared-block: source-file-size v3 -->
 Source file size (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/source-file-size.md`):
@@ -354,10 +378,11 @@ copy lives in shakenfist/development at
   measurable, not what makes a long file expensive to read.
 - There is no cap, and no file is ever forced to split: a file
   already over 1,500 lines may stay exactly that long. What it may
-  not do is grow, and no file may cross 1,500, without a reviewed
-  edit to the repository's baseline of oversize files -- the
-  ratchet in shakenfist/development's
-  `templates/source-size-ratchet/` checks that on every commit.
+  not do is grow more than 5% past its baseline entry, and no file
+  may cross 1,500, without a reviewed edit to the repository's
+  baseline of oversize files -- the ratchet in
+  shakenfist/development's `templates/source-size-ratchet/`
+  checks that on every commit.
   Raising an entry is allowed: it is the stated reason, asked for
   where a reviewer cannot scroll past it. Where a repository has
   not adopted the ratchet, the push auditor applies the same rule
@@ -392,18 +417,20 @@ copy lives in shakenfist/development at
 
 In this project: this repository carries the ratchet as
 `tools/source-size-ratchet.py`, with its baseline in
-`tools/source-size-baseline`. It runs as a pre-commit hook, so the
-1,500-line half of the rule is checked on every commit and again in
-CI, where the Lint job runs every hook. The auditor therefore does not
-need to apply that half by hand -- but it does still own everything
-the ratchet cannot see: growth of a file over 800 lines, which the
-ratchet does not check at all; whether a raised baseline entry is the
-right decision, which is a judgement the hook cannot make; and whether
-a file got shorter by losing rationale comments, which the hook counts
-as a win. Where a file over 1,500 lines grows, or one crosses 1,500,
-the branch raises or adds its entry and the stated reason the block
-asks for goes in the pull request description. See
-[docs/ci.md](docs/ci.md#the-source-size-ratchet).
+`tools/source-size-baseline`. It runs as a pre-commit hook, so what
+the ratchet enforces -- no file more than 5% past its baseline entry,
+and no new file over 1,500 lines without one -- is checked on every
+commit and again in CI, where the Lint job runs every hook. The
+auditor therefore does not need to apply that by hand -- but it does
+still own everything the ratchet does not fail: growth of a file over
+800 lines, which the ratchet does not check at all; growth inside an
+entry's headroom, which it only notes; whether a raised baseline entry
+is the right decision, which is a judgement the hook cannot make; and
+whether a file got shorter by losing rationale comments, which the
+hook counts as a win. Where a file grows past its entry's headroom, or
+newly crosses 1,500 lines, the branch raises or adds its entry and the
+stated reason the block asks for goes in the pull request description.
+See [docs/ci.md](docs/ci.md#the-source-size-ratchet).
 
 <!-- shared-block: plan-references-in-code v1 -->
 Plan references in code (shared block; do not edit -- the
@@ -535,6 +562,58 @@ canonical copy lives in shakenfist/development at
   change or silently leaving it unsaid.
 <!-- shared-block-end -->
 
+<!-- shared-block: test-tooling-separation v1 -->
+Test and tooling separation (shared block; do not edit -- the
+canonical copy lives in shakenfist/development at
+`templates/shared-blocks/test-tooling-separation.md`):
+
+- For each test the change adds or moves, ask what it guards: does
+  an operator or user run it, or does only this repository? Tests of
+  our own scripts, CI workflows, functional suite helpers, lint
+  configuration and documentation checks are of the second kind.
+- In a Python package those live in a `tools/` directory beneath the
+  package's `tests/`, so that a reader can tell which tests cover
+  production code. One among the product tests is a finding.
+- What a test guards decides it, not what it imports. A tooling test
+  may import product code, and the `test-tooling-separation` audit
+  cannot see that it is misplaced, so look for that case.
+- Shipped templates, example configuration and deployment roles are
+  product. So is a test holding product code and its documentation
+  together.
+- No product test imports from the tooling tests. A helper both need
+  sits above the two.
+- This does not apply to a repository whose product is its tooling,
+  or to tests which sit outside a Python package.
+<!-- shared-block-end -->
+
+<!-- shared-block: evidence-controls v1 -->
+Evidence discipline (shared block; do not edit -- the canonical
+copy lives in shakenfist/development at
+`templates/shared-blocks/evidence-controls.md`). This applies both to
+the change under review and to the findings you report about it:
+
+- A negative result asserted without a positive control is a
+  finding. "Not found" and "the query never ran" are
+  indistinguishable from the result alone, so a change that reports
+  nothing found must also show something being found through the
+  same code path. For a pattern-based check, show the pattern
+  matching a line you know is present; a judgment review satisfies
+  this by naming the files it read.
+- A claim says what was compared, not what kind of check was run.
+  "Matches HEAD plus the one staged file" is the claim; "verified
+  against HEAD" implies more than was done, and the gap between the
+  two is where overclaiming lives.
+- Where a document asserts a count drawn from a file, the
+  reconciliation is an explicit step and the command that did it is
+  recorded. A figure and its evidence in separate files drift
+  silently, and a reader cannot repeat a check nobody wrote down.
+- A checksum proves the bytes are the ones stored. It cannot prove
+  the right bytes were stored, so treat integrity and correctness
+  as separate questions with separate evidence.
+- Coordinating with other agents or sessions follows `docs/swarm.md`
+  in shakenfist/development.
+<!-- shared-block-end -->
+
 Report findings as a bullet list grouped by file.
 
 ### 2c. Documentation review
@@ -593,6 +672,42 @@ edit -- the canonical copy lives in shakenfist/development at
 - Growth in either file is itself a finding: if the diff adds
   content that belongs in `docs/`, flag it as blocking and move
   it.
+<!-- shared-block-end -->
+
+<!-- shared-block: reading-guide-discipline v1 -->
+Reading guide discipline (shared block; do not edit -- the
+canonical copy lives in shakenfist/development at
+`templates/shared-blocks/reading-guide-discipline.md`):
+
+- Where the project carries a reading guide,
+  `docs/reading-guide.md` is an order to read its code in and
+  what to look at in each file: the invariants a file keeps,
+  where a mistake would be subtle, and what to read beside it.
+  The top-level `README.md` links it, so somebody who was never
+  told finds it anyway. The `reading-guide` consistency
+  criterion decides which projects need one; this is what review
+  asks of it once it is there.
+- A diff that adds, moves, splits or renames a file the guide
+  names leaves the guide wrong, and a guide describing code that
+  is not there is worse than none. Fixing it belongs in the same
+  branch; leaving it is a finding.
+- The guide names code by symbol rather than by line number, and
+  states the conventions that hold everywhere once, at the
+  front, rather than a file at a time.
+- **If the guide has to explain something that makes no sense,
+  the finding is in the code and not in the guide.** A seam that
+  has to be apologised for, a flow the reader is walked around
+  rather than through, a file whose contents can only be
+  explained by how it came to be: write the explanation down,
+  and then raise the refactor it is asking for. A reading guide
+  is the cheapest structural review a project gets -- nothing
+  else makes somebody state, in order and in prose, what each
+  part of the system is for -- and a design that cannot survive
+  being stated that way has already told you something.
+- That refactor is a finding, not a blocker on the branch under
+  review. Say how large it looks and where it should land --
+  here, or as a plan of its own -- and leave the decision with
+  the operator.
 <!-- shared-block-end -->
 
 <!-- shared-block: diagram-discipline v1 -->

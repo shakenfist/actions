@@ -116,13 +116,14 @@ repos:
       # shakenfist/development's templates/source-size-ratchet/. It
       # measures every tracked source file against
       # tools/source-size-baseline (files over 1,500 lines) and
-      # tools/comment-block-baseline (comment blocks over 15 lines),
-      # so neither may grow unless the pull request raises the entry
-      # by hand. Added to this `repo: local` entry rather than as a
-      # stanza of its own, as the template's README says to do when
-      # one already exists. The lint job runs `pre-commit run
-      # --all-files`, so this hook gates merges and the template's
-      # optional CI job is not needed here.
+      # tools/comment-block-baseline (comment blocks over 15 lines).
+      # Unless the pull request raises the entry by hand, a file may
+      # not grow more than 5% past its length entry, and a comment
+      # entry may not grow at all. Added to this `repo: local` entry
+      # rather than as a stanza of its own, as the template's README
+      # says to do when one already exists. The lint job runs
+      # `pre-commit run --all-files`, so this hook gates merges and
+      # the template's optional CI job is not needed here.
       - id: source-size-ratchet
         name: source size ratchet
         # python3 rather than relying on the copy's executable bit,
@@ -143,3 +144,7 @@ repos:
         # that touches only one of the latter, so there is no `files:`
         # pattern that is not narrower than what the check reads.
         always_run: true
+        # The notes are the point of the headroom: pre-commit prints a
+        # passing hook's output only with this, and without it growth
+        # inside the band is invisible.
+        verbose: true
