@@ -41,14 +41,6 @@
       "sha": "f61220423c5baa31181a03a86a006a4a1462ab55",
       "date": "2026-12-09"
     },
-    ".pre-commit-config.yaml": {
-      "sha": "5e88af790e9a74338d1b4560beb1e8d35b20ea43",
-      "date": "2026-12-09"
-    },
-    "PUSH-AUDIT.md": {
-      "sha": "7c30dbedf318aab25ce92745761e9466c29ce820",
-      "date": "2026-12-18"
-    },
     "SECURITY.md": {
       "sha": "85a3dfb5efb7dc49ad45b31cf94f0e8fbd2b6e64",
       "date": "2026-12-10"
