@@ -281,6 +281,7 @@ correctly on GitHub and 404s there.
 | How do I consume these actions from my repository? | [docs/consuming.md](docs/consuming.md) |
 | What inputs and outputs does an action have? | [docs/actions.md](docs/actions.md) |
 | What do I check before pushing? | [PUSH-AUDIT.md](PUSH-AUDIT.md) |
+| How is a pull request from outside the project reviewed and merged? | [MERGE-TEMPLATE.md](MERGE-TEMPLATE.md) |
 | What shape must a review JSON take? | `review-pr-with-claude/review-schema.json` |
 
 Fleet-wide conventions, and the consistency audits that check them, live
