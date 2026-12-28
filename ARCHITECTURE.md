@@ -154,8 +154,11 @@ lane that posts what the first one could not.
 ```
 caller CI (tests pass)                 human comment on a PR
   └── pr-auto-review.yml @main           └── pr-bot-trigger @main
-        └── review-pr-with-claude @main        └── review-pr-with-claude @main
-              ├── review-pr-with-claude.sh              (with force set)
+        ├── review-delivery-mode @main         └── review-pr-with-claude @main
+        │     └── review-delivery-mode.py          (with force set, posting
+        │           is a publisher live here?       inline whatever is below)
+        └── review-pr-with-claude @main
+              ├── review-pr-with-claude.sh
               ├── extract-review-json.py  response -> JSON
               ├── render-review.py    JSON -> markdown
               └── render-unparsed-review.py   unrecoverable response -> comment
@@ -165,6 +168,15 @@ A fork pull request's run holds a read-only token, so its review is
 staged as an artifact instead and a second run posts it. That run is
 raised by the adopter against its own default branch, which is the only
 place a `workflow_run` trigger may live.
+
+A same-repository head is staged too, but only where that publisher is
+live and watching the workflow the reviewer runs in -- `pr-auto-review.yml`
+is called by every project in the fleet and can see no project's default
+branch from its own tree, so it asks at run time rather than assuming.
+Where the answer is no, the reviewer posts the review itself, as it has
+all along. The comment-triggered lane on the right never stages: it runs
+on `issue_comment`, whose token may write whoever opened the pull
+request.
 
 ```
 caller CI finishes (its review staged as pr-review-bundle)

@@ -102,13 +102,17 @@ from outside the project").
 **A green `Automated reviewer` job does not mean the PR was reviewed.**
 It means the reviewer reached a known endpoint: a diff too large to
 fetch, a turn budget that ran out, a response cut off before it said
-anything, or a review it actually posted are all green. On a
-same-repository head every one of those but the last explains itself
-in a comment on the pull request. On a fork head none of them does:
-`pr-auto-review.yml` passes `delivery: artifact` there, so the review
-and each explanation are staged in the run's `pr-review-bundle`
-artifact and the pull request is untouched. Read the job summary,
-which says which of the two happened. The outcomes are tabulated in
+anything, or a review it actually posted are all green. On an inline
+delivery every one of those but the last explains itself in a comment
+on the pull request. Where the review is staged instead, none
+of them does: the review and each explanation go to the run's
+`pr-review-bundle` artifact and the pull request is untouched until the
+publisher runs. Which of the two you get is not something you can read
+off the pull request. A fork always stages; a same-repository head
+stages wherever that repository has a live publisher watching this
+workflow, which `review-delivery-mode` decides per run. Read the job
+summary, which says which happened, rather than inferring it from the
+head. The outcomes are tabulated in
 [docs/actions.md](docs/actions.md).
 
 **Do not "fix" the `@main` pins inside `smoke-cluster.yml`.** They look

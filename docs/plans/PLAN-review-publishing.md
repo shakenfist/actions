@@ -346,6 +346,56 @@ which is D4's intent made sound rather than reversed. The effect is
 that a contributor can at worst make the bot say something on their
 own pull request, which commenting already allows.
 
+**D16. The reviewer asks whether a publisher is live rather than
+assuming one, and the question is asked per run.** Taken on 2026-12-28,
+at the start of phase 4b, because the step as written would have
+stopped reviews being posted in twenty-one repositories.
+
+Phase 4's ordering note -- the flip comes only after the stub is live,
+or reviews stop being posted at all -- is right, and reads as though the
+flip were per adopter. The step brief puts it in `pr-auto-review.yml`,
+which is the callee every project in the fleet calls, so a flip there is
+every adopter at once. At the time of writing only shakenfist/shakenfist
+carried a stub; the other twenty-one answered 404. D2 already says what
+should happen ("each adopter flips to `artifact` only after its own
+publisher workflow is live on its default branch"), and nothing was
+enforcing it.
+
+So the callee asks, through `review-delivery-mode`: a same-repository
+head is staged only where that repository has `pr-review-publish.yml`
+on its default branch, not disabled, whose `workflow_run` trigger names
+the workflow the reviewer is running in. Every other answer, including
+every failure to ask, is `inline`. A fork is staged unconditionally and
+does not consult it, which keeps phase 2 exactly as it was: inline
+posting is not available on a fork at all, so a staged review nobody
+publishes still beats one discarded in the job.
+
+The asymmetry is the whole design. An `inline` given wrongly costs a
+review posting the way it always has. An `artifact` given wrongly costs
+the review: rendered, paid for, staged where nothing reads it, job
+green. That is the failure this plan exists to end, so it is the answer
+that has to be earned.
+
+Naming the workflow, and not merely finding the file, is the half that
+took the measurements to justify. `workflow_run.workflows` takes a
+literal name and no expression, and the fleet's CI workflows carry six
+different names: `Functional tests` (8 adopters), `CI` (10),
+`Functional Tests` (instar), `Sanity checks` (divergulent), `Build test
+clouds` (kerbside-patches) and `pre-commit` (uncalibrated-sextant). The
+template ships `Functional tests`. A stub copied without that one edit
+never fires, and instar's differs by a single capital letter -- a
+publisher that exists and watches the wrong workflow is, from inside
+the reviewer's job, indistinguishable from one that works.
+
+What this costs phase 5: nothing to flip. The rollout is the stub
+landing in each adopter, and delivery moves there by itself on the next
+run. What it costs this repository: `actions: read` would be needed to
+notice a disabled publisher, and the reviewer's job is not granted it --
+a reusable workflow cannot ask for a scope its caller has not granted,
+and demanding one more would fail the call in all twenty-two until each
+caller was edited. So that check is a bonus where the scope is already
+there and never the reason for an answer.
+
 ## Open questions
 
 None outstanding. Three were settled on 2026-12-22, before any step
@@ -380,8 +430,8 @@ and to be filed separately.
 |-------|------|--------|--------|
 | 1. The reviewer emits a bundle (shakenfist/actions) | - | Complete | `1aba3ef` (#330) |
 | 2. Interim: a fork's review is staged, not lost (shakenfist/actions) | - | Complete | `2383f13` (#331) |
-| 3. The publisher workflow (shakenfist/actions) | PLAN-review-publishing-phase-03-publisher.md | In progress | |
-| 4. First adopter (shakenfist/shakenfist) | - | Not started | |
+| 3. The publisher workflow (shakenfist/actions) | PLAN-review-publishing-phase-03-publisher.md | Complete | `c130134` (#335) |
+| 4. First adopter (shakenfist/shakenfist) | - | In progress | |
 | 5. Fleet rollout | - | Not started | |
 | 6. Documentation and the corrected claims | - | Not started | |
 | 7. Push audit | - | Not started | |
@@ -446,12 +496,16 @@ plan that posts to a pull request.
 Two commits, in this order, and the second only after the first is on
 `develop` and a `workflow_dispatch` smoke test has published something.
 Flipping `delivery` before the stub is live stops reviews being posted
-at all.
+at all. Both halves of that gate were established before 4b was
+written, from the runs rather than from this plan; see the Execution
+notes for 2026-12-28. The ordering note reads as though the flip were
+per adopter, and the flip is in the fleet's shared callee -- D16 is
+that correction.
 
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
 | 4a | medium | opus | none | **The stub.** In shakenfist/shakenfist, `.github/workflows/pr-review-publish.yml` from the template, naming `Functional tests`. Land it on `develop`, then smoke-test it with `workflow_dispatch` against a run id that produced no bundle, and confirm it exits green having said so. Commit subject: `ci: publish the automated review from a write-scoped workflow.` |
-| 4b | medium | opus | none | **The flip.** Phase 2 already staged a fork's review from `pr-auto-review.yml`, so what is left here is extending that to every pull request per D1, in the callee rather than in `functional-tests.yml` -- the caller has no `delivery` input and is not getting one. Leave its `permissions:` block alone in this commit: dropping `pull-requests: write` is phase 6's, once the documentation that explains why it is safe lands with it. **By the management session.** Then ask Michael to re-approve shakenfist/shakenfist#5376's pending run, and watch it: the review should appear as a comment from the publisher rather than the reviewer. Record the run ids and the outcome in this plan's Back brief. If it does not post, do not retry blind -- the publisher's job summary says which check refused. |
+| 4b | medium | opus | none | **The flip.** Phase 2 already staged a fork's review from `pr-auto-review.yml`, so what is left here is extending that to every pull request per D1, in the callee rather than in `functional-tests.yml` -- the caller has no `delivery` input and is not getting one. Leave its `permissions:` block alone in this commit: dropping `pull-requests: write` is phase 6's, once the documentation that explains why it is safe lands with it. **By the management session.** Two premises of this brief were broken by the time it ran and it was re-aimed rather than followed, per D16 and the Execution notes for 2026-12-28: the flip is gated on `review-delivery-mode` rather than made unconditional, and the live check is one of this repository's own open pull requests because #5376 had merged and no fork pull request was open. Record the run ids and the outcome in this plan's Back brief. If it does not post, do not retry blind -- the publisher's job summary says which check refused. |
 
 ### Phase 5: fleet rollout
 
@@ -462,6 +516,16 @@ fleet rather than from memory, and record the list in the Back brief.
 A repository whose CI workflow is not `functional-tests.yml` needs its
 own name in the stub's `workflows:`, which is the one customisation the
 template carries.
+
+D16 removed the flip from this phase: delivery moves by itself on the
+next run after a correct stub lands, so each adopter is one pull
+request and not two. It also means the one customisation is now the
+whole of the phase's risk, and the adopter list and its workflow names
+are in the Execution notes for 2026-12-28 rather than left to be
+enumerated again. A stub whose `workflows:` is wrong does not fail:
+`review-delivery-mode` keeps that adopter on `inline` and says so in
+the job summary, so the phase's check is that each adopter's next
+review says `artifact`.
 
 ### Phase 6: documentation and the corrected claims
 
@@ -640,6 +704,134 @@ whose head has moved is posted with a warning rather than refused
 (D4), `@mention` neutralisation is folded into the publisher
 (D11) rather than left as a known gap, and shakenfist/actions#329 was
 filed as the tracking issue.
+
+**2026-12-28 (AEDT).** Phase 4b started, and the first job was phase
+4's ordering gate rather than the flip: whether 4a's smoke test ever
+ran was recorded nowhere, in this plan or in the blockers store.
+
+*The gate is met, and by more than it asked for.* The stub is on
+`develop` and the two `workflow_dispatch` smoke tests ran on
+2026-12-24. `51475471079` is the one that failed, and it failed
+usefully: D15's binding refused a manifest naming
+`deadbeefdeadbeefdeadbeefdeadbeefdeadbeef`, reporting it as "not a
+commit of shakenfist/shakenfist#5402". `51475874580` then published,
+posting `shakenfist/shakenfist#5402#issuecomment-8014971143`. So the
+publisher has demonstrably posted something, which is the gate phase 4
+states.
+
+The strict form of 4a's own brief -- a dispatch against a run id that
+produced *no* bundle -- never ran, and does not need to: the live
+`workflow_run` lane has done it 65 times. The publisher already fires
+on every internal pull request's CI run, and each says `Run N staged a
+review bundle: false` and then `Nothing to publish: ... so this run
+staged no review`, green (`52163349577` is one). Definition of done 4
+is satisfied by those rather than by a dispatch. It also means the flip
+needs no new wiring in shakenfist/shakenfist: the publisher is already
+being raised for exactly the runs that are about to start staging.
+
+*Two of 4b's premises were broken.* shakenfist/shakenfist#5376 merged
+on 2026-12-22, so the pending run the brief says to have re-approved
+does not exist, and there were no open fork pull requests at all -- the
+eight open ones were all own-repo. The flip is what makes an own-repo
+pull request stage, so the live check became one of those instead.
+
+*And the flip as written would have silenced the fleet.* This is D16.
+`pr-auto-review.yml` is called by 22 repositories and only
+shakenfist/shakenfist carried a stub; the other 21 answered 404 for
+`.github/workflows/pr-review-publish.yml` on their default branches.
+An unconditional `delivery: artifact` there stops review posting in all
+21 at once, staged into artifacts nobody reads, with CI green -- which
+is the risk phase 3's Risks section opens with, arriving by the plan's
+own hand. Counting the adopters is what makes it visible, so they are
+recorded here with the CI workflow name each stub has to match:
+
+| Workflow `name:` | Adopters |
+|------|----------|
+| `Functional tests` | agent-python, client-python, client-python-k3s, clingwrap, kerbside, occystrap, sfui, shakenfist |
+| `CI` | andris, client-python-ova, development, hunkydory, images, kerbside-client, library-utilities, ryll, teneral, visual-digest-rust |
+| `Functional Tests` | instar |
+| `Sanity checks` | divergulent |
+| `Build test clouds` | kerbside-patches |
+| `pre-commit` | uncalibrated-sextant |
+
+The template ships `Functional tests`, which is right for 8 of the 22,
+and instar's differs from it only in case.
+
+shakenfist/actions is the twenty-third and is not in that table, because
+it is the callee as well as a caller: `ci.yml` (`name: CI`) calls
+`pr-auto-review.yml` by relative path, so from the next merge every pull
+request here probes this repository. It is the one repository that
+cannot adopt a stub, because `.github/workflows/pr-review-publish.yml`
+is already occupied -- by the reusable workflow the stubs call, `on:
+workflow_call`. The probe read that as a publisher watching nothing and
+warned about it on every pull request, which would have put the one
+alarm this design has for 'a publisher exists and silently watches the
+wrong thing' permanently in front of the people trained to read it. A
+file at that path with no `workflow_run` trigger is now 'not a publisher
+stub' and a quiet `inline`; the warning is kept for the case it was
+built for, a trigger that is there and names the wrong workflow or
+nothing readable.
+
+*Cover.* `review-delivery-mode` is a fifth action no pull request can
+integration-test, so `tests/test_review_delivery_mode.py` is the whole
+of its pre-merge cover: 32 tests, each named for the answer it pins,
+and 26 mutants all killed (17 for the probe, 9 for the wiring and the
+not-a-stub distinction). The mutants worth naming are the four that
+each turn a refusal back into an `artifact` -- no stub at all, a stub
+watching another workflow, a trigger that cannot be read, and GitHub
+being unaskable -- because each is a way for every review in a
+repository to stop arriving with CI green. Two needed work. Matching
+case-insensitively survives nothing (it is caught by instar's case), but
+removing the comment stripper survived at first: exact matching means a
+name mangled by a trailing comment fails safe to `inline` anyway, so
+what the stripper actually protects is the reason text a person reads
+when reviews stop arriving, and
+`test_a_trailing_comment_is_not_read_as_part_of_a_name` pins that
+instead. The guard in `tests/test_workflow_references.py` is the cover
+for the wiring: it pins the delivery expression by value and the probe
+step's own `if:`, because dropping that step leaves the output empty,
+which reads as `inline` -- reviews keep posting and nothing goes red
+while the publisher quietly stops being reached. It also pins the
+probe step's `continue-on-error:`, its `timeout-minutes:` and the token
+it is passed, each of which fails the same silent way: without the
+first a probe that exits non-zero skips the reviewer entirely, because
+the reviewer step's `if:` carries no `always()`; without the token a
+composite action does not reliably refuse the run, so every `gh api`
+call fails and the answer is a warned `inline`.
+
+*Why the phase is two pull requests.* This repository's own `ci.yml`
+calls `pr-auto-review.yml` by relative path, so a pull request that
+changes that workflow is reviewed by its own version -- but only one
+level down: the action references inside it stay `@main`
+(`ci.yml:224-227`, and the `@main` pins trap in `AGENTS.md`). A single
+pull request carrying both the new action and the step that uses it
+therefore resolves `shakenfist/actions/review-delivery-mode@main`,
+which does not exist until that pull request merges, and its
+`Automated reviewer` job fails in "Set up job" -- actions are
+downloaded before any step runs, so neither `continue-on-error:` nor
+the step's `if:` avoids it. It blocks no merge, `Automated reviewer`
+not being one of the required checks (`Check paths`, `Lint`, `Unit
+tests`, `gitleaks`), but it costs the change its own review, which for
+a change whose failure mode is silence is the wrong thing to skip.
+
+So the phase lands additively, as D2 asks of every step in this plan:
+the probe first, called by nothing and inert, then the step that calls
+it. The second is held on the first in `plan-blockers` rather than
+only in prose, because the dependency is not visible in its diff: the
+wiring's reviewer job can only resolve the action once the first is on
+`main`, so it wants a re-run after that merge rather than a merge of
+its own beforehand. Phase 5's adopters pay none of this: they call
+`@main`, where the action exists from the first merge onward.
+
+*What was ruled out as a hazard.* The comment-triggered re-review lane
+does not stage and is untouched by the flip: `pr-re-review.yml` calls
+`review-pr-with-claude` directly, passes no `delivery`, and runs on
+`issue_comment`, whose token may write whoever opened the pull request.
+Adding `actions: read` to this workflow's `permissions:` was considered
+for the disabled-publisher check and rejected: a reusable workflow
+cannot hold more scope than its caller granted, so asking would fail
+the call in all 22 until each caller was edited.
+
 
 ## Back brief
 
