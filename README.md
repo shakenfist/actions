@@ -26,7 +26,7 @@ own CI does and does not cover, and how to run the checks locally.
 **Composite actions**, dropped into a consumer's job as a single step:
 `setup-test-environment`, `build-smoke-cluster`, `apt-install`, `check-dist`,
 `pr-bot-trigger`, `pr-review-ref`, `require-ci-success`,
-`review-pr-with-claude`, `publish-pr-review`,
+`review-pr-with-claude`, `review-delivery-mode`, `publish-pr-review`,
 `setup-kerbside-environment`, `deploy-kolla-ansible`,
 `deploy-proxmox-on-shakenfist`, `dnf-wrapper` and `mermaid-lint`.
 

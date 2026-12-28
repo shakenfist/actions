@@ -599,6 +599,113 @@ A green job means the reviewer reached a known endpoint. It does not
 mean the pull request was reviewed -- read the comment, or the
 `review-posted` output.
 
+## review-delivery-mode
+
+Answers whether this repository would in fact publish a staged review,
+so `pr-auto-review.yml` only stages one where something posts it. The
+logic is `tools/review-delivery-mode.py`, resolved through
+`github.action_path` so the script always comes from the same ref as
+the `action.yml`; `tests/test_review_delivery_mode.py` runs it.
+
+Nothing calls this yet. `pr-auto-review.yml` gains the step that does
+when delivery moves, and it is documented here ahead of that because
+what it decides is visible in every adopter's job summary.
+
+**Usage:**
+
+```yaml
+- name: Decide how the review is delivered
+  # Up to three API reads.
+  timeout-minutes: 5
+  uses: shakenfist/actions/review-delivery-mode@main
+  with:
+    ci-workflow: ${{ github.workflow }}
+    github-token: ${{ github.token }}
+```
+
+**Inputs:**
+
+| Name | Required | Default | Description |
+|------|----------|---------|-------------|
+| `ci-workflow` | Yes | - | The name of the workflow hosting the reviewer, which a publisher stub must name in its `workflow_run` trigger. Inside a reusable workflow `github.workflow` is the caller's workflow name, which is the one that has to match |
+| `github-token` | Yes | - | The token the probe reads with |
+
+**Outputs:**
+
+| Name | Description |
+|------|-------------|
+| `delivery` | `artifact` or `inline`, to pass to `review-pr-with-claude`'s `delivery` input. Empty when the step was skipped, which that input reads as `inline` |
+
+It answers `artifact` only when all three of these hold: the repository
+carries `.github/workflows/pr-review-publish.yml` on its default
+branch, GitHub does not report that workflow as disabled, and that
+file's `workflow_run` trigger would fire for `ci-workflow` finishing.
+Anything else is `inline`.
+
+**Every uncertainty is an `inline`, and nothing here fails the job.**
+For a same-repository head the answer that costs something is
+`artifact` given wrongly: the review is rendered, paid for, staged as
+an artifact nobody reads, and the job goes green -- which is the
+failure the publisher exists to end. An `inline` given wrongly there
+only means a review posts the way it has always posted. So a repository
+with no stub, a stub that cannot be parsed, a token that cannot read,
+and GitHub being unreachable are all `inline`, the last three with a
+warning annotation saying which.
+
+**On a fork head the loss runs the other way, so this answer is not the
+whole condition.** A fork's `pull_request` run holds a read-only token
+whatever permissions the caller grants, so there an `inline` is the
+review rendered, paid for and discarded -- which is why
+`pr-auto-review.yml` passes `artifact` on a fork head unconditionally. A caller therefore ORs the two: stage when the head is
+a fork *or* when this probe says a publisher is live, never this probe
+in place of the fork test.
+
+A file at that path with no `workflow_run` trigger is not a publisher
+stub, and reads as silently as a missing one -- an `inline` with no
+warning. That is this repository's own case: `shakenfist/actions` keeps
+the *reusable* publisher at `.github/workflows/pr-review-publish.yml`,
+which is `on: workflow_call`, so the one path the probe looks at is
+occupied here by the workflow the stubs call rather than by a stub. A
+repository hosting the reusable publisher therefore cannot be seen to
+carry a stub, and `shakenfist/actions` always posts its own reviews
+inline.
+
+The `workflows:` key is read from under the trigger rather than from
+anywhere in the file, so a key of that name belonging to something else
+-- a `workflow_dispatch` input, a `with:` block -- is not mistaken for
+it. Both YAML sequence styles are read, flow and block, with the block
+form's `-` at either the key's own column or further in, because that
+is the one line in the stub each adopter hand-edits.
+
+**A trigger that names the right workflow can still never fire.** The
+whole trigger is read and not just `workflows:`, because a `branches:`
+or `branches-ignore:` filter skips a fork's head branch -- which is
+named whatever the contributor chose, and whose absence
+[consuming.md](consuming.md#publishing-a-staged-review) calls load
+bearing -- and a `types:` that leaves out `completed` means the
+publisher never runs when a review run finishes. Both read from inside
+the reviewer's job exactly like a publisher that works, so both are an
+`inline` with a warning. A `types:` key absent altogether is not a
+refusal: GitHub's default activity types for `workflow_run` include
+`completed`.
+
+**Naming the workflow is half of the check.** `workflow_run.workflows`
+takes a literal name and no expression, so a stub copied from the
+template still names `Functional tests` while the repository's CI
+workflow is called something else. Across the fleet that is six
+different names, and in one repository the difference from the template
+is a single capital letter. A publisher that exists but watches the
+wrong workflow never fires, and from inside the reviewer's job that is
+indistinguishable from one that works.
+
+The `actions: read` scope is what lets it notice a publisher that is
+present but disabled. The reviewer's job is not granted it -- a
+reusable workflow cannot ask for a scope its caller has not granted,
+and demanding one more would fail the call in every repository that
+calls `pr-auto-review.yml` until that repository's own workflow was
+edited -- so that check is a bonus where the scope happens to be there,
+and never the reason for an answer.
+
 ## publish-pr-review
 
 Posts a review that `review-pr-with-claude` staged under

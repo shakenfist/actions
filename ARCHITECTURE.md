@@ -59,6 +59,7 @@ them.
 | `pr-review-ref` | Resolves which commit a requested re-review checks out, and confirms the checkout is that commit |
 | `require-ci-success` | Fails a release unless CI succeeded on the tagged commit, or on an ancestor that differs from it only by review marks |
 | `review-pr-with-claude` | Runs the Claude Code reviewer and posts the result |
+| `review-delivery-mode` | Says whether the calling repository has a live publisher watching this workflow, so a review is only staged where one would post it |
 | `publish-pr-review` | Posts a review the reviewer staged as an artifact, from a run whose token may write |
 | `setup-kerbside-environment` | Checks out the Kerbside-side repositories |
 | `deploy-kolla-ansible` | Bootstraps and deploys Kolla-Ansible on a test VM |
