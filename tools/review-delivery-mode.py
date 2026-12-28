@@ -4,25 +4,30 @@
 """Say whether this repository's staged review would actually be published.
 
 Run by the review-delivery-mode action, which supplies CI_WORKFLOW (the
-name of the workflow hosting the reviewer, from github.workflow) and
-GH_TOKEN; the runner supplies GITHUB_REPOSITORY, GITHUB_OUTPUT and,
+name of the workflow hosting the reviewer, from github.workflow),
+GH_TOKEN and GITHUB_REPOSITORY; the runner supplies GITHUB_OUTPUT and,
 optionally, GITHUB_STEP_SUMMARY. Every read goes through `gh api`, and
 nothing here writes to GitHub.
 
 It writes `delivery=artifact` only when this repository carries a
 publisher stub on its default branch, that workflow is active, and its
-`workflow_run` trigger names CI_WORKFLOW. Otherwise `delivery=inline`,
-which is what the reviewer already does.
+`workflow_run` trigger would fire for CI_WORKFLOW's completion.
+Otherwise `delivery=inline`, which is what the reviewer already does.
 
 Every uncertainty resolves to `inline` and nothing here fails the job,
-because the answer that costs something is an `artifact` given wrongly:
-the review is rendered, paid for, staged where nothing reads it, and the
-job goes green. Why CI_WORKFLOW has to be matched by name as well as the
-file being found, and why the disabled check is a bonus rather than a
-requirement, is in docs/actions.md under "review-delivery-mode".
+because for a same-repository head the answer that costs something is an
+`artifact` given wrongly: the review is rendered, paid for, staged where
+nothing reads it, and the job goes green. That asymmetry does not hold
+on a fork head, where the run's token is read-only whatever the caller
+grants and an `inline` is the review discarded instead -- so a caller
+must OR this answer with its own fork test rather than replace it. Why
+CI_WORKFLOW has to be matched by name as well as the file being found,
+and why the disabled check is a bonus rather than a requirement, is in
+docs/actions.md under "review-delivery-mode".
 """
 
 import base64
+import collections
 import json
 import os
 import re
@@ -33,13 +38,32 @@ import urllib.parse
 
 STUB_PATH = '.github/workflows/pr-review-publish.yml'
 
+REPO_RE = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
+
 # A line that opens a new mapping key, which a flow sequence spilling
 # over several lines must not be read across.
 NEW_KEY = re.compile(r'^[A-Za-z_][A-Za-z0-9_-]*:')
 
-# The states GitHub reports for a workflow it will not run. A stub that is
-# present but disabled publishes nothing, and reads as working.
-DISABLED_STATES = ('disabled_manually', 'disabled_inactivity')
+# A stalled gh must not hold the job open until GitHub's own limit. A
+# composite action's steps cannot carry timeout-minutes, so the bounded
+# wait that turns an unreachable GitHub into an `inline` has to be here
+# rather than in the caller's step.
+GH_TIMEOUT = 30
+
+# The trigger keys that stop a publisher firing for a run it otherwise
+# watches. docs/consuming.md calls the absence of a branch filter load
+# bearing: a fork's head branch is named whatever the contributor chose,
+# so any filter on branch names skips exactly the pull requests the
+# publisher exists for.
+BRANCH_FILTERS = ('branches', 'branches-ignore')
+
+# The activity type a publisher has to watch, because it runs when the
+# reviewer's run finishes. GitHub's default, with no `types:` at all,
+# includes it.
+FIRING_TYPE = 'completed'
+
+
+Trigger = collections.namedtuple('Trigger', 'workflows types filters')
 
 
 class ProbeError(Exception):
@@ -50,6 +74,11 @@ class NotFound(ProbeError):
     """GitHub answered 404, which is an answer: the thing is not there."""
 
 
+def annotate(message):
+    """A workflow command's message, escaped the way the runner unescapes it."""
+    return message.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+
+
 def error_status(body):
     try:
         return json.loads(body).get('status')
@@ -57,13 +86,19 @@ def error_status(body):
         return None
 
 
+# gh_api, error_status and the 404 detection are a copy of
+# require-ci-success.py's. Scripts here are executed in place under
+# hyphenated names and cannot import each other, so a fix to either
+# belongs in both.
 def gh_api(path):
     """GET a path through gh api and return the decoded JSON."""
     try:
         result = subprocess.run(['gh', 'api', '--method', 'GET', path], stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, check=False)
+                                stderr=subprocess.PIPE, text=True, check=False, timeout=GH_TIMEOUT)
     except OSError as e:
         raise ProbeError('could not run gh: %s' % e)
+    except subprocess.TimeoutExpired:
+        raise ProbeError('gh api %s did not answer within %d seconds' % (path, GH_TIMEOUT))
     if result.returncode != 0:
         # gh writes the status to stderr and the error body, which names
         # the status too, to stdout. Either tells a 404 from every other
@@ -90,7 +125,14 @@ def stub_source(repo, branch):
     """The publisher stub's text as the default branch has it."""
     ref = urllib.parse.quote(branch, safe='')
     body = gh_api('repos/%s/contents/%s?ref=%s' % (repo, STUB_PATH, ref))
+    encoding = body.get('encoding') if isinstance(body, dict) else None
     content = body.get('content') if isinstance(body, dict) else None
+    if encoding != 'base64':
+        # A file too large to inline comes back with `encoding: none` and
+        # an empty `content`, which would otherwise decode to nothing and
+        # read as a file carrying no trigger at all.
+        raise ProbeError('%s on %s came back %r-encoded rather than base64, so it could not be read'
+                         % (STUB_PATH, branch, encoding))
     if not isinstance(content, str):
         raise ProbeError('repos/%s/contents/%s returned no file content' % (repo, STUB_PATH))
     try:
@@ -216,8 +258,7 @@ def flow_items(lines, index, remainder):
 def block_items(lines, index, indent):
     """The names in a `- ` sequence under a key at this indent.
 
-    YAML lets the dash sit at the key's own column, and `workflows:` is
-    the one line in the stub each adopter hand-edits, so both styles have
+    YAML lets the dash sit at the key's own column, so both columns have
     to be read. The sequence ends at the first line that is less indented
     than the key or is not an item, which is `types:` in the template.
     """
@@ -231,43 +272,81 @@ def block_items(lines, index, indent):
     return names
 
 
-def watched_workflows(text):
-    """The workflow names the stub's workflow_run trigger watches.
+def sequence_at(lines, cursor, key):
+    """The names a key on this line holds, in either YAML sequence style.
 
-    None when the file carries no such trigger, which means it is not a
-    publisher stub at all -- this repository's own copy of the path is
-    the reusable workflow the stubs call, and is `on: workflow_call`. An
-    empty list means the trigger is there but its names could not be
-    read, which is an `inline`: a guess here would be a guess in the
-    dangerous direction.
+    Both styles are read because `workflows:` is the one line in the stub
+    each adopter hand-edits. An empty list means the key is there and its
+    names could not be read, which every caller treats as an `inline`:
+    a guess here would be a guess in the dangerous direction.
+    """
+    remainder = lines[cursor].strip()[len(key) + 1:].strip()
+    if remainder.startswith('['):
+        names = flow_items(lines, cursor, remainder)
+    elif remainder:
+        names = [unquote(remainder)]
+    else:
+        names = block_items(lines, cursor, indent_of(lines[cursor]))
+    return [name for name in names if name]
 
-    This reads the one key rather than parsing the document, so that the
-    probe needs nothing but the standard library on a runner. The key is
-    found under the trigger rather than anywhere in the file, so that a
-    `workflows:` belonging to something else -- a workflow_dispatch
-    input, a `with:` block -- is not read as the trigger.
+
+def read_trigger(text):
+    """What the stub's `workflow_run` trigger watches, or None if it has none.
+
+    None means the file is not a publisher stub at all -- this
+    repository's own copy of the path is the reusable workflow the stubs
+    call, and is `on: workflow_call`.
+
+    This reads the trigger's own keys rather than parsing the document,
+    so that the probe needs nothing but the standard library on a runner.
+    They are read from under the trigger rather than from anywhere in the
+    file, so that a `workflows:` belonging to something else -- a
+    workflow_dispatch input, a `with:` block -- is not read as the
+    trigger's. A trigger written as an inline mapping on the
+    `workflow_run:` line itself reads as a trigger watching nothing,
+    which is an `inline`.
     """
     lines = [strip_comment(line).rstrip() for line in text.splitlines()]
     for index, line in enumerate(lines):
         if not line.strip().startswith('workflow_run:'):
             continue
+        workflows, types, filters = [], None, []
         for cursor in range(index + 1, len(lines)):
-            key = lines[cursor]
-            if not key.strip():
+            key = lines[cursor].strip()
+            if not key:
                 continue
-            if indent_of(key) <= indent_of(line):
+            if indent_of(lines[cursor]) <= indent_of(line):
                 break
-            if not key.strip().startswith('workflows:'):
-                continue
-            remainder = key.strip()[len('workflows:'):].strip()
-            if remainder.startswith('['):
-                names = flow_items(lines, cursor, remainder)
-            elif remainder:
-                names = [unquote(remainder)]
-            else:
-                names = block_items(lines, cursor, indent_of(key))
-            return [name for name in names if name]
-        return []
+            name = key.split(':', 1)[0] if ':' in key else ''
+            if name == 'workflows' and not workflows:
+                workflows = sequence_at(lines, cursor, name)
+            elif name == 'types' and types is None:
+                types = sequence_at(lines, cursor, name)
+            elif name in BRANCH_FILTERS and name not in filters:
+                filters.append(name)
+        return Trigger(workflows, types, filters)
+    return None
+
+
+def quoted(names):
+    return ', '.join('`%s`' % name for name in names)
+
+
+def would_not_fire(trigger, branch):
+    """Why this trigger would not fire for a completed run, or None.
+
+    Every key here is one that leaves a stub naming the right workflow
+    still never firing, which from inside the reviewer's job is
+    indistinguishable from a publisher that works.
+    """
+    if trigger.filters:
+        return ('%s on %s filters its workflow_run trigger by %s, which skips the fork branches a '
+                'publisher exists for' % (STUB_PATH, branch, quoted(trigger.filters)))
+    if trigger.types is not None and FIRING_TYPE not in trigger.types:
+        return '%s on %s fires on %s rather than on `%s`, so it would not run when this workflow finishes' % (
+            STUB_PATH, branch, quoted(trigger.types) or 'no activity type that could be read', FIRING_TYPE)
+    if not trigger.workflows:
+        return '%s on %s names no workflows in its workflow_run trigger that could be read' % (STUB_PATH, branch)
     return None
 
 
@@ -283,23 +362,30 @@ def decide(repo, ci_workflow):
         return 'inline', '%s carries no %s on %s, so nothing would publish a staged review' % (
             repo, STUB_PATH, branch), False
 
-    state = workflow_state(repo)
-    if state in DISABLED_STATES:
-        return 'inline', 'the publisher in %s is %s, so it would not run' % (STUB_PATH, state), True
-
-    watched = watched_workflows(source)
-    if watched is None:
+    # The trigger is read before the workflow listing so that a file at
+    # the path which is not a stub costs neither the read nor a reason
+    # naming a publisher. That is this repository's own case.
+    trigger = read_trigger(source)
+    if trigger is None:
         # As silent as a missing file: whatever sits at that path is not
         # a publisher stub, so nothing there was ever going to publish.
         return 'inline', '%s on %s carries no workflow_run trigger, so it is not a publisher stub' % (
             STUB_PATH, branch), False
-    if not watched:
-        return 'inline', '%s on %s names no workflows in its workflow_run trigger that could be read' % (
-            STUB_PATH, branch), True
-    if ci_workflow not in watched:
-        return 'inline', '%s on %s watches %s, not "%s", so it would never fire for this run' % (
-            STUB_PATH, branch, ', '.join('"%s"' % name for name in watched), ci_workflow), True
-    return 'artifact', '%s on %s watches "%s", so a staged review is published from there' % (
+
+    state = workflow_state(repo)
+    if isinstance(state, str) and state and state != 'active':
+        # Anything but active -- disabled_manually, disabled_inactivity,
+        # disabled_fork -- is a workflow GitHub will not run. None is
+        # "cannot be told", which is not a no.
+        return 'inline', 'the publisher in %s is %s, so it would not run' % (STUB_PATH, state), True
+
+    stopped = would_not_fire(trigger, branch)
+    if stopped:
+        return 'inline', stopped, True
+    if ci_workflow not in trigger.workflows:
+        return 'inline', '%s on %s watches %s, not `%s`, so it would never fire for this run' % (
+            STUB_PATH, branch, quoted(trigger.workflows), ci_workflow), True
+    return 'artifact', '%s on %s watches `%s`, so a staged review is published from there' % (
         STUB_PATH, branch, ci_workflow), False
 
 
@@ -326,8 +412,14 @@ def main(env):
     ci_workflow = env.get('CI_WORKFLOW', '')
     warn = False
 
-    if not repo:
-        delivery, reason = 'inline', 'GITHUB_REPOSITORY is unset, so the publisher could not be looked for'
+    if not REPO_RE.fullmatch(repo):
+        delivery, reason = 'inline', 'GITHUB_REPOSITORY is %r, which is not owner/name, so no publisher ' \
+            'could be looked for' % repo
+        warn = True
+    elif not env.get('GH_TOKEN'):
+        # Without it gh falls back to whatever login the runner's home
+        # directory holds, which on a shared runner is not this job's.
+        delivery, reason = 'inline', 'GH_TOKEN is not set, so there is no token to look for a publisher with'
         warn = True
     elif not ci_workflow:
         # github.workflow is empty for no reason this has seen. A
@@ -345,7 +437,7 @@ def main(env):
 
     print('Review delivery: %s, because %s.' % (delivery, reason))
     if warn:
-        print('::warning::The review will be posted by the reviewer itself: %s' % reason)
+        print('::warning::%s' % annotate('The review will be posted by the reviewer itself: %s' % reason))
     write_output(env, delivery)
     write_summary(env, delivery, reason)
     return 0

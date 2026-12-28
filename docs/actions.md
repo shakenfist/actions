@@ -639,17 +639,26 @@ what it decides is visible in every adopter's job summary.
 It answers `artifact` only when all three of these hold: the repository
 carries `.github/workflows/pr-review-publish.yml` on its default
 branch, GitHub does not report that workflow as disabled, and that
-file's `workflow_run` trigger names `ci-workflow`. Anything else is
-`inline`.
+file's `workflow_run` trigger would fire for `ci-workflow` finishing.
+Anything else is `inline`.
 
 **Every uncertainty is an `inline`, and nothing here fails the job.**
-The answer that costs something is `artifact` given wrongly: the review
-is rendered, paid for, staged as an artifact nobody reads, and the job
-goes green -- which is the failure the publisher exists to end. An
-`inline` given wrongly only means a review posts the way it has always
-posted. So a repository with no stub, a stub that cannot be parsed, a
-token that cannot read, and GitHub being unreachable are all `inline`,
-the last three with a warning annotation saying which.
+For a same-repository head the answer that costs something is
+`artifact` given wrongly: the review is rendered, paid for, staged as
+an artifact nobody reads, and the job goes green -- which is the
+failure the publisher exists to end. An `inline` given wrongly there
+only means a review posts the way it has always posted. So a repository
+with no stub, a stub that cannot be parsed, a token that cannot read,
+and GitHub being unreachable are all `inline`, the last three with a
+warning annotation saying which.
+
+**On a fork head the loss runs the other way, so this answer is not the
+whole condition.** A fork's `pull_request` run holds a read-only token
+whatever permissions the caller grants, so there an `inline` is the
+review rendered, paid for and discarded -- which is why
+`pr-auto-review.yml` passes `artifact` on a fork head unconditionally. A caller therefore ORs the two: stage when the head is
+a fork *or* when this probe says a publisher is live, never this probe
+in place of the fork test.
 
 A file at that path with no `workflow_run` trigger is not a publisher
 stub, and reads as silently as a missing one -- an `inline` with no
@@ -667,6 +676,18 @@ anywhere in the file, so a key of that name belonging to something else
 it. Both YAML sequence styles are read, flow and block, with the block
 form's `-` at either the key's own column or further in, because that
 is the one line in the stub each adopter hand-edits.
+
+**A trigger that names the right workflow can still never fire.** The
+whole trigger is read and not just `workflows:`, because a `branches:`
+or `branches-ignore:` filter skips a fork's head branch -- which is
+named whatever the contributor chose, and whose absence
+[consuming.md](consuming.md#publishing-a-staged-review) calls load
+bearing -- and a `types:` that leaves out `completed` means the
+publisher never runs when a review run finishes. Both read from inside
+the reviewer's job exactly like a publisher that works, so both are an
+`inline` with a warning. A `types:` key absent altogether is not a
+refusal: GitHub's default activity types for `workflow_run` include
+`completed`.
 
 **Naming the workflow is half of the check.** `workflow_run.workflows`
 takes a literal name and no expression, so a stub copied from the

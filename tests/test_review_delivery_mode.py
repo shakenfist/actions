@@ -20,8 +20,9 @@ import sys
 import tempfile
 import unittest
 import urllib.parse
+from unittest import mock
 
-from tests.helpers import REPO_ROOT
+from tests.helpers import REPO_ROOT, load_script
 
 
 SCRIPT = os.path.join(REPO_ROOT, 'tools', 'review-delivery-mode.py')
@@ -108,6 +109,15 @@ class GitHub:
     def watching(self, *names):
         """A template stub whose trigger names these workflows."""
         return self.stub(STUB % "', '".join(names))
+
+    def filtered(self, key, value, workflow=CI_WORKFLOW):
+        """A template stub whose trigger carries one more key than the template's."""
+        return self.stub((STUB % workflow).replace('    types: [completed]\n',
+                                                   '    types: [completed]\n    %s: %s\n' % (key, value)))
+
+    def retyped(self, types, workflow=CI_WORKFLOW):
+        """A template stub whose trigger watches these activity types."""
+        return self.stub((STUB % workflow).replace('    types: [completed]', '    types: %s' % types))
 
     def no_stub(self):
         self.responses[contents_path(branch=self.default)] = error(404, 'Not Found')
@@ -223,6 +233,29 @@ class TestPublisherLive(DeliveryModeTestCase):
         result = run_script(GitHub().watching('Sanity checks', CI_WORKFLOW, 'CI'))
         self.assertStages(result)
 
+    def test_a_flow_sequence_spilling_over_two_lines_is_read(self):
+        # The continuation loop was otherwise only exercised by a
+        # sequence left unclosed, which proves the refusal and not that a
+        # sequence a human wrapped is read at all.
+        source = STUB.replace("    workflows: ['%s']",
+                              "    workflows: ['Functional lanes',\n                '%s']")
+        self.assertStages(run_script(GitHub().stub(source % CI_WORKFLOW)))
+
+    def test_activity_types_written_as_a_block_sequence_are_read(self):
+        # types: is read with the same reader as workflows:, so the style
+        # an adopter hand-edits has to stage rather than read as a
+        # trigger firing on nothing.
+        source = STUB.replace('    types: [completed]', '    types:\n      - completed')
+        self.assertStages(run_script(GitHub().stub(source % CI_WORKFLOW)))
+
+    def test_a_trigger_with_no_types_key_stages(self):
+        # GitHub's default activity types for workflow_run include
+        # `completed`, so a trigger naming none still fires when this run
+        # finishes. Reading the absent key as a refusal would make every
+        # stub that omits it an inline.
+        source = STUB.replace('    types: [completed]\n', '')
+        self.assertStages(run_script(GitHub().stub(source % CI_WORKFLOW)))
+
     def test_a_trigger_written_as_a_block_sequence_is_read(self):
         source = STUB.replace("    workflows: ['%s']", "    workflows:\n      - '%s'\n      - 'CI'")
         result = run_script(GitHub().stub(source % CI_WORKFLOW))
@@ -293,6 +326,14 @@ class TestNotAPublisherStub(DeliveryModeTestCase):
         self.assertPostsItself(result, because='carries no workflow_run trigger')
         self.assertEqual(result.warnings(), [])
 
+    def test_a_file_that_is_not_a_stub_costs_no_workflow_listing(self):
+        # The trigger is read before the listing, so this repository's
+        # own reusable publisher at that path is recognised without
+        # spending a read, and without a reason naming a publisher.
+        result = run_script(GitHub().stub('name: Publish the automated review\non:\n  workflow_call:\n'))
+        self.assertPostsItself(result, because='is not a publisher stub')
+        self.assertFalse(result.asked(workflows_path()), result.gh_calls)
+
     def test_a_workflows_key_outside_the_trigger_is_not_read(self):
         # The dangerous direction: an input of that name, written above
         # the trigger, staged a review for a publisher whose trigger
@@ -301,7 +342,7 @@ class TestNotAPublisherStub(DeliveryModeTestCase):
                   "      workflows: ['%s']\n  workflow_run:\n"
                   "    workflows: ['Functional lanes']\n    types: [completed]\n")
         result = run_script(GitHub().stub(source % CI_WORKFLOW))
-        self.assertPostsItself(result, because='watches "Functional lanes"')
+        self.assertPostsItself(result, because='watches `Functional lanes`')
 
 
 class TestPublisherWouldNotFire(DeliveryModeTestCase):
@@ -309,14 +350,46 @@ class TestPublisherWouldNotFire(DeliveryModeTestCase):
 
     def test_a_stub_watching_another_workflow_posts_inline(self):
         result = run_script(GitHub().watching('Functional lanes'))
-        self.assertPostsItself(result, because='watches "Functional lanes", not "%s"' % CI_WORKFLOW)
+        self.assertPostsItself(result, because='watches `Functional lanes`, not `%s`' % CI_WORKFLOW)
 
     def test_a_stub_whose_name_differs_only_in_case_posts_inline(self):
         # instar's CI workflow is 'Functional Tests' and the template
         # ships 'Functional tests'. workflow_run matches the name
         # exactly, so this stub never fires.
         result = run_script(GitHub().watching('Functional tests'), ci_workflow='Functional Tests')
-        self.assertPostsItself(result, because='not "Functional Tests"')
+        self.assertPostsItself(result, because='not `Functional Tests`')
+
+    def test_a_stub_filtering_by_branch_posts_inline(self):
+        # docs/consuming.md names the absence of this filter load
+        # bearing: a fork's head branch is named whatever the contributor
+        # chose, so the filter skips exactly the pull requests the
+        # publisher exists for. The stub names the right workflow, so
+        # nothing else here would refuse it.
+        result = run_script(GitHub().filtered('branches', '[main]'))
+        self.assertPostsItself(result, because='filters its workflow_run trigger by `branches`')
+        self.assertEqual(len(result.warnings()), 1, result.stdout)
+
+    def test_a_stub_filtering_by_branches_ignore_posts_inline(self):
+        result = run_script(GitHub().filtered('branches-ignore', '[gh-pages]'))
+        self.assertPostsItself(result, because='`branches-ignore`')
+
+    def test_a_stub_watching_another_activity_type_posts_inline(self):
+        # The same class as a branch filter: the trigger names this
+        # workflow and still never fires when its run finishes.
+        result = run_script(GitHub().retyped('[requested]'))
+        self.assertPostsItself(result, because='fires on `requested` rather than on `completed`')
+        self.assertEqual(len(result.warnings()), 1, result.stdout)
+
+    def test_a_types_key_that_cannot_be_read_posts_inline(self):
+        result = run_script(GitHub().retyped('[completed'))
+        self.assertPostsItself(result, because='no activity type that could be read')
+
+    def test_a_publisher_disabled_for_a_fork_posts_inline(self):
+        # disabled_fork is what GitHub reports in a fork whose Actions
+        # have not been enabled. Any state but active is one it will not
+        # run, so the check is written that way rather than as a list.
+        github = GitHub().watching(CI_WORKFLOW).listed(STUB_PATH, 'disabled_fork')
+        self.assertPostsItself(run_script(github), because='disabled_fork')
 
     def test_a_stub_watching_another_workflow_is_warned_about(self):
         result = run_script(GitHub().watching('Functional lanes'))
@@ -327,7 +400,7 @@ class TestPublisherWouldNotFire(DeliveryModeTestCase):
         # not the one that stages a review. A probe that searched the file
         # for the caller's name would stage for it and publish nothing.
         result = run_script(GitHub().watching('CI'), ci_workflow='Functional lanes')
-        self.assertPostsItself(result, because='not "Functional lanes"')
+        self.assertPostsItself(result, because='not `Functional lanes`')
 
     def test_a_trailing_comment_is_not_read_as_part_of_a_name(self):
         # Exact matching makes a mangled name an inline either way, so
@@ -337,7 +410,7 @@ class TestPublisherWouldNotFire(DeliveryModeTestCase):
         source = STUB.replace("    workflows: ['%s']",
                               "    workflows:\n      - 'CI'  # and '%s'")
         result = run_script(GitHub().stub(source % CI_WORKFLOW))
-        self.assertPostsItself(result, because='watches "CI", not "%s"' % CI_WORKFLOW)
+        self.assertPostsItself(result, because='watches `CI`, not `%s`' % CI_WORKFLOW)
 
     def test_a_commented_out_trigger_does_not_count(self):
         source = STUB.replace("    workflows: ['%s']", "    # workflows: ['%s']\n    workflows: []")
@@ -349,6 +422,16 @@ class TestPublisherWouldNotFire(DeliveryModeTestCase):
         result = run_script(github)
         self.assertPostsItself(result, because='disabled_manually')
         self.assertEqual(len(result.warnings()), 1, result.stdout)
+
+    def test_a_trigger_written_as_an_inline_mapping_posts_inline(self):
+        # The reader walks the trigger's own lines, so a trigger folded
+        # onto the workflow_run: line itself is read as watching nothing.
+        # That is an inline with a warning, which is the safe direction,
+        # and the docstring says so rather than implying it is parsed.
+        source = ('name: Publish the automated review\non:\n'
+                  "  workflow_run: {workflows: ['%s'], types: [completed]}\n  workflow_dispatch:\n")
+        result = run_script(GitHub().stub(source % CI_WORKFLOW))
+        self.assertPostsItself(result, because='names no workflows')
 
     def test_a_trigger_with_no_workflows_key_posts_inline(self):
         # A trigger that is there and names nothing is a misconfigured
@@ -387,11 +470,70 @@ class TestGitHubCannotBeAsked(DeliveryModeTestCase):
 
     def test_an_unset_repository_posts_inline(self):
         result = run_script(GitHub().watching(CI_WORKFLOW), env={'GITHUB_REPOSITORY': ''})
-        self.assertPostsItself(result, because='GITHUB_REPOSITORY is unset')
+        self.assertPostsItself(result, because="GITHUB_REPOSITORY is '', which is not owner/name")
+
+    def test_a_stub_too_large_to_inline_posts_inline(self):
+        # A file over the contents API's inline limit comes back with
+        # `encoding: none` and empty content, which would otherwise
+        # decode to nothing and read as a file carrying no trigger -- a
+        # silent inline naming the wrong reason.
+        github = GitHub().watching(CI_WORKFLOW).answers(
+            contents_path(), ok({'content': '', 'encoding': 'none'}))
+        result = run_script(github)
+        self.assertPostsItself(result, because="came back 'none'-encoded")
+        self.assertEqual(len(result.warnings()), 1, result.stdout)
+
+    def test_a_malformed_repository_posts_inline(self):
+        result = run_script(GitHub().watching(CI_WORKFLOW), env={'GITHUB_REPOSITORY': 'not-a-repo'})
+        self.assertPostsItself(result, because='is not owner/name')
+        self.assertFalse(result.gh_calls, result.gh_calls)
+
+    def test_an_unset_token_posts_inline(self):
+        # Without it gh falls back to whatever login the runner's home
+        # directory holds, which on the shared claude-code pool is not
+        # this job's: the answer would be about another repository.
+        result = run_script(GitHub().watching(CI_WORKFLOW), env={'GH_TOKEN': ''})
+        self.assertPostsItself(result, because='GH_TOKEN is not set')
+        self.assertFalse(result.gh_calls, result.gh_calls)
 
     def test_an_unnamed_calling_workflow_posts_inline(self):
         result = run_script(GitHub().watching(CI_WORKFLOW), ci_workflow='')
         self.assertPostsItself(result, because='the name of the calling workflow is unknown')
+
+
+class TestTheBoundedWait(DeliveryModeTestCase):
+    """The wait on gh, which the rest of the suite cannot reach without really waiting."""
+
+    def test_a_stalled_gh_becomes_an_uncertainty(self):
+        # A composite action's steps carry no timeout-minutes, so a gh
+        # that never answers holds the job to GitHub's own limit unless
+        # the wait is bounded in the script. Everything else here runs
+        # the script as a subprocess, and proving this that way would
+        # add the whole timeout to every run of the suite.
+        probe = load_script('tools/review-delivery-mode.py', 'review_delivery_mode')
+        waited = []
+
+        def stalls(argv, **kwargs):
+            waited.append(kwargs.get('timeout'))
+            raise subprocess.TimeoutExpired(argv, kwargs.get('timeout'))
+
+        with mock.patch.object(probe.subprocess, 'run', stalls):
+            with self.assertRaises(probe.ProbeError) as caught:
+                probe.gh_api('repos/%s' % REPO)
+        self.assertIn('did not answer within', str(caught.exception))
+        self.assertEqual(waited, [probe.GH_TIMEOUT])
+
+    def test_a_stalled_workflow_listing_is_not_an_answer(self):
+        # The listing is the one read whose failure must not refuse: a
+        # stall there has to leave the state unknown rather than
+        # disabled.
+        probe = load_script('tools/review-delivery-mode.py', 'review_delivery_mode')
+
+        def stalls(argv, **kwargs):
+            raise subprocess.TimeoutExpired(argv, kwargs.get('timeout'))
+
+        with mock.patch.object(probe.subprocess, 'run', stalls):
+            self.assertIsNone(probe.workflow_state(REPO))
 
 
 class TestReporting(DeliveryModeTestCase):
@@ -405,6 +547,24 @@ class TestReporting(DeliveryModeTestCase):
         for github in (GitHub().no_stub(), GitHub().watching('Functional lanes'),
                        GitHub().answers('repos/%s' % REPO, error(500, 'Server Error'))):
             self.assertEqual(run_script(github).returncode, 0)
+
+    def test_the_warning_escapes_what_it_carries(self):
+        # The reason quotes workflow names read out of the stub, and the
+        # runner unescapes a workflow command's message: an unescaped
+        # per cent would be read as the start of one of its escapes.
+        result = run_script(GitHub().watching('100% CI'))
+        self.assertEqual(result.warnings(), ['The review will be posted by the reviewer itself: '
+                                             '%s on %s watches `100%%25 CI`, not `%s`, so it would never fire '
+                                             'for this run' % (STUB_PATH, BRANCH, CI_WORKFLOW)])
+
+    def test_the_action_hands_the_token_and_repository_to_the_script(self):
+        # Everything the script reads reaches it through env:, so a
+        # missing line here is a probe answering about another
+        # repository, or with whatever login the runner's home holds.
+        with open(ACTION) as f:
+            action = f.read()
+        self.assertIn('GH_TOKEN: ${{ inputs.github-token }}', action)
+        self.assertIn('GITHUB_REPOSITORY: ${{ github.repository }}', action)
 
     def test_the_action_hands_the_workflow_name_to_the_script(self):
         # Which workflow name the caller passes is pinned where the

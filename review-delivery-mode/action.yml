@@ -3,11 +3,15 @@ description: >-
   Answer whether this repository would actually publish a staged review,
   so the reviewer only stages one where something posts it. Outputs
   "artifact" when the repository carries a publisher stub on its default
-  branch, active, whose workflow_run trigger names the workflow asking;
-  "inline" otherwise, which is the reviewer posting the review itself as
-  it always has. It never fails the job, and docs/actions.md says why
-  every uncertainty is an "inline". Composite-action steps cannot carry
-  timeouts, so put timeout-minutes on the step that uses this action.
+  branch, active, whose workflow_run trigger would fire for the workflow
+  asking; "inline" otherwise, which is the reviewer posting the review
+  itself as it always has. The answer is about a same-repository head:
+  a fork head stays "artifact" whatever this says, because a fork's run
+  cannot post at all, so OR the two rather than replacing the fork test
+  with this. It never fails the job, and docs/actions.md says why every
+  uncertainty is an "inline". Each read of GitHub is bounded, but
+  composite-action steps cannot carry timeouts, so still put
+  timeout-minutes on the step that uses this action.
 
 inputs:
   ci-workflow:
