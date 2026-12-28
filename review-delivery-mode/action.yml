@@ -5,14 +5,9 @@ description: >-
   "artifact" when the repository carries a publisher stub on its default
   branch, active, whose workflow_run trigger names the workflow asking;
   "inline" otherwise, which is the reviewer posting the review itself as
-  it always has. Hands the question to tools/review-delivery-mode.py,
-  resolved through github.action_path so the script always comes from
-  the same ref as this action.yml. It never fails the job: a repository
-  with no publisher, a stub that watches another workflow, and GitHub
-  being unaskable are all "inline", because staying on today's behaviour
-  cannot be worse than the review it replaces. Composite-action steps
-  cannot carry timeouts, so put timeout-minutes on the step that uses
-  this action.
+  it always has. It never fails the job, and docs/actions.md says why
+  every uncertainty is an "inline". Composite-action steps cannot carry
+  timeouts, so put timeout-minutes on the step that uses this action.
 
 inputs:
   ci-workflow:
@@ -51,4 +46,4 @@ runs:
         GITHUB_REPOSITORY: ${{ github.repository }}
         GH_TOKEN: ${{ inputs.github-token }}
         CI_WORKFLOW: ${{ inputs.ci-workflow }}
-      run: '"${GITHUB_ACTION_PATH}/../tools/review-delivery-mode.py"'
+      run: 'python3 -I "${GITHUB_ACTION_PATH}/../tools/review-delivery-mode.py"'

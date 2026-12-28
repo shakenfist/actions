@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.parse
 
 from tests.helpers import REPO_ROOT
 
@@ -80,7 +81,7 @@ def error(status, message):
 
 
 def contents_path(repo=REPO, branch=BRANCH):
-    return 'repos/%s/contents/%s?ref=%s' % (repo, STUB_PATH, branch)
+    return 'repos/%s/contents/%s?ref=%s' % (repo, STUB_PATH, urllib.parse.quote(branch, safe=''))
 
 
 def workflows_path(repo=REPO):
@@ -97,7 +98,10 @@ class GitHub:
 
     def stub(self, source):
         """The publisher stub's source as the default branch has it."""
-        encoded = base64.b64encode(source.encode('utf-8')).decode('ascii')
+        raw = base64.b64encode(source.encode('utf-8')).decode('ascii')
+        # Wrapped as the contents API really wraps it, rather than as one
+        # unbroken line, so b64decode's tolerance of newlines is exercised.
+        encoded = '\n'.join(raw[at:at + 60] for at in range(0, len(raw), 60)) + '\n'
         self.responses[contents_path(branch=self.default)] = ok({'content': encoded, 'encoding': 'base64'})
         return self
 
@@ -208,6 +212,13 @@ class TestPublisherLive(DeliveryModeTestCase):
         self.assertStages(result)
         self.assertTrue(result.asked(contents_path(branch='trunk')), result.gh_calls)
 
+    def test_the_ref_is_encoded_into_the_contents_url(self):
+        # git permits '&' in a branch name, and an unencoded one would
+        # truncate the query string and read the stub from `try` instead.
+        result = run_script(GitHub(default='try&main').watching(CI_WORKFLOW))
+        self.assertStages(result)
+        self.assertTrue(result.asked(contents_path(branch='try&main')), result.gh_calls)
+
     def test_a_stub_watching_several_workflows_stages_when_ours_is_one(self):
         result = run_script(GitHub().watching('Sanity checks', CI_WORKFLOW, 'CI'))
         self.assertStages(result)
@@ -217,9 +228,32 @@ class TestPublisherLive(DeliveryModeTestCase):
         result = run_script(GitHub().stub(source % CI_WORKFLOW))
         self.assertStages(result)
 
+    def test_a_block_sequence_at_the_key_s_own_column_is_read(self):
+        # YAML allows the dash in the key's column, and `workflows:` is
+        # the one line each adopter hand-edits, so it is written in
+        # whichever style that adopter writes sequences in.
+        source = STUB.replace("    workflows: ['%s']", "    workflows:\n    - '%s'\n    - 'CI'")
+        result = run_script(GitHub().stub(source % CI_WORKFLOW))
+        self.assertStages(result)
+
     def test_a_trigger_written_without_quotes_is_read(self):
         source = STUB.replace("['%s']", '[%s]')
         result = run_script(GitHub().stub(source % CI_WORKFLOW))
+        self.assertStages(result)
+
+    def test_an_apostrophe_does_not_swallow_the_comment_after_it(self):
+        # Quote tracking treated the apostrophe in an unquoted scalar as
+        # opening a quote that never closed, so everything after it on the
+        # line -- its comment included -- was read as part of the name.
+        source = STUB.replace("['%s']", "%s  # the name of our CI workflow")
+        result = run_script(GitHub().stub(source % "Mikal's CI"), ci_workflow="Mikal's CI")
+        self.assertStages(result)
+
+    def test_an_escaped_apostrophe_in_a_name_is_read(self):
+        # YAML's own escape inside a single-quoted scalar, which would
+        # otherwise be compared to the real name two apostrophes long.
+        source = STUB.replace("['%s']", "['Mikal''%ss CI']")
+        result = run_script(GitHub().stub(source % ''), ci_workflow="Mikal's CI")
         self.assertStages(result)
 
     def test_a_publisher_missing_from_the_workflow_listing_still_stages(self):
@@ -245,6 +279,29 @@ class TestNoPublisher(DeliveryModeTestCase):
         # Every adopter looks like this until the rollout reaches it, and
         # its reviews are posting perfectly well.
         self.assertEqual(run_script(GitHub().no_stub()).warnings(), [])
+
+
+class TestNotAPublisherStub(DeliveryModeTestCase):
+    """The stub path occupied by something else, which is this repository's own case."""
+
+    def test_a_file_with_no_workflow_run_trigger_is_not_a_stub(self):
+        # shakenfist/actions keeps the reusable publisher the stubs call
+        # at this very path, and it is `on: workflow_call`. Reporting that
+        # as a stub naming no workflows is wrong about what the file is.
+        source = 'name: Publish the automated review\non:\n  workflow_call:\n    inputs:\n      run_id:\n'
+        result = run_script(GitHub().stub(source))
+        self.assertPostsItself(result, because='carries no workflow_run trigger')
+        self.assertEqual(result.warnings(), [])
+
+    def test_a_workflows_key_outside_the_trigger_is_not_read(self):
+        # The dangerous direction: an input of that name, written above
+        # the trigger, staged a review for a publisher whose trigger
+        # watches something else entirely.
+        source = ("name: Publish the automated review\non:\n  workflow_dispatch:\n    inputs:\n"
+                  "      workflows: ['%s']\n  workflow_run:\n"
+                  "    workflows: ['Functional lanes']\n    types: [completed]\n")
+        result = run_script(GitHub().stub(source % CI_WORKFLOW))
+        self.assertPostsItself(result, because='watches "Functional lanes"')
 
 
 class TestPublisherWouldNotFire(DeliveryModeTestCase):
@@ -293,9 +350,14 @@ class TestPublisherWouldNotFire(DeliveryModeTestCase):
         self.assertPostsItself(result, because='disabled_manually')
         self.assertEqual(len(result.warnings()), 1, result.stdout)
 
-    def test_a_stub_with_no_trigger_to_read_posts_inline(self):
-        result = run_script(GitHub().stub('name: Publish the automated review\non:\n  workflow_dispatch:\n'))
+    def test_a_trigger_with_no_workflows_key_posts_inline(self):
+        # A trigger that is there and names nothing is a misconfigured
+        # stub, which is warned about -- unlike a file carrying no
+        # trigger at all, which is not a stub and is silent.
+        source = STUB.replace("    workflows: ['%s']\n", '')
+        result = run_script(GitHub().stub(source))
         self.assertPostsItself(result, because='names no workflows')
+        self.assertEqual(len(result.warnings()), 1, result.stdout)
 
     def test_an_unterminated_flow_sequence_posts_inline(self):
         source = STUB.replace("['%s']", "['%s'")
@@ -351,11 +413,15 @@ class TestReporting(DeliveryModeTestCase):
         with open(ACTION) as f:
             self.assertIn('CI_WORKFLOW: ${{ inputs.ci-workflow }}', f.read())
 
-    def test_the_action_resolves_the_script_through_its_own_path(self):
+    def test_the_action_runs_the_script_isolated_from_its_own_path(self):
         # A workflow_call job runs in the caller's checkout, so a script
-        # named relatively would be looked for in the adopter.
+        # named relatively would be looked for in the adopter. -I is for
+        # the shared claude-code pool, whose home directory any other job
+        # on it can write: user site-packages and PYTHONPATH would
+        # otherwise shadow what this imports.
         with open(ACTION) as f:
-            self.assertIn('"${GITHUB_ACTION_PATH}/../tools/review-delivery-mode.py"', f.read())
+            self.assertIn('python3 -I "${GITHUB_ACTION_PATH}/../tools/review-delivery-mode.py"',
+                          f.read())
 
 
 if __name__ == '__main__':

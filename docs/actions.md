@@ -615,7 +615,7 @@ what it decides is visible in every adopter's job summary.
 
 ```yaml
 - name: Decide how the review is delivered
-  # Two API reads.
+  # Up to three API reads.
   timeout-minutes: 5
   uses: shakenfist/actions/review-delivery-mode@main
   with:
@@ -650,6 +650,23 @@ goes green -- which is the failure the publisher exists to end. An
 posted. So a repository with no stub, a stub that cannot be parsed, a
 token that cannot read, and GitHub being unreachable are all `inline`,
 the last three with a warning annotation saying which.
+
+A file at that path with no `workflow_run` trigger is not a publisher
+stub, and reads as silently as a missing one -- an `inline` with no
+warning. That is this repository's own case: `shakenfist/actions` keeps
+the *reusable* publisher at `.github/workflows/pr-review-publish.yml`,
+which is `on: workflow_call`, so the one path the probe looks at is
+occupied here by the workflow the stubs call rather than by a stub. A
+repository hosting the reusable publisher therefore cannot be seen to
+carry a stub, and `shakenfist/actions` always posts its own reviews
+inline.
+
+The `workflows:` key is read from under the trigger rather than from
+anywhere in the file, so a key of that name belonging to something else
+-- a `workflow_dispatch` input, a `with:` block -- is not mistaken for
+it. Both YAML sequence styles are read, flow and block, with the block
+form's `-` at either the key's own column or further in, because that
+is the one line in the stub each adopter hand-edits.
 
 **Naming the workflow is half of the check.** `workflow_run.workflows`
 takes a literal name and no expression, so a stub copied from the
