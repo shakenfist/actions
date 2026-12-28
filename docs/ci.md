@@ -48,6 +48,25 @@ keeping the pins they all rest on current, and a path-filtered
 pre-merge lane for composite actions that can be integration tested
 before they land.
 
+### Fork pull requests
+
+**Fork pull requests do not run any of the checking lanes.** Every
+self-hosted job a `pull_request` can reach carries a condition that is
+false when the head repository is not this one, so the job skips
+rather than runs; the two exceptions are named where they are, and
+each is a job that never puts a fork's file content on a runner. The
+posture is declared for the audit in `.github/fork-posture.json`, and
+the reasoning for each lane is with that lane below.
+
+A skipped job still satisfies branch protection, so this does not
+wedge a required check -- but it does mean a fork pull request arrives
+unchecked. Review it by pushing the branch to this repository, where
+the lane runs in full.
+
+GitHub's default approval prompt is not a substitute: for a public
+repository it only covers *first-time* contributors, so one merged
+trivial pull request clears it thereafter.
+
 ### Pull request lane -- `ci.yml`
 
 | Job | What it covers |
@@ -94,21 +113,19 @@ discovering:
   would mean executing the branch's pre-commit configuration there,
   which is the one thing `check_paths` is careful not to do.
 
-**Fork pull requests do not run any of the checking lanes.** Each of
-the three executes the pull request's own code -- pre-commit clones and
-runs whatever repositories `.pre-commit-config.yaml` names, the unit
-tests import the branch's test files, and `gitleaks-scan.sh` is the
-branch's own shell script -- on a self-hosted runner that holds
-`/srv/github/id_ci`, the key `smoke-cluster.yml` and `tools/run_remote`
-use to reach every node in the CI mesh. Code execution in any of those
-jobs therefore reaches the whole cluster estate. `pr-auto-review.yml`
-has carried the same condition since it was written, for the same
-reason; the three jobs in `ci.yml` now carry it too. GitHub's default
-approval prompt is not a substitute: for a public repository it only
-covers *first-time* contributors, so one merged trivial pull request
-clears it thereafter.
+Lint, unit tests and gitleaks each carry the [fork
+guard](#fork-pull-requests), because each executes the pull request's
+own code -- pre-commit clones and runs whatever repositories
+`.pre-commit-config.yaml` names, the unit tests import the branch's
+test files, and `gitleaks-scan.sh` is the branch's own shell script --
+on a self-hosted runner that holds `/srv/github/id_ci`, the key
+`smoke-cluster.yml` and `tools/run_remote` use to reach every node in
+the CI mesh. Code execution in any of those jobs therefore reaches the
+whole cluster estate. `pr-auto-review.yml` has carried the same
+condition since it was written, for the same reason.
 
-`check_paths` is the exception, and carries no fork guard. It has no
+`check_paths` is one of the two exceptions, and carries no fork guard
+but an `audit-ok: fork-guards` marker saying why. It has no
 checkout step: on a `pull_request` event `dorny/paths-filter` reads the
 changed-file list from the `pulls.listFiles` API and never looks at the
 working tree, so a fork's file content never reaches the static runner
@@ -116,11 +133,6 @@ at all. That API call is why the job grants itself
 `pull-requests: read` -- specifying `permissions` sets every unlisted
 scope to none, and this repository being public is not a reason to rely
 on the call succeeding without it.
-
-A skipped job still satisfies branch protection, so this does not wedge
-a required check -- but it does mean a fork pull request arrives
-unchecked. Review it by pushing the branch to this repository, where the
-lane runs in full.
 
 One operational note on runner labels: every VM job in this lane asks
 for a `debian-13` runner. The gitleaks job got there first, because

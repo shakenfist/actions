@@ -77,6 +77,11 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name != github.repository &&
       inputs.allow_external
+    # Deliberately unguarded, and the one job here that runs *only* for a
+    # fork. One API call to read a label, nothing checked out, so no fork
+    # content reaches the runner; a guard would skip the gate the whole
+    # external path goes through.
+    # audit-ok: fork-guards
     runs-on: [self-hosted, static]
     # One API call. Anything beyond this is a hang.
     timeout-minutes: 10
