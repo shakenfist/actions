@@ -233,6 +233,10 @@
       "sha": "7da0967368482bafc9faa8b33b8f0c52c6dbd0e8",
       "date": "2026-12-08"
     },
+    "apt-install/action.yml": {
+      "sha": "d70d178c90366f4a6471116cdb25172b0140a097",
+      "date": "2026-12-29"
+    },
     "build-smoke-cluster/action.yml": {
       "sha": "32d1ca43d3cf87f4c603bd4c52fa0fc73fea21e1",
       "date": "2026-12-04"
@@ -512,6 +516,14 @@
     "tools/ansible-syntax-check.sh": {
       "sha": "3649d80cdfb5193ed70b34e7ae1a6ddda743bf57",
       "date": "2026-12-09"
+    },
+    "tools/apt-get.sh": {
+      "sha": "50be8f648c29d640f5e67ce7c8858e6e433bc5b2",
+      "date": "2026-12-29"
+    },
+    "tools/apt-install.sh": {
+      "sha": "247dbf7c6aaa0c98e782db1d738abdd9e33f0ee6",
+      "date": "2026-12-29"
     },
     "tools/buffer.py": {
       "sha": "f619f14e53364cd0c9270b855ea4c8004cb63832",

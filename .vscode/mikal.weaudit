@@ -803,6 +803,22 @@
     {
       "path": "ansible",
       "author": "mikal"
+    },
+    {
+      "path": "apt-install/action.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "apt-install",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/apt-get.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/apt-install.sh",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
