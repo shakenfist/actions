@@ -5,6 +5,18 @@
       "sha": "84feb3676735cbfbdf10d05d0fe879eadd46f18e",
       "date": "2026-12-04"
     },
+    ".github/fork-posture.json": {
+      "sha": "9aa26c01f0050ae4551db41a35f3fb401ef5f487",
+      "date": "2026-12-29"
+    },
+    ".github/workflows/canary.yml": {
+      "sha": "29156eb8ea24872cb5e93cf5ca5014b2f31fb128",
+      "date": "2026-12-29"
+    },
+    ".github/workflows/ci.yml": {
+      "sha": "ae14734502debeded072a7e3d027265dba782ca2",
+      "date": "2026-12-29"
+    },
     ".github/workflows/codeql-analysis.yml": {
       "sha": "3c0d3017539e1aa4fcddd9ceeee002c3e9f69a74",
       "date": "2026-12-08"
@@ -17,9 +29,25 @@
       "sha": "6bb70013d218e996be652d09b3a832c9fa899a93",
       "date": "2026-12-08"
     },
+    ".github/workflows/mermaid-lint.yml": {
+      "sha": "7bab766ab0e42bdeda9ec11002b1e8ba0738ecfe",
+      "date": "2026-12-29"
+    },
+    ".github/workflows/pr-auto-review.yml": {
+      "sha": "79e54bb1b2c7b8f7e628d26e44ede4203226e3ac",
+      "date": "2026-12-29"
+    },
+    ".github/workflows/pr-re-review.yml": {
+      "sha": "0f38d90143c93506f8c823ca6baf6ed2c7eef132",
+      "date": "2026-12-29"
+    },
     ".github/workflows/pr-retest.yml": {
       "sha": "189610eb241bbecbf11c6459f874c97ff80c0359",
       "date": "2026-10-20"
+    },
+    ".github/workflows/pr-review-publish.yml": {
+      "sha": "f3903f4702e57564a36d80c7915c1399646d1416",
+      "date": "2026-12-29"
     },
     ".github/workflows/proxmox-substrate.yml": {
       "sha": "e0797c3f2a9f192b05d8ff6884fa70664ccd10cb",
