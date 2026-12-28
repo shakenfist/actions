@@ -328,9 +328,10 @@ well inside the lane's own 90 minute `timeout-minutes`: a successful
 deploy is 8 to 10 minutes, so the worst case is 30 minutes of wait, 10
 of `await_timeout` and that deploy, leaving about half an hour spare.
 `deploy-proxmox-on-shakenfist` exposes no input for the budget, so a
-consumer's lane gets this number too; the sizing of every budget here
-is placeable-claims phase 7's to revisit, and this one is new rather
-than re-sized.
+consumer's lane gets this number too. No budget here has been sized
+against a measurement, this one included: each is a first estimate,
+and re-sizing them waits on the refusal measurement private-ci's
+`PLAN-placeable-claims` will produce.
 
 No other playbook waits. `ci-topology-localhost-released.yml`,
 `ci-topology-localhost-upgrade.yml` and
