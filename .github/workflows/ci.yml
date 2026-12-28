@@ -28,6 +28,11 @@ jobs:
   # do, with no condition of its own, and spends no LLM credits on a typo.
   check_paths:
     name: "Check paths"
+    # Deliberately unguarded. This job has no checkout step, so no fork
+    # file content reaches the runner, and a guard here would cost every
+    # fork pull request the one job that still reports on it. See
+    # docs/ci.md, "Fork pull requests".
+    # audit-ok: fork-guards
     runs-on: [self-hosted, static]
     timeout-minutes: 10
     # paths-filter calls pulls.listFiles rather than reading the
