@@ -684,6 +684,14 @@ alongside or the fixes made in response to a review are never seen. The
 shared templates for that and the other bot workflows live in
 `shakenfist/development/templates/ci-review-automation/`.
 
+One call per pull request needs nothing else. A caller that invokes
+the reviewer more than once for the same pull request -- two sibling
+jobs, or a matrix of them -- must pass a `concurrency_key` that
+differs per invocation, as `smoke-cluster.yml` takes one, or the calls
+share this workflow's concurrency group and the second cancels the
+first. A reusable workflow cannot see its caller's job name, so the
+caller is the only one that can tell them apart.
+
 ### Reviewing a contribution from outside the project
 
 Off unless the caller asks for it:

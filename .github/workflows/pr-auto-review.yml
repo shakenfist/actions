@@ -32,6 +32,18 @@ on:
         required: false
         type: boolean
         default: false
+      concurrency_key:
+        description: >
+          Tells apart the calls one caller makes for one pull request --
+          two sibling jobs, or a matrix of them -- which otherwise share
+          this workflow's concurrency group and cancel each other. A
+          callee cannot see its caller's job name, so the caller is the
+          only one that can say which invocation this is. Callers pass a
+          per-entry slug, as they do to smoke-cluster.yml. One call per
+          pull request needs nothing.
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -118,8 +130,17 @@ jobs:
     # the job inherits the six hour GitHub default, so a wedged Claude
     # run would hold a scarce claude-code runner for the rest of the day.
     timeout-minutes: 60
+    # Inside a reusable workflow `github.workflow` is the CALLER's name, so
+    # it cannot keep this group apart from the caller's own jobs: hence the
+    # literal prefix. The pull request number is what makes one group per
+    # pull request, and concurrency_key is what lets a caller invoking this
+    # twice for one pull request say which is which. No merge_group tail:
+    # the job runs on pull_request alone, and the group names no context
+    # that a queue rebuild re-mints.
     concurrency:
-      group: pr-auto-review-${{ github.repository }}-${{ github.event.pull_request.number }}
+      group: >-
+        pr-auto-review-${{ github.repository }}-${{
+        github.event.pull_request.number }}-${{ inputs.concurrency_key }}
       cancel-in-progress: true
 
     steps:
