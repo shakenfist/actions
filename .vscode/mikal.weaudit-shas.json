@@ -165,6 +165,10 @@
       "sha": "bb14bcf1c5ca0ddbb0e041c9a63fa2ab868bbac3",
       "date": "2026-10-20"
     },
+    "ansible/proxmox-single-node.yml": {
+      "sha": "6a98d3221165111124dca678bc4e717404c5cbfe",
+      "date": "2026-12-29"
+    },
     "ansible/tasks/create-topology-node.yml": {
       "sha": "685a71b48bcff079c96adf345401724f9e7c60aa",
       "date": "2026-12-08"

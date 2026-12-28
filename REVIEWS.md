@@ -58,6 +58,7 @@ for how this works, including how to verify the attestations.
 | ansible/kerbside-multi-node-2.yml | mikal | 2026-10-20 | fa8c659aef7a | - |
 | ansible/kerbside-multi-node.yml | mikal | 2026-10-20 | 94f42e196986 | - |
 | ansible/kerbside-single-node.yml | mikal | 2026-10-20 | bb14bcf1c5ca | - |
+| ansible/proxmox-single-node.yml | mikal | 2026-12-29 | 6a98d3221165 | - |
 | ansible/tasks/create-topology-node.yml | mikal | 2026-12-08 | 685a71b48bcf | - |
 | ansible/tasks/install-ci-log-shipper.yml | mikal | 2026-12-08 | 20a9a29010f5 | - |
 | ansible/tasks/install-kolla-prerequisites.yml | mikal | 2026-12-08 | cfaab8895c96 | - |
