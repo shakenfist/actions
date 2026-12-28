@@ -744,9 +744,9 @@ GitHub account can download, maintainer or not: it is not gated on
 write access. What is missing is not access but notice. Nothing
 comments, nothing links it, and the job is green, so in practice
 nobody reads it unless a maintainer goes looking. The loop above
-describes what a fork review costs and how often it runs, not yet
-what reaches the pull request; somebody has to carry it across by
-hand in the meantime.
+describes what a fork review costs and how often it runs, not what
+reaches the pull request; deploying the publisher below is what carries
+it across, and somebody has to do it by hand until then.
 
 There is no way to ask for a *fresh* review of a fork's current head.
 `pr-re-review.yml` refuses fork pull requests, and the automatic lane
@@ -772,6 +772,15 @@ A review staged as an artifact is posted by a second workflow run,
 raised after the one that produced it has finished. Until that lane is
 deployed on a repository, a staged review stays in the artifact and
 nothing carries it across.
+
+Deploying it does more than rescue a fork's review. `pr-auto-review.yml`
+asks [`review-delivery-mode`](actions.md#review-delivery-mode), on every
+run, whether this repository has a live publisher watching the workflow
+the reviewer is running in; where it has, every one of the repository's
+own pull request reviews is staged too, and the comment arrives from the
+publisher's run rather than from the reviewer's job. So landing the stub
+changes where all of a repository's reviews come from, not just the ones
+it could not post before.
 
 The lane is in two halves, for a reason worth knowing before you
 deploy it. The logic is this repository's
@@ -817,8 +826,15 @@ jobs:
       event_head_sha: ${{ github.event.workflow_run.head_sha }}
 ```
 
-Four things about that are load bearing:
+Five things about that are load bearing:
 
+* **The workflow name is matched literally, and a mismatch is quiet.**
+  `review-delivery-mode` compares `workflows:` against the running
+  workflow's `name:` character for character -- `Functional Tests` is
+  not `Functional tests`. A stub naming the wrong one looks deployed,
+  never fires, and leaves the repository on `inline` delivery: nothing
+  goes red, nothing is staged, and the only place it is said is the
+  reviewer job's own summary. Check it there after the stub merges.
 * **No `branches:` filter on the trigger.** A fork's head branch is
   named whatever the contributor chose, and a filter on branch names
   would skip exactly the pull requests this exists for. The job's

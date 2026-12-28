@@ -1525,12 +1525,26 @@ class ReviewWorkflowGuardTest(unittest.TestCase):
         self.assertEqual(step.get('id'), 'delivery')
         with_ = step.get('with') or {}
         self.assertEqual(' '.join(str(with_.get('ci-workflow', '')).split()), '${{ github.workflow }}')
+        # An unsupplied required input does not reliably fail a
+        # composite action's run: the probe would go on with an empty
+        # GH_TOKEN, every gh api call would fail, and the answer would
+        # be a warned inline -- today's behaviour, silently, which is
+        # the degradation this whole test exists to catch.
+        self.assertEqual(' '.join(str(with_.get('github-token', '')).split()), '${{ github.token }}')
         # Skipped for a fork, whose delivery is a constant above.
         self.assertIn('github.event.pull_request.head.repo.full_name == github.repository',
                       ' '.join(str(step.get('if', '')).split()))
+        # Without this the reviewer step, whose if: carries no always(),
+        # is skipped when the probe exits non-zero: a broken probe would
+        # cost the review rather than the publisher.
+        self.assertIn(step.get('continue-on-error'), (True, 'true'))
+        # The action is composite, so its own steps cannot be bounded
+        # and the job's hour is the only other limit.
+        self.assertEqual(step.get('timeout-minutes'), 5)
         with open(os.path.join(REPO_ROOT, 'review-delivery-mode', 'action.yml')) as f:
             action = yaml.safe_load(f)
         self.assertIn('ci-workflow', action['inputs'])
+        self.assertIn('github-token', action['inputs'])
         self.assertIn('delivery', action['outputs'])
 
     def test_the_re_review_trigger_ignores_bot_comments(self):

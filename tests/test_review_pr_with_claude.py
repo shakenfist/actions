@@ -1432,6 +1432,19 @@ class BundleDeliveryTest(GateHarness, unittest.TestCase):
                 self.assertIn("delivery '%s' is not" % delivery, run.log)
                 self.assertNoBundle()
 
+    def test_an_empty_delivery_value_posts_inline_without_a_warning(self):
+        # This is what a failed probe hands pr-auto-review.yml: the step
+        # runs under continue-on-error, so its output is empty, the
+        # expression passes '' through, and the fallback has to be this
+        # rather than a guess. Not a warning: an empty value is the
+        # documented way to say 'as the reviewer always did', not a typo
+        # the caller should see named back at them.
+        run = self.run_script(INPUT_DELIVERY='', INPUT_BUNDLE_DIR=self.bundle_dir)
+        self.assertReviewed(run)
+        self.assertNotIn("delivery ''", run.log)
+        self.assertNotIn('Warning: delivery', run.log)
+        self.assertNoBundle()
+
     def test_artifact_delivery_with_nowhere_to_stage_posts_inline(self):
         # Only this repository's own bug reaches it, and the review is
         # worth more posted from a job that can than discarded.

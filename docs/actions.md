@@ -394,21 +394,26 @@ make, and -- on a handler path -- its reason, plus the marker the
 duplicate check below matches on where that path carries one. The
 directory is uploaded as the `pr-review-bundle` artifact, which
 expires 14 days after the run: long enough that a review staged on a
-Friday is still there on Monday, because until a publisher is live a
-person downloading it is how the review reaches anyone.
+Friday is still there on Monday, which is what a person downloading it
+has to rely on where no publisher is live.
 
-**Nothing in the fleet publishes that bundle yet**, so for now
-`artifact` means a review a maintainer downloads rather than one the
-pull request carries. `pr-auto-review.yml` chooses it anyway for a
-head on a fork, because there the choice is not between the artifact
+What posts it is
+[`pr-review-publish.yml`](#the-publishing-workflow), which an adopter
+reaches by landing the stub from
+[docs/consuming.md](consuming.md#publishing-a-staged-review) on its
+default branch. Where that stub is live, `artifact` means a review the
+pull request carries, posted by the publisher rather than by the job
+that rendered it; where it is not, it means a review a maintainer
+downloads. `pr-auto-review.yml` chooses `artifact` for a head on a
+fork either way, because there the choice is not between the artifact
 and a comment: on a public repository a fork's `pull_request` run
 holds a read-only `GITHUB_TOKEN` whatever `permissions:` the caller
 grants, so posting is refused and the review is rendered, paid for
 and discarded. (A private repository can be configured to send a
 write token to a fork's run, and there `inline` would still work.) The
 artifact is the only outcome that keeps it. For a head in the
-repository itself the token can post, so `inline` stays the better
-choice until a publisher is live on the default branch.
+repository itself the token can post, so that head moves to `artifact`
+only where the probe found a publisher watching this run's workflow.
 
 What it is for is the one case `inline` cannot serve. GitHub hands a
 `pull_request` run whose head is a fork a read-only token, and a
@@ -465,7 +470,8 @@ comment becomes a `comment` bundle and a review a `review` one,
 carrying the same body, and the job summary is written either way.
 Whether the pull request ever sees it is then down to whatever
 publishes the bundle, including the duplicate check described after
-the table, and nothing publishes one yet.
+the table -- in the fleet, the publisher stub on that repository's own
+default branch, where one is live.
 
 | Outcome | Job | What happens |
 |---|---|---|

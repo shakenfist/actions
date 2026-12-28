@@ -59,9 +59,12 @@ inputs:
       that no permissions: block can raise, so posting from this job
       cannot work there at all; pr-auto-review.yml passes "artifact"
       for such a head because the alternative is a review rendered,
-      paid for and discarded. Nothing publishes a bundle yet, so for
-      every other head "inline" stays the better choice until a
-      publisher is live on the repository's default branch.
+      paid for and discarded. Every other head posts perfectly well, so
+      pr-auto-review.yml moves it to "artifact" only where the
+      review-delivery-mode probe found a publisher stub live on that
+      repository's default branch and watching the run's own workflow;
+      elsewhere the bundle is a review a maintainer downloads, which is
+      worse than the comment "inline" already posts.
     required: false
     default: 'inline'
 

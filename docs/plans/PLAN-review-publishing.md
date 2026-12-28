@@ -757,10 +757,26 @@ recorded here with the CI workflow name each stub has to match:
 The template ships `Functional tests`, which is right for 8 of the 22,
 and instar's differs from it only in case.
 
+shakenfist/actions is the twenty-third and is not in that table, because
+it is the callee as well as a caller: `ci.yml` (`name: CI`) calls
+`pr-auto-review.yml` by relative path, so from the next merge every pull
+request here probes this repository. It is the one repository that
+cannot adopt a stub, because `.github/workflows/pr-review-publish.yml`
+is already occupied -- by the reusable workflow the stubs call, `on:
+workflow_call`. The probe read that as a publisher watching nothing and
+warned about it on every pull request, which would have put the one
+alarm this design has for 'a publisher exists and silently watches the
+wrong thing' permanently in front of the people trained to read it. A
+file at that path with no `workflow_run` trigger is now 'not a publisher
+stub' and a quiet `inline`; the warning is kept for the case it was
+built for, a trigger that is there and names the wrong workflow or
+nothing readable.
+
 *Cover.* `review-delivery-mode` is a fifth action no pull request can
 integration-test, so `tests/test_review_delivery_mode.py` is the whole
-of its pre-merge cover: 28 tests, each named for the answer it pins,
-and 17 mutants all killed. The mutants worth naming are the four that
+of its pre-merge cover: 32 tests, each named for the answer it pins,
+and 26 mutants all killed (17 for the probe, 9 for the wiring and the
+not-a-stub distinction). The mutants worth naming are the four that
 each turn a refusal back into an `artifact` -- no stub at all, a stub
 watching another workflow, a trigger that cannot be read, and GitHub
 being unaskable -- because each is a way for every review in a
@@ -775,7 +791,13 @@ instead. The guard in `tests/test_workflow_references.py` is the cover
 for the wiring: it pins the delivery expression by value and the probe
 step's own `if:`, because dropping that step leaves the output empty,
 which reads as `inline` -- reviews keep posting and nothing goes red
-while the publisher quietly stops being reached.
+while the publisher quietly stops being reached. It also pins the
+probe step's `continue-on-error:`, its `timeout-minutes:` and the token
+it is passed, each of which fails the same silent way: without the
+first a probe that exits non-zero skips the reviewer entirely, because
+the reviewer step's `if:` carries no `always()`; without the token a
+composite action does not reliably refuse the run, so every `gh api`
+call fails and the answer is a warned `inline`.
 
 *Why the phase is two pull requests.* This repository's own `ci.yml`
 calls `pr-auto-review.yml` by relative path, so a pull request that

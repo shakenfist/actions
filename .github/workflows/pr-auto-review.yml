@@ -200,11 +200,23 @@ jobs:
       # Only for a same-repository head. A fork's review is staged
       # whatever this would answer, so asking would spend an API call on
       # a result the expression below discards.
+      #
+      # continue-on-error because a broken probe must cost the publisher
+      # rather than the review: the next step's if: carries no always(),
+      # so a hard failure here would skip the reviewer entirely and
+      # leave 22 repositories green and silent. Failing leaves the
+      # output empty, which the expression below passes through and the
+      # action reads as inline. timeout-minutes because the action is
+      # composite and its own steps cannot carry one, so a wedged
+      # gh api would otherwise hold a claude-code runner for the job's
+      # full hour without ever reaching the reviewer.
       - name: Decide how the review is delivered
         id: delivery
         if: >-
           steps.check_bot.outputs.is_bot != 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        timeout-minutes: 5
         uses: shakenfist/actions/review-delivery-mode@main
         with:
           ci-workflow: ${{ github.workflow }}
@@ -242,10 +254,10 @@ jobs:
           # publisher where the probe found one live -- this workflow
           # is called by every project in the fleet and can see no
           # project's default branch from its own tree. An empty
-          # answer, from a skipped or failed probe, reaches the action
-          # as an unusable value and falls back to inline.
-          # docs/actions.md, "review-delivery-mode", says why that
-          # asymmetry is the design rather than caution.
+          # answer, from a probe that failed hard under
+          # continue-on-error, reaches the action as '' and posts
+          # inline. docs/actions.md, "review-delivery-mode", says why
+          # that asymmetry is the design rather than caution.
           delivery: >-
             ${{ github.event.pull_request.head.repo.full_name
                 != github.repository && 'artifact'
