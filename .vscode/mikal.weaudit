@@ -819,6 +819,18 @@
     {
       "path": "tools/apt-install.sh",
       "author": "mikal"
+    },
+    {
+      "path": "dnf-wrapper/action.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "dnf-wrapper",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/dnf.sh",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],

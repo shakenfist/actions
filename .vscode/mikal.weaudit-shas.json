@@ -253,6 +253,10 @@
       "sha": "116f874cb8207836eef1ea481969f6320027bae5",
       "date": "2026-12-05"
     },
+    "dnf-wrapper/action.yml": {
+      "sha": "786e7291619be4964cb986c0d6c44d974fe1d0fb",
+      "date": "2026-12-29"
+    },
     "docs/component-docs.md": {
       "sha": "7e19199da2322a054001404ca6020b62e1476caf",
       "date": "2026-12-11"
@@ -620,6 +624,10 @@
     "tools/deploy-collection.sh": {
       "sha": "62afccd244dd1f6891acfb8418a8ba94075347ca",
       "date": "2026-12-09"
+    },
+    "tools/dnf.sh": {
+      "sha": "3c260eb17ff142d417f1968dbb0cf689f1ca0a05",
+      "date": "2026-12-29"
     },
     "tools/event_statistics.py": {
       "sha": "4e22166ac4d4cbaf9bc4593b2a78fc68dc538a4e",
