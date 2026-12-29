@@ -759,6 +759,86 @@
     {
       "path": "docs/component-docs.md",
       "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/canary.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/mermaid-lint.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/pr-re-review.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/pr-review-publish.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/fork-posture.json",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible/proxmox-single-node.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "ansible",
+      "author": "mikal"
+    },
+    {
+      "path": "apt-install/action.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "apt-install",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/apt-get.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/apt-install.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "dnf-wrapper/action.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "dnf-wrapper",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/dnf.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/ci.md",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/ansible.md",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_publish_pr_review.py",
+      "author": "mikal"
+    },
+    {
+      "path": "review-pr-with-claude/live-mention.py",
+      "author": "mikal"
+    },
+    {
+      "path": "review-pr-with-claude/review-pr-with-claude.sh",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
