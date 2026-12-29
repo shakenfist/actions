@@ -33,10 +33,6 @@
       "sha": "7bab766ab0e42bdeda9ec11002b1e8ba0738ecfe",
       "date": "2026-12-29"
     },
-    ".github/workflows/pr-auto-review.yml": {
-      "sha": "79e54bb1b2c7b8f7e628d26e44ede4203226e3ac",
-      "date": "2026-12-29"
-    },
     ".github/workflows/pr-re-review.yml": {
       "sha": "0f38d90143c93506f8c823ca6baf6ed2c7eef132",
       "date": "2026-12-29"
@@ -257,10 +253,6 @@
       "sha": "786e7291619be4964cb986c0d6c44d974fe1d0fb",
       "date": "2026-12-29"
     },
-    "docs/actions.md": {
-      "sha": "6994cfaeb25012e4c782696a6658ee9cfc797b11",
-      "date": "2026-12-29"
-    },
     "docs/ansible.md": {
       "sha": "45e15b9b1bc2ce738f16b6796f3fd34bfad1a49e",
       "date": "2026-12-29"
@@ -272,10 +264,6 @@
     "docs/component-docs.md": {
       "sha": "7e19199da2322a054001404ca6020b62e1476caf",
       "date": "2026-12-11"
-    },
-    "docs/consuming.md": {
-      "sha": "36f8439b38f387bff8cf0f5b188f5c3490604959",
-      "date": "2026-12-29"
     },
     "etc/ovirt-45-rocky-8-answers.conf.j2": {
       "sha": "4802c385bd667ac7a7dd9fa7dda3f85df861f3bc",
@@ -313,6 +301,10 @@
       "sha": "bffe7451e2e92812222d937143b4be0c1304db47",
       "date": "2026-12-08"
     },
+    "review-pr-with-claude/live-mention.py": {
+      "sha": "e6f79bcaf276ecc2b231d49e2c0ca899343add07",
+      "date": "2026-12-29"
+    },
     "review-pr-with-claude/render-review.py": {
       "sha": "390ef753cb5a8fc218ba730a4ed374e73d7337b0",
       "date": "2026-10-21"
@@ -320,6 +312,10 @@
     "review-pr-with-claude/render-unparsed-review.py": {
       "sha": "0807b924d442ef0ddb0468a2abaf74fd370d65c8",
       "date": "2026-10-21"
+    },
+    "review-pr-with-claude/review-pr-with-claude.sh": {
+      "sha": "8fcfd64ef749bbf4a161286ce5b5975d8b94dbd2",
+      "date": "2026-12-29"
     },
     "review-pr-with-claude/review-schema.json": {
       "sha": "dd58b84b2814e65409beeece854a416eee6ab267",
@@ -480,6 +476,10 @@
     "tests/test_proxmox_shell_validation.py": {
       "sha": "3ea84b2626370801ea977d0aaa6182ff01848d24",
       "date": "2026-12-10"
+    },
+    "tests/test_publish_pr_review.py": {
+      "sha": "553206d42cef09c56113ca6703ed7552f5929c2c",
+      "date": "2026-12-29"
     },
     "tests/test_render_review.py": {
       "sha": "08a529c95c20ebcce76834d9f49af4eb8eacb872",

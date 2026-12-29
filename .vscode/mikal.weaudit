@@ -773,10 +773,6 @@
       "author": "mikal"
     },
     {
-      "path": ".github/workflows/pr-auto-review.yml",
-      "author": "mikal"
-    },
-    {
       "path": ".github/workflows/pr-re-review.yml",
       "author": "mikal"
     },
@@ -785,15 +781,7 @@
       "author": "mikal"
     },
     {
-      "path": ".github/workflows",
-      "author": "mikal"
-    },
-    {
       "path": ".github/fork-posture.json",
-      "author": "mikal"
-    },
-    {
-      "path": ".github",
       "author": "mikal"
     },
     {
@@ -837,15 +825,19 @@
       "author": "mikal"
     },
     {
-      "path": "docs/actions.md",
-      "author": "mikal"
-    },
-    {
       "path": "docs/ansible.md",
       "author": "mikal"
     },
     {
-      "path": "docs/consuming.md",
+      "path": "tests/test_publish_pr_review.py",
+      "author": "mikal"
+    },
+    {
+      "path": "review-pr-with-claude/live-mention.py",
+      "author": "mikal"
+    },
+    {
+      "path": "review-pr-with-claude/review-pr-with-claude.sh",
       "author": "mikal"
     }
   ],
