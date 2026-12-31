@@ -29,9 +29,17 @@
       "sha": "6bb70013d218e996be652d09b3a832c9fa899a93",
       "date": "2026-12-08"
     },
+    ".github/workflows/mermaid-lint-adopter.yml": {
+      "sha": "ee2fc8f08bc5b08ff0e2d41fc00e574e42d29eae",
+      "date": "2026-12-31"
+    },
     ".github/workflows/mermaid-lint.yml": {
       "sha": "7bab766ab0e42bdeda9ec11002b1e8ba0738ecfe",
       "date": "2026-12-29"
+    },
+    ".github/workflows/pr-auto-review.yml": {
+      "sha": "a11debbb2181a7a283eb3957d338f2422e0fc9fc",
+      "date": "2026-12-31"
     },
     ".github/workflows/pr-re-review.yml": {
       "sha": "0f38d90143c93506f8c823ca6baf6ed2c7eef132",
@@ -60,6 +68,34 @@
     ".gitleaks.toml": {
       "sha": "f61220423c5baa31181a03a86a006a4a1462ab55",
       "date": "2026-12-09"
+    },
+    ".pre-commit-config.yaml": {
+      "sha": "e9a9ebd04b675ea49dc958a968799bbf24fde827",
+      "date": "2026-12-31"
+    },
+    "AGENTS.md": {
+      "sha": "9524a0240783926779ea8fb2c30b10416136a06a",
+      "date": "2026-12-31"
+    },
+    "ARCHITECTURE.md": {
+      "sha": "72240a0ce905c077a5007c0296aefa6530549665",
+      "date": "2026-12-31"
+    },
+    "MERGE-TEMPLATE.md": {
+      "sha": "5f8234770f867c9eaaebc7907d0b0a996e1dbef2",
+      "date": "2026-12-31"
+    },
+    "PUSH-AUDIT.md": {
+      "sha": "505d9ad94ab4c6935ec1e5968c20fb08da34a6c4",
+      "date": "2026-12-31"
+    },
+    "README.md": {
+      "sha": "070e17f85d2199efd6807ae66134cf780cfaf28a",
+      "date": "2026-12-31"
+    },
+    "REVIEW-STATE-TEMPLATE.md": {
+      "sha": "f1c6108d980ab260817942ffc9c08a97bf1cc045",
+      "date": "2026-12-31"
     },
     "SECURITY.md": {
       "sha": "85a3dfb5efb7dc49ad45b31cf94f0e8fbd2b6e64",
@@ -253,6 +289,10 @@
       "sha": "786e7291619be4964cb986c0d6c44d974fe1d0fb",
       "date": "2026-12-29"
     },
+    "docs/actions.md": {
+      "sha": "b6b59bea91d628a00a79a730e57b7911765993a3",
+      "date": "2026-12-31"
+    },
     "docs/ansible.md": {
       "sha": "45e15b9b1bc2ce738f16b6796f3fd34bfad1a49e",
       "date": "2026-12-29"
@@ -264,6 +304,10 @@
     "docs/component-docs.md": {
       "sha": "7e19199da2322a054001404ca6020b62e1476caf",
       "date": "2026-12-11"
+    },
+    "docs/consuming.md": {
+      "sha": "045220a9ed7bd1baa152ac8929bf0f13c858810e",
+      "date": "2026-12-31"
     },
     "etc/ovirt-45-rocky-8-answers.conf.j2": {
       "sha": "4802c385bd667ac7a7dd9fa7dda3f85df861f3bc",
@@ -289,6 +333,10 @@
       "sha": "eeb08c4578bad758d4b154e1580af1d7eb39aac5",
       "date": "2026-10-21"
     },
+    "publish-pr-review/action.yml": {
+      "sha": "5553844ce80ac2c07b305a2319c411d15ac1f392",
+      "date": "2026-12-31"
+    },
     "renovate.json": {
       "sha": "6f63958e9d9e4ef8b07cfad94ed067f862608517",
       "date": "2026-12-05"
@@ -296,6 +344,14 @@
     "require-ci-success/action.yml": {
       "sha": "913406c1f86b95daf2f2e0e7f0e0d5c75ee44ed1",
       "date": "2026-10-21"
+    },
+    "review-delivery-mode/action.yml": {
+      "sha": "9e708a0045eac8fa1351af85b216dced66c726e8",
+      "date": "2026-12-31"
+    },
+    "review-pr-with-claude/action.yml": {
+      "sha": "f19d923fb786be19a2ac43a48416c5adcae347f2",
+      "date": "2026-12-31"
     },
     "review-pr-with-claude/extract-review-json.py": {
       "sha": "bffe7451e2e92812222d937143b4be0c1304db47",
@@ -361,9 +417,17 @@
       "sha": "d862de418dd261ecb35dae01dfa0590745fd0ba4",
       "date": "2026-12-09"
     },
+    "tests/test_apt_install.py": {
+      "sha": "4a1a8a916521111cea41e3704941e42ff226ab91",
+      "date": "2026-12-31"
+    },
     "tests/test_cache_action_archives.py": {
       "sha": "2a33a8d5986f4ed7a1b0e161519da6ed9aef9b8c",
       "date": "2026-11-19"
+    },
+    "tests/test_capacity_wait.py": {
+      "sha": "92cd885c62a174607d289b71fd4cdaf94d03dd36",
+      "date": "2026-12-31"
     },
     "tests/test_check_dist.py": {
       "sha": "09abfef885f3a4c2294af817400692033dd6be19",
@@ -425,6 +489,10 @@
       "sha": "b8f5a7cf731d0d554e19203dc7a049a7fbbdd181",
       "date": "2026-12-11"
     },
+    "tests/test_dnf_wrapper.py": {
+      "sha": "5672366f40e1b0663cdc65cd34104dcfeaf1f20e",
+      "date": "2026-12-31"
+    },
     "tests/test_documentation_links.py": {
       "sha": "72342d376d1ec685076d50c0bb8f8982e06d3a40",
       "date": "2026-09-07"
@@ -437,6 +505,10 @@
       "sha": "18320d295ccea5a421bea22203680ec22e1dc8fd",
       "date": "2026-12-09"
     },
+    "tests/test_live_mention.py": {
+      "sha": "802f579cfd2a54c7db9377a9d7247d18b3565ee0",
+      "date": "2026-12-31"
+    },
     "tests/test_mermaid_lane.py": {
       "sha": "8d80bdb08a010283c3086f060f96ff5d52a38a3f",
       "date": "2026-12-05"
@@ -448,6 +520,10 @@
     "tests/test_mesh_interface.py": {
       "sha": "df93f0d1c703c5a38b2745105b409c945564091f",
       "date": "2026-09-30"
+    },
+    "tests/test_pr_review_publish_lane.py": {
+      "sha": "2ca9865e2c2fc36ac729435d5c413070a9d8bdb3",
+      "date": "2026-12-31"
     },
     "tests/test_pr_review_ref.py": {
       "sha": "92755b841f125b2cbab79601cb4041986c2e7702",
@@ -501,6 +577,14 @@
       "sha": "31f31aaaa4740c5699886c04686f73629a22dcd2",
       "date": "2026-10-22"
     },
+    "tests/test_review_delivery_mode.py": {
+      "sha": "ccba8816382964021f86b5aaddf1e7b89ee9261e",
+      "date": "2026-12-31"
+    },
+    "tests/test_review_pr_with_claude.py": {
+      "sha": "e4072a5017bc5abd648de4546f7237e07393c98f",
+      "date": "2026-12-31"
+    },
     "tests/test_run_remote.py": {
       "sha": "a0778f7c03c11c37d2472b12fe3ffa6ff7facacf",
       "date": "2026-09-07"
@@ -528,6 +612,10 @@
     "tests/test_vip_reservation.py": {
       "sha": "cd5f1ccbb843737639899242acd0d4ccfcb70608",
       "date": "2026-09-19"
+    },
+    "tests/test_workflow_references.py": {
+      "sha": "a831b96cebc2985abbc9fd90abeac6350f629c1d",
+      "date": "2026-12-31"
     },
     "tools/ansible-galaxy-retry.sh": {
       "sha": "9561c81a7da0c7e2fdbb1dde005f443568288ff0",
@@ -725,6 +813,10 @@
       "sha": "b5c0abad3b7689631413abaa75f6c62fc4709af0",
       "date": "2026-12-09"
     },
+    "tools/publish-pr-review.sh": {
+      "sha": "e7fdce3ce18cdeb60b5b82d13ef4a29400c0473d",
+      "date": "2026-12-31"
+    },
     "tools/report-canary-outage.sh": {
       "sha": "94c3ccf6b28dff5a05e70803a0fc9f178b269b76",
       "date": "2026-12-09"
@@ -740,6 +832,10 @@
     "tools/require-ci-success.py": {
       "sha": "de9ce7ccd838d85a523ab34a55ff9f7903e2e22f",
       "date": "2026-10-21"
+    },
+    "tools/review-delivery-mode.py": {
+      "sha": "6cfd5c7ed3e7f0549821936f0a0b8a5a23cd468e",
+      "date": "2026-12-31"
     },
     "tools/review-tracking.sh": {
       "sha": "fcadd30b9cea7aec8c747c7f43ef1864bc01bbef",
