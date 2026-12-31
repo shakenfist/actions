@@ -1,20 +1,13 @@
 # Reusable workflow: renders every mermaid diagram in the calling
 # repository's tracked markdown and fails on any that does not parse.
 # Callers need a trigger with their own path filter and a uses: line
-# (docs/consuming.md, "Adding the mermaid diagram lint").
+# (docs/consuming.md, "Adding the mermaid diagram lint"). The trigger
+# stays with the caller because GitHub resolves on: in the caller's
+# repository and nowhere else.
 #
 # This is the adopters' entry point. mermaid-lint.yml beside it is this
 # repository's own lane, which cannot be shared: it calls ./mermaid-lint
-# relatively so that a pull request tests its own checker, and it carries
-# two checks over files only this repository has.
-#
-# The work is the mermaid-lint composite action. What lives here rather
-# than in the action is everything a composite action cannot set --
-# runs-on, timeout-minutes, concurrency, permissions and the checkout --
-# which is why an adopter calling the action directly had to carry all of
-# it, in nine copies that then drifted. What stays with the caller is the
-# trigger and its path filter, because GitHub resolves those in the
-# caller's repository and nowhere else.
+# relatively so that a pull request tests its own checker.
 #
 # Callers must not pass "secrets: inherit": the action calls no API and
 # the checkout keeps no token, so an inherit would hand every caller
