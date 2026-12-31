@@ -616,6 +616,68 @@ purpose, so for it the failed-unit, restart and unit-exit checks are
 skipped. The kernel and C++ checks still run, since a segfault is a
 fault whatever the job.
 
+## Adding the mermaid diagram lint
+
+Call `mermaid-lint-adopter.yml` as a job. Everything the lane needs --
+the runner, the timeout, the concurrency group, the permissions, the
+fork guard and the checkout -- is in the called workflow, so the caller
+is its trigger and one `uses:` line:
+
+```yaml
+name: Mermaid lint
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+    paths:
+      - '**.md'
+      - '.github/workflows/mermaid-lint.yml'
+      - 'tools/mermaid-lint-exclude'
+      - '!REVIEWS.md'
+  pull_request:
+    paths:
+      - '**.md'
+      - '.github/workflows/mermaid-lint.yml'
+      - 'tools/mermaid-lint-exclude'
+      - '!REVIEWS.md'
+  workflow_dispatch:
+
+jobs:
+  mermaid-lint:
+    uses: shakenfist/actions/.github/workflows/mermaid-lint-adopter.yml@main
+```
+
+Do not pass `secrets: inherit`: the action calls no API and its
+checkout keeps no token, so an inherit hands every secret the
+repository holds to a workflow in another one for no benefit.
+
+The trigger is the caller's and cannot move here, because GitHub
+resolves `on:` and its path filters in the repository the workflow file
+sits in. That makes the path filter the one line a repository
+legitimately adapts -- `shakenfist/shakenfist` excludes
+`'!docs/components/**'`, a tree of generated pages -- and a later
+pattern wins, so an exclusion goes last.
+
+The lint reads every tracked markdown file on every run rather than the
+changed ones, because a diagram can also be broken by a mermaid upgrade
+that no diff touches. A repository with somebody else's documentation
+vendored into it names that tree in `tools/mermaid-lint-exclude`, which
+the checker reads from the caller's own checkout.
+
+Keep `tools/mermaid-lint.sh`. It is not what CI runs -- it is the
+wrapper that finds a clone of this repository and runs the same checker
+by hand, which is the command `AGENTS.md` gives a developer -- and
+`shakenfist/development` holds it to its template byte for byte, so
+copy that file rather than editing one.
+
+This repository's own `mermaid-lint.yml` is not this workflow and is
+not a caller of it. It calls `./mermaid-lint` relatively, so that a
+pull request here tests the checker it ships rather than the one
+already published, and it carries two checks over files only this
+repository has.
+
 ## Adding a bot-triggered workflow
 
 `pr-bot-trigger` turns an `@shakenfist-bot` pull request comment into a

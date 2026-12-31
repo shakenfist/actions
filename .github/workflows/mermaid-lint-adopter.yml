@@ -1,0 +1,70 @@
+# Reusable workflow: renders every mermaid diagram in the calling
+# repository's tracked markdown and fails on any that does not parse.
+# Callers need a trigger with their own path filter and a uses: line
+# (docs/consuming.md, "Adding the mermaid diagram lint").
+#
+# This is the adopters' entry point. mermaid-lint.yml beside it is this
+# repository's own lane, which cannot be shared: it calls ./mermaid-lint
+# relatively so that a pull request tests its own checker, and it carries
+# two checks over files only this repository has.
+#
+# The work is the mermaid-lint composite action. What lives here rather
+# than in the action is everything a composite action cannot set --
+# runs-on, timeout-minutes, concurrency, permissions and the checkout --
+# which is why an adopter calling the action directly had to carry all of
+# it, in nine copies that then drifted. What stays with the caller is the
+# trigger and its path filter, because GitHub resolves those in the
+# caller's repository and nowhere else.
+#
+# Callers must not pass "secrets: inherit": the action calls no API and
+# the checkout keeps no token, so an inherit would hand every caller
+# secret to another repository's workflow at a moving @main for nothing.
+
+name: Mermaid lint
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  mermaid-lint:
+    name: Mermaid lint
+    # A fork can edit the caller's trigger and this guard reaches it
+    # through the caller's event, so this is defence in depth rather than
+    # the boundary -- the boundary is GitHub's fork workflow approval.
+    # The job runs a container over the pull request's own checkout on a
+    # self-hosted runner, which is what makes it worth both.
+    if: |
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    # Not `static`: that pool is mixed and a job there cannot rely on
+    # having a docker daemon. The `s` size is enough -- the work is one
+    # container rendering a handful of diagrams. A job with no matching
+    # runner queues rather than fails, and timeout-minutes does not cover
+    # queue time (docs/ci.md, "One operational note on runner labels").
+    runs-on: [self-hosted, vm, debian-13-docker, s]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    # Keyed on the caller's workflow and ref, so two pushes to one branch
+    # supersede each other and two repositories never do.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-mermaid-lint
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      # persist-credentials: false because the checkout is mounted into a
+      # third-party container. The mount is read-only, but a token in the
+      # tree would still be readable by anything in the image.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # At @main rather than relatively: a called workflow resolves a
+      # relative uses: against the caller's checkout, which is the
+      # adopter's repository and holds no action. The ref is this file's
+      # own, so the action and the checker come from the same commit as
+      # these steps.
+      - name: Lint mermaid diagrams
+        uses: shakenfist/actions/mermaid-lint@main
