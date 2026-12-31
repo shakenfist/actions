@@ -309,7 +309,7 @@ an error -- `gh issue list` exits 0 with no output, having filtered on a
 label the API does not know.
 
 **The canary is not gated on cluster headroom.** Every probed job --
-the functional one, and since D3 the ansible-modules one --
+the functional one and the ansible-modules one --
 ends in a cluster headroom verdict, and the verdict can fail a job only
 when its caller passes `headroom_gate` truthy -- see
 `tools/ci_headroom_verdict.sh`. The canary passes `false`: the band is
