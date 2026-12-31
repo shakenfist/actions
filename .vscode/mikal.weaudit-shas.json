@@ -17,6 +17,10 @@
       "sha": "ae14734502debeded072a7e3d027265dba782ca2",
       "date": "2026-12-29"
     },
+    ".github/workflows/codeql-analysis.yml": {
+      "sha": "f2420b13135b367a74188b2dd6c5022c1eeac8e7",
+      "date": "2027-01-01"
+    },
     ".github/workflows/export-repo-config.yml": {
       "sha": "0f9c4f50977c79de7ca71fcf70a15d3e2b6d1551",
       "date": "2026-12-08"
@@ -64,6 +68,10 @@
     ".gitleaks.toml": {
       "sha": "f61220423c5baa31181a03a86a006a4a1462ab55",
       "date": "2026-12-09"
+    },
+    ".pre-commit-config.yaml": {
+      "sha": "03ed2e0734b2d156c7a28bb8b264628e360ece56",
+      "date": "2027-01-01"
     },
     "AGENTS.md": {
       "sha": "9524a0240783926779ea8fb2c30b10416136a06a",
