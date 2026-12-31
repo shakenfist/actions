@@ -83,9 +83,11 @@ runs:
         # is how a degraded build goes unnoticed. This raises an annotation
         # instead, and never fails the step: a collection without the option
         # is expected on a branch cut before shakenfist/shakenfist#4746, and
-        # D5 of the slim preflight replay plan exists so those branches still
-        # build. Asking twice costs one ansible-doc and keeps the step and
-        # the play independent of each other.
+        # the topology include asks ansible-doc whether the installed
+        # sf_instance has the option and omits it when it does not -- Ansible
+        # rejects an option the module does not know even when it is false --
+        # so those branches still build. Asking twice costs one ansible-doc
+        # and keeps the step and the play independent of each other.
         tools/probe-await-placement.py --annotate
 
         ansible-playbook -i /home/debian/ansible-hosts \

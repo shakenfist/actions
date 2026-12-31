@@ -1529,14 +1529,14 @@ class ReviewWorkflowGuardTest(unittest.TestCase):
         self.assertIn('delivery', declared)
 
     def test_the_automatic_lane_asks_whether_a_publisher_is_live(self):
-        # review-delivery-mode is what keeps D2 true: a same-repository
-        # head is staged only where the adopter's own default branch
-        # carries a publisher watching this workflow. Dropping the step
-        # leaves steps.delivery.outputs.delivery empty, which the action
-        # reads as inline -- reviews keep posting, so nothing goes red --
-        # and the publisher silently stops being reached. Passing the
-        # callee's own workflow name instead of the caller's matches no
-        # stub anywhere, with the same silence.
+        # review-delivery-mode is what keeps the flip to artifact delivery
+        # additive: a same-repository head is staged only where the adopter's
+        # own default branch carries a publisher watching this workflow.
+        # Dropping the step leaves steps.delivery.outputs.delivery empty,
+        # which the action reads as inline -- reviews keep posting, so
+        # nothing goes red -- and the publisher silently stops being
+        # reached. Passing the callee's own workflow name instead of the
+        # caller's matches no stub anywhere, with the same silence.
         steps = self.steps_using(self.AUTO, 'shakenfist/actions/review-delivery-mode')
         self.assertEqual(len(steps), 1)
         step = steps[0][1]

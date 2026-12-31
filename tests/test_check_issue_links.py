@@ -143,7 +143,7 @@ class EvaluateTestCase(unittest.TestCase):
         # The #3816 shape: prose closing an issue nobody claimed.
         missing, unexpected, _ = cil.evaluate(
             'scheduler-demand-guard-3813',
-            "none of D6's three positions closes #3565, because soft "
+            'none of the three proposed positions closes #3565, because soft '
             'affinity is never reached',
             [], closing_refs={3565})
         self.assertEqual([], missing)

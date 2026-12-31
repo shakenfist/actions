@@ -47,7 +47,9 @@ SLIM_TIER_FACTS = {
 }
 
 KERBSIDE_PROFILE = """\
-# A profile shaped like the one D6 of the kerbside deployer plan describes.
+# A profile shaped like shakenfist's kerbside-slim-tier profile: Kerbside on
+# sf2, a hypervisor outside the database tier, scraping the primary's mesh API
+# across hosts, with throwaway CI credentials committed in the file.
 groups:
   kerbside:
     hosts: [sf2]
