@@ -441,10 +441,6 @@
       "author": "mikal"
     },
     {
-      "path": ".github/workflows/codeql-analysis.yml",
-      "author": "mikal"
-    },
-    {
       "path": ".github/workflows/smoke-cluster.yml",
       "author": "mikal"
     },
@@ -881,10 +877,6 @@
       "author": "mikal"
     },
     {
-      "path": ".pre-commit-config.yaml",
-      "author": "mikal"
-    },
-    {
       "path": "review-pr-with-claude/action.yml",
       "author": "mikal"
     },
@@ -894,14 +886,6 @@
     },
     {
       "path": ".github/workflows/mermaid-lint-adopter.yml",
-      "author": "mikal"
-    },
-    {
-      "path": ".github/workflows",
-      "author": "mikal"
-    },
-    {
-      "path": ".github",
       "author": "mikal"
     },
     {
