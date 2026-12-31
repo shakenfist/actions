@@ -77,6 +77,7 @@ runner. The caller grants the token scope: a reusable workflow's
 | `pr-review-publish.yml` | Posts a staged review, called by an adopter's `workflow_run` stub |
 | `export-repo-config.yml` | Exports repository settings and rulesets, opens a PR on drift |
 | `issue-link-check.yml` | Fails a pull request that will not close the issues it says it fixes |
+| `mermaid-lint-adopter.yml` | Renders an adopter's diagrams, wrapping the `mermaid-lint` action in the job keys it cannot set |
 | `ci.yml` | This repository's own pull request checks |
 | `canary.yml` | This repository's post-merge integration check |
 | `proxmox-substrate.yml` | Pre-merge and weekly check of `deploy-proxmox-on-shakenfist`, filing an issue on drift |

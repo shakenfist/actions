@@ -1214,26 +1214,37 @@ class LaneConditionTest(unittest.TestCase):
         proxmox-substrate.yml both carry the guard and neither was
         covered.
 
-        Only lanes a pull request can trigger need it. A lane on push,
+        Only lanes a pull request can reach need it. A lane on push,
         schedule or workflow_dispatch runs on a ref somebody with write
         access produced, so github.event.pull_request is null there and
-        the guard would make the lane unconditionally false.
+        the guard would make the lane unconditionally false. A
+        workflow_call lane can be reached: it inherits the calling
+        workflow's event, so a caller triggered by pull_request runs it
+        on a fork's branch, which is why the guard is written in the
+        called workflow rather than left to each caller. Reading the
+        trigger alone would skip those, which is how a vm lane published
+        for adopters to call came to be unasserted.
         """
         found = []
+        called = []
         for name, text in workflows():
             parsed = yaml.safe_load(text)
             # 'on' is parsed as the boolean True by YAML 1.1.
             triggers = parsed.get(True) or parsed.get('on') or {}
             if isinstance(triggers, str):
                 triggers = {triggers: None}
-            if not ({'pull_request', 'pull_request_target'}
-                    & set(triggers)):
+            if not ({'pull_request', 'pull_request_target',
+                     'workflow_call'} & set(triggers)):
                 continue
+            reached_by_a_caller = not ({'pull_request', 'pull_request_target'}
+                                       & set(triggers))
             for job_name, job in (parsed.get('jobs') or {}).items():
                 runs_on = job.get('runs-on')
                 if not isinstance(runs_on, list) or 'vm' not in runs_on:
                     continue
                 found.append('%s:%s' % (name, job_name))
+                if reached_by_a_caller:
+                    called.append('%s:%s' % (name, job_name))
                 with self.subTest(workflow=name, job=job_name):
                     self.assertIn(
                         'github.event.pull_request.head.repo.full_name == '
@@ -1247,6 +1258,13 @@ class LaneConditionTest(unittest.TestCase):
             [f for f in found if not f.startswith('ci.yml:')],
             'the walk found VM lanes in ci.yml alone, so a lane in '
             'another workflow would again be unguarded and unreported')
+        # And reaching the called lanes is the other half: a lane
+        # published for adopters names no pull_request trigger of its
+        # own, so a walk reading triggers alone passes it by.
+        self.assertTrue(
+            called,
+            'the walk found no VM lane that only a caller can reach, so a '
+            'workflow_call lane would again be unguarded and unreported')
 
     def test_the_secret_scanner_does_not_consume_the_path_filter(self):
         # The rule this whole design rests on, stated in ci.yml's
@@ -1809,36 +1827,63 @@ class MermaidLintScopeTest(LaneWalk, unittest.TestCase):
                       'be green' % fixture)
         self.assertNotIn('!' + fixture, self.filter_paths())
 
-    def test_the_checkout_hands_no_token_to_the_container(self):
-        """The one VM lane that mounts its checkout into an image.
+    def test_no_lint_checkout_hands_a_token_to_the_container(self):
+        """Every lane that runs the lint, not the one named here first.
 
         test_every_vm_lane_carries_the_fork_guard covers the guard on
-        every lane; this is the part that is particular to this one. The
-        checkout is bind-mounted into a third-party container, so a
-        persisted GITHUB_TOKEN in .git/config is readable by anything in
-        the image. The mount is read-only, which stops the container
+        every lane; this is the part particular to these. The checkout
+        is bind-mounted into a third-party container, so a persisted
+        GITHUB_TOKEN in .git/config is readable by anything in the
+        image. The mount is read-only, which stops the container
         writing the tree, not reading a credential out of it.
 
-        Pinned here rather than generalised to every VM lane: the others
-        hand their checkout to nothing, and asserting it of them would
-        be asserting a property their steps do not need and changing
-        their checkouts to satisfy it.
+        Scoped to the lanes that run the lint rather than to every VM
+        lane: the others hand their checkout to nothing, so asserting it
+        of them would assert a property their steps do not need. Scoped
+        by what a job runs rather than by filename, because naming one
+        file is how the lane published for adopters to call went
+        unasserted while being the same shape.
         """
-        with open(os.path.join(WORKFLOW_DIR, 'mermaid-lint.yml')) as f:
-            job = yaml.safe_load(f)['jobs']['mermaid-lint']
-        self.assertEqual(job.get('permissions'), {'contents': 'read'},
-                         'the lane calls no API and keeps no token, so '
-                         'reading the repository is all it should be given')
-        checkouts = [s for s in job['steps']
-                     if 'actions/checkout' in str(s.get('uses', ''))]
-        self.assertTrue(checkouts, 'the lane checks nothing out')
-        for step in checkouts:
-            with self.subTest(step=step.get('uses')):
-                self.assertIs(
-                    (step.get('with') or {}).get('persist-credentials'),
-                    False,
-                    'this checkout keeps its credentials and is mounted '
-                    'into a third-party container')
+        lanes = self.lint_lanes()
+        self.assertEqual(
+            {'mermaid-lint.yml', 'mermaid-lint-adopter.yml'}, set(lanes),
+            'the walk no longer finds both lint lanes, so one of them is '
+            'running unasserted')
+        for name, job in sorted(lanes.items()):
+            with self.subTest(workflow=name):
+                self.assertEqual(
+                    job.get('permissions'), {'contents': 'read'},
+                    'the lane calls no API and keeps no token, so reading '
+                    'the repository is all it should be given')
+                checkouts = [s for s in job['steps']
+                             if 'actions/checkout' in str(s.get('uses', ''))]
+                self.assertTrue(checkouts, 'the lane checks nothing out')
+                for step in checkouts:
+                    with self.subTest(step=step.get('uses')):
+                        self.assertIs(
+                            (step.get('with') or {}).get(
+                                'persist-credentials'),
+                            False,
+                            'this checkout keeps its credentials and is '
+                            'mounted into a third-party container')
+
+    def lint_lanes(self):
+        """The jobs that run the checker, by workflow filename.
+
+        A job qualifies by the step it runs -- the action relatively, as
+        this repository's own lane does, or at a ref, as the adopter
+        workflow does -- so a third lane is covered by existing.
+        """
+        lanes = {}
+        for name, text in workflows():
+            for job in (yaml.safe_load(text).get('jobs') or {}).values():
+                for step in (job.get('steps') or []):
+                    uses = str(step.get('uses', ''))
+                    if (uses == './mermaid-lint'
+                            or uses.startswith(
+                                'shakenfist/actions/mermaid-lint@')):
+                        lanes[name] = job
+        return lanes
 
 
 class WorkflowPermissionsTest(unittest.TestCase):

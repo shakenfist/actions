@@ -29,6 +29,11 @@ jobs:
     # the boundary -- the boundary is GitHub's fork workflow approval.
     # The job runs a container over the pull request's own checkout on a
     # self-hosted runner, which is what makes it worth both.
+    # A pull_request_target caller passes the first disjunct and so is
+    # never compared. That is sound only while this workflow takes no ref
+    # input and its checkout takes the default ref, which under that event
+    # is the base: a fork's code never reaches the runner. An input
+    # selecting a ref would change that and needs the guard rewritten.
     if: |
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
