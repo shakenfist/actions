@@ -1698,8 +1698,15 @@ It needs a docker daemon on the runner and no token.
 
 **Usage:**
 
-In a workflow of its own, which is what the `mermaid-lint` template in
-`shakenfist/development` deploys:
+Two shapes, and a new adopter wants the first. Call the reusable
+workflow `mermaid-lint-adopter.yml`, which carries the job spelled out
+below -- see "Adding the mermaid diagram lint" in
+[`consuming.md`](consuming.md) for the caller. The job below is the
+second shape, the action called directly in a workflow of its own,
+which is what repositories carrying the `mermaid-lint` template in
+`shakenfist/development` run today and what that template is being
+converted away from: the job keys a composite action cannot set stay
+in every copy, which is what drifted.
 
 ```yaml
 jobs:
@@ -1728,9 +1735,12 @@ jobs:
         uses: shakenfist/actions/mermaid-lint@main
 ```
 
-**Inputs:** none. Everything that varies between repositories is
-either the caller's -- the triggers, the path filter, the runner label,
-the timeout, the concurrency group -- or lives in
-`tools/mermaid-lint-exclude` in the caller's own checkout, which the
-script reads. There are no outputs: a failure is the step's non-zero
+**Inputs:** none. What varies between repositories is the trigger and
+its path filter, which stay with the caller in either shape because
+GitHub resolves `on:` only in the repository holding the workflow file,
+or lives in `tools/mermaid-lint-exclude` in the caller's own checkout,
+which the script reads. The runner label, the timeout, the concurrency
+group and the permissions are the caller's in the second shape and the
+called workflow's in the first, which is the difference between
+them. There are no outputs: a failure is the step's non-zero
 exit.

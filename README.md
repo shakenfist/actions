@@ -32,8 +32,9 @@ own CI does and does not cover, and how to run the checks locally.
 
 **Reusable workflows**, invoked as whole jobs: `smoke-cluster.yml` (the
 full deploy-and-test lane), `pr-auto-review.yml` (the automated
-reviewer), `pr-review-publish.yml` (posting a review that lane staged)
-and `export-repo-config.yml` (repository settings drift).
+reviewer), `pr-review-publish.yml` (posting a review that lane staged),
+`export-repo-config.yml` (repository settings drift) and
+`mermaid-lint-adopter.yml` (the mermaid diagram lint).
 
 ## Getting a cluster in your CI
 

@@ -616,6 +616,110 @@ purpose, so for it the failed-unit, restart and unit-exit checks are
 skipped. The kernel and C++ checks still run, since a segfault is a
 fault whatever the job.
 
+## Adding the mermaid diagram lint
+
+Call `mermaid-lint-adopter.yml` as a job. Everything the lane needs --
+the runner, the timeout, the concurrency group, the permissions, the
+fork guard and the checkout -- is in the called workflow, so the caller
+is its trigger and one `uses:` line. The runner travels with it as a
+dependency rather than a convenience: the lane asks for the fleet's
+self-hosted docker-capable pool, and a repository without access to it
+sees the job queue until GitHub cancels it a day later rather than
+fail, because a job with no matching runner never starts and
+`timeout-minutes` does not cover queue time.
+
+```yaml
+name: Mermaid lint
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+    paths:
+      - '**.md'
+      # Whatever you called this file, so that editing the lane runs it.
+      - '.github/workflows/mermaid-lint.yml'
+      - 'tools/mermaid-lint-exclude'
+      - '!REVIEWS.md'
+  pull_request:
+    paths:
+      - '**.md'
+      - '.github/workflows/mermaid-lint.yml'
+      - 'tools/mermaid-lint-exclude'
+      - '!REVIEWS.md'
+  workflow_dispatch:
+
+jobs:
+  mermaid-lint:
+    uses: shakenfist/actions/.github/workflows/mermaid-lint-adopter.yml@main
+```
+
+The `permissions:` block is the caller's to set, because a called
+workflow can only narrow what the calling job gives it. The job here
+narrows to `contents: read` and cannot escalate, so `contents: read`
+is all the caller needs to grant.
+
+Do not pass `secrets: inherit`: the action calls no API and its
+checkout keeps no token, so an inherit hands every secret the
+repository holds to a workflow in another one for no benefit.
+
+Do not make the check required either. The trigger is path filtered, so
+a pull request that touches no markdown never runs it, and a required
+check that never runs stays pending forever -- the pull request cannot
+merge and nothing says why. A fork's pull request skips the job for the
+same reason by design, which is a skipped check rather than a passing
+one. The lint is advisory: it fails the pull request visibly and blocks
+nothing automatically.
+
+The trigger is the caller's and cannot move here, because GitHub
+resolves `on:` and its path filters in the repository the workflow file
+sits in. That makes the path filter the one line a repository
+legitimately adapts -- `shakenfist/shakenfist` excludes
+`'!docs/components/**'`, a tree of generated pages -- and a later
+pattern wins, so an exclusion goes last.
+
+The lint reads every tracked markdown file on every run rather than the
+changed ones, because a diagram can also be broken by a mermaid upgrade
+that no diff touches. A repository with somebody else's documentation
+vendored into it names that tree in `tools/mermaid-lint-exclude`, which
+the checker reads from the caller's own checkout.
+
+**An exclusion is written in two places.** GitHub Actions cannot read
+`tools/mermaid-lint-exclude`, so a path added there is added to every
+`paths:` list in the caller as well -- both of them when the caller has
+a push trigger beside its pull_request one -- as `!path` or `!path/**`,
+last. The two halves do different work: the file stops the checker
+linting the tree, and the filter stops the lane running when only that
+tree changed. Leaving the filter out lints the tree's siblings on a
+change to it; leaving the file out lints the tree. See the mermaid-lint
+section of [`actions.md`](actions.md) for why.
+
+Keep `tools/mermaid-lint.sh`. It is not what CI runs -- it is the
+wrapper that finds a clone of this repository and runs the same checker
+by hand, which is the command `AGENTS.md` gives a developer -- and
+`shakenfist/development` holds it to its template byte for byte, so
+copy that file rather than editing one.
+
+**The fleet audit does not recognise this shape yet.** The
+`mermaid-lint-ci` criterion in `shakenfist/development` reads `uses:`
+as a step and matches the action by name, and a repository calling this
+workflow has no such step -- it has a job-level `uses:` of the workflow
+instead. So the criterion reports that nothing lints the diagrams
+there, and the weekly audit files an issue against a repository that
+has in fact adopted correctly. The criterion change is tracked in
+`shakenfist/development`; convert once it has landed rather than
+before, and expect one audit issue in the window if it has not.
+
+This repository's own `mermaid-lint.yml` is not this workflow and is
+not a caller of it. It calls `./mermaid-lint` relatively, so that a
+pull request here tests the checker it ships rather than the one
+already published, and it carries two checks over files only this
+repository has.
+
 ## Adding a bot-triggered workflow
 
 `pr-bot-trigger` turns an `@shakenfist-bot` pull request comment into a
