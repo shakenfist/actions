@@ -66,7 +66,7 @@ repos:
   # standing CI up for the first time, trades one risk for a larger one.
   # Raise this to warning once they have been worked through.
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
         args: [--severity=error]
@@ -77,7 +77,7 @@ repos:
   # is code an agent executes against, and it is the material a secret
   # scanner is least likely to be pointed at.
   - repo: https://github.com/stbenjam/skillsaw
-    rev: v0.23.0
+    rev: v0.25.0
     hooks:
       - id: skillsaw
 
