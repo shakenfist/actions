@@ -923,6 +923,34 @@
     {
       "path": ".pre-commit-config.yaml",
       "author": "mikal"
+    },
+    {
+      "path": "tests/test_check_issue_links.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_ci_apply_deploy_profile.py",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/ci.md",
+      "author": "mikal"
+    },
+    {
+      "path": "tests/test_workflow_references.py",
+      "author": "mikal"
+    },
+    {
+      "path": "PUSH-AUDIT.md",
+      "author": "mikal"
+    },
+    {
+      "path": "build-smoke-cluster/action.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "build-smoke-cluster",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
