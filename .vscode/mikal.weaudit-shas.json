@@ -85,10 +85,6 @@
       "sha": "5f8234770f867c9eaaebc7907d0b0a996e1dbef2",
       "date": "2026-12-31"
     },
-    "PUSH-AUDIT.md": {
-      "sha": "505d9ad94ab4c6935ec1e5968c20fb08da34a6c4",
-      "date": "2026-12-31"
-    },
     "README.md": {
       "sha": "070e17f85d2199efd6807ae66134cf780cfaf28a",
       "date": "2026-12-31"
@@ -269,10 +265,6 @@
       "sha": "d70d178c90366f4a6471116cdb25172b0140a097",
       "date": "2026-12-29"
     },
-    "build-smoke-cluster/action.yml": {
-      "sha": "32d1ca43d3cf87f4c603bd4c52fa0fc73fea21e1",
-      "date": "2026-12-04"
-    },
     "check-dist/action.yml": {
       "sha": "1a7cf043d1989e439e2b7550cc78994791fe73da",
       "date": "2026-10-21"
@@ -295,10 +287,6 @@
     },
     "docs/ansible.md": {
       "sha": "45e15b9b1bc2ce738f16b6796f3fd34bfad1a49e",
-      "date": "2026-12-29"
-    },
-    "docs/ci.md": {
-      "sha": "58a9123ef01b9ff2f3b67437e49c1d70d505175d",
       "date": "2026-12-29"
     },
     "docs/component-docs.md": {
@@ -432,14 +420,6 @@
     "tests/test_check_dist.py": {
       "sha": "09abfef885f3a4c2294af817400692033dd6be19",
       "date": "2026-10-22"
-    },
-    "tests/test_check_issue_links.py": {
-      "sha": "7b1e968d592c045800d267c0f56d83eff02c28d6",
-      "date": "2026-09-09"
-    },
-    "tests/test_ci_apply_deploy_profile.py": {
-      "sha": "cdad70989aca4dcd7c48e8403a3e6d7a19465d2f",
-      "date": "2026-12-04"
     },
     "tests/test_ci_dependencies_downloads.py": {
       "sha": "e482ca37078b4f84addccba1f935a21b4f8147a7",
@@ -612,10 +592,6 @@
     "tests/test_vip_reservation.py": {
       "sha": "cd5f1ccbb843737639899242acd0d4ccfcb70608",
       "date": "2026-09-19"
-    },
-    "tests/test_workflow_references.py": {
-      "sha": "a831b96cebc2985abbc9fd90abeac6350f629c1d",
-      "date": "2026-12-31"
     },
     "tools/ansible-galaxy-retry.sh": {
       "sha": "9561c81a7da0c7e2fdbb1dde005f443568288ff0",

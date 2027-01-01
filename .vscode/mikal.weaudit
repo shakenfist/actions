@@ -69,10 +69,6 @@
       "author": "mikal"
     },
     {
-      "path": "tests/test_check_issue_links.py",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_ci_make_inventory.py",
       "author": "mikal"
     },
@@ -329,14 +325,6 @@
       "author": "mikal"
     },
     {
-      "path": "build-smoke-cluster/action.yml",
-      "author": "mikal"
-    },
-    {
-      "path": "build-smoke-cluster",
-      "author": "mikal"
-    },
-    {
       "path": "tests/test_report_ci_outage.py",
       "author": "mikal"
     },
@@ -354,10 +342,6 @@
     },
     {
       "path": ".github/actionlint.yaml",
-      "author": "mikal"
-    },
-    {
-      "path": "tests/test_ci_apply_deploy_profile.py",
       "author": "mikal"
     },
     {
@@ -817,10 +801,6 @@
       "author": "mikal"
     },
     {
-      "path": "docs/ci.md",
-      "author": "mikal"
-    },
-    {
       "path": "docs/ansible.md",
       "author": "mikal"
     },
@@ -850,10 +830,6 @@
     },
     {
       "path": "tests/test_review_pr_with_claude.py",
-      "author": "mikal"
-    },
-    {
-      "path": "tests/test_workflow_references.py",
       "author": "mikal"
     },
     {
@@ -930,10 +906,6 @@
     },
     {
       "path": "REVIEW-STATE-TEMPLATE.md",
-      "author": "mikal"
-    },
-    {
-      "path": "PUSH-AUDIT.md",
       "author": "mikal"
     },
     {
